@@ -1,7 +1,9 @@
 use std::fmt;
+use std::io;
 
 #[derive(Debug)]
 pub enum MeshError {
+    Io(io::Error),
     IndexOutOfBounds {
         triangle: [u32; 3],
         total_vertices: u32,
@@ -14,11 +16,13 @@ pub enum MeshError {
         v2: u32,
         count: usize,
     },
+    ParseError(String),
 }
 
 impl fmt::Display for MeshError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            MeshError::Io(err) => write!(f, "Error I/O: {}", err),
             MeshError::IndexOutOfBounds {
                 triangle,
                 total_vertices,
@@ -39,8 +43,15 @@ impl fmt::Display for MeshError {
                     v1, v2, count
                 )
             }
+            MeshError::ParseError(msg) => write!(f, "Error de parseo STL: {}", msg),
         }
     }
 }
 
 impl std::error::Error for MeshError {}
+
+impl From<io::Error> for MeshError {
+    fn from(err: io::Error) -> Self {
+        MeshError::Io(err)
+    }
+}

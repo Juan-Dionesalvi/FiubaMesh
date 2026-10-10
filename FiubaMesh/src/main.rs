@@ -1,4 +1,4 @@
-mod geometry_report;
+mod analysis;
 
 fn main() {
     println!("Hello, world!");

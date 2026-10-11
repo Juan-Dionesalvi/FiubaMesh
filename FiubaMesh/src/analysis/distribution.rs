@@ -1,3 +1,5 @@
+use super::analysis_errors::AnalysisError;
+
 pub struct Distribution {
     metrics: Vec<f64>,
     n_nonfinite: usize,
@@ -29,40 +31,66 @@ impl Distribution {
         self.n_nonfinite
     }
 
-    pub fn avg(&mut self) -> f64 {
-        self.metrics.iter().sum::<f64>() / self.metrics.len() as f64
+    pub fn avg(&mut self) -> Result<f64, AnalysisError> {
+        if self.metrics.len() == 0 {
+            return Err(AnalysisError::EmptyDistribution.into());
+        }
+
+        Ok(self.metrics.iter().sum::<f64>() / self.metrics.len() as f64)
     }
 
-    pub fn median(&mut self) -> f64 {
+    pub fn median(&mut self) -> Result<f64, AnalysisError> {
+        if self.metrics.len() == 0 {
+            return Err(AnalysisError::EmptyDistribution.into());
+        }
+
         if !self.is_ordered {
             self.order();
         } 
-        self.metrics[self.metrics.len() / 2]
+        Ok(self.metrics[self.metrics.len() / 2])
     }
 
-    pub fn min(&mut self) -> f64 {
+    pub fn min(&mut self) -> Result<f64, AnalysisError> {
+        if self.metrics.len() == 0 {
+            return Err(AnalysisError::EmptyDistribution.into());
+        }
+        
         if !self.is_ordered {
             self.order();
         } 
-        self.metrics[0]
+        Ok(self.metrics[0])
     }
 
-    pub fn max(&mut self) -> f64 {
+    pub fn max(&mut self) -> Result<f64, AnalysisError> {
+        if self.metrics.len() == 0 {
+            return Err(AnalysisError::EmptyDistribution.into());
+        }
+        
         if !self.is_ordered {
             self.order();
         }
-        self.metrics[self.metrics.len() - 1]
+        Ok(self.metrics[self.metrics.len() - 1])
     }
 
     // q is a number ranging from 0 to 100 representing a percentage
-    pub fn quantile(&mut self, q: usize) -> f64 {
+    pub fn quantile(&mut self, q: usize) -> Result<f64, AnalysisError> {
+        if self.metrics.len() == 0 {
+            return Err(AnalysisError::EmptyDistribution.into());
+        } else if q < 0 || q > 100 {
+            return Err(AnalysisError::InvalidQuantile { q });
+        }
+        
         if !self.is_ordered {
             self.order();
         }        
-        self.metrics[q * (self.metrics.len() - 1) / 100]
+        Ok(self.metrics[q * (self.metrics.len() - 1) / 100])
     }
 
-    pub fn fraction_below(&mut self, x: f64) -> usize {
+    pub fn fraction_below(&mut self, x: f64) -> Result<usize, AnalysisError> {
+        if self.metrics.len() == 0 {
+            return Err(AnalysisError::EmptyDistribution.into());
+        }
+        
         if !self.is_ordered {
             self.order();
         }
@@ -80,21 +108,23 @@ impl Distribution {
         }
 
         if izq > 0 {
-            izq * 100 / self.metrics.len()
+            Ok(izq * 100 / self.metrics.len())
         } else {
-            0
+            Ok(0)
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
+mod functional_tests {
     use super::*;
 
-    fn get_vertices_x(vertices: &[[f64; 3]; 3], scratch: &mut Vec<f64>) {
-        for v in vertices {
-            scratch.push(v[0]);
+    fn dist_from(values: &[f64]) -> Distribution {
+        let mut dist = Distribution::new();
+        for &v in values {
+            dist.push(v);
         }
+        dist
     }
 
     #[test]
@@ -107,13 +137,7 @@ mod tests {
 
     #[test]
     fn test_distribution_saves_elements_properly() {
-        let mut dist = Distribution::new();
-        dist.push(1.0);
-        dist.push(0.0);
-        dist.push(-1.0);
-        dist.push(-1.0);
-        dist.push(-4.0);
-        dist.push(3.0);
+        let dist = dist_from(&[1.0, 0.0, -1.0, -1.0, -4.0, 3.0]);
 
         assert!(dist.n() == 6);
         assert!(dist.n_nonfinite() == 0);
@@ -129,75 +153,119 @@ mod tests {
     }
 
     #[test]
-    fn test_distribution_calculates_avg_properly () {
+    fn test_distribution_calculates_avg_properly () -> Result<(), AnalysisError> {
+        let mut dist = dist_from(&[1.0, 0.0, -1.0, -1.0, 4.0, 3.0]);
+
+        assert!(dist.avg()? == 1.0);
+        Ok(())
+    }
+
+    #[test]
+    fn test_distribution_calculates_median_properly () -> Result<(), AnalysisError> {
+        let mut dist = dist_from(&[2.0, -1.0, -1.0, 4.0, 3.0]);
+
+        assert!(dist.median()? == 2.0);
+        Ok(())
+    }
+
+    #[test]
+    fn test_distribution_calculates_min_properly () -> Result<(), AnalysisError> {
+        let mut dist = dist_from(&[2.0, -1.0, -1.0, 4.0, 3.0]);
+
+        assert!(dist.min()? == -1.0);
+        Ok(())
+    }
+
+    #[test]
+    fn test_distribution_calculates_max_properly () -> Result<(), AnalysisError> {
+        let mut dist = dist_from(&[2.0, -1.0, -1.0, 4.0, 3.0]);
+
+        assert!(dist.max()? == 4.0);
+        Ok(())
+    }
+
+    #[test]
+    fn test_distribution_calculates_quantile_q_properly () -> Result<(), AnalysisError> {
+        let mut dist = dist_from(&[2.0, -1.0, -1.0, 4.0, 3.0]);
+
+        assert!(dist.quantile(80)? == 3.0);
+        Ok(())
+    }
+
+    #[test]
+    fn test_distribution_calculates_fraction_below_x_properly () -> Result<(), AnalysisError> {
+        let mut dist = dist_from(&[2.0, -1.0, -1.0, 4.0, 3.0]);
+
+        assert!(dist.fraction_below(2.0)? == 40);
+        Ok(())
+    }
+
+    #[test]
+    fn test_distribution_calculates_fraction_below_min_returns_0 () -> Result<(), AnalysisError> {
+        let mut dist = dist_from(&[2.0, -1.0, -1.0, 4.0, 3.0]);
+        let min = dist.min()?;
+        
+        assert!(dist.fraction_below(min)? == 0);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::*;
+
+    #[test]
+    fn test_avg_fails_on_empty_distribution() {
         let mut dist = Distribution::new();
-        dist.push(1.0);
+
+        assert_eq!(dist.avg(), Err(AnalysisError::EmptyDistribution));
+    }
+
+
+    #[test]
+    fn test_median_fails_on_empty_distribution() {
+        let mut dist = Distribution::new();
+
+        assert_eq!(dist.median(), Err(AnalysisError::EmptyDistribution));
+    }
+
+
+    #[test]
+    fn test_min_fails_on_empty_distribution() {
+        let mut dist = Distribution::new();
+
+        assert_eq!(dist.min(), Err(AnalysisError::EmptyDistribution));
+    }
+
+
+    #[test]
+    fn test_max_fails_on_empty_distribution() {
+        let mut dist = Distribution::new();
+
+        assert_eq!(dist.max(), Err(AnalysisError::EmptyDistribution));
+    }
+
+
+    #[test]
+    fn test_quantile_q_fails_on_empty_distribution() {
+        let mut dist = Distribution::new();
+
+        assert_eq!(dist.quantile(0), Err(AnalysisError::EmptyDistribution));
+    }
+
+    #[test]
+    fn test_invalid_quantile_q_fails() {
+        let mut dist = Distribution::new();
         dist.push(0.0);
-        dist.push(-1.0);
-        dist.push(-1.0);
-        dist.push(4.0);
-        dist.push(3.0);
 
-        assert!(dist.avg() == 1.0);
+        assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantile { q: 101 }));
     }
 
-    #[test]
-    fn test_distribution_calculates_median_properly () {
-        let mut dist = Distribution::new();
-        dist.push(2.0);
-        dist.push(-1.0);
-        dist.push(-1.0);
-        dist.push(4.0);
-        dist.push(3.0);
-
-        assert!(dist.median() == 2.0);
-    }
 
     #[test]
-    fn test_distribution_calculates_min_properly () {
+    fn test_fraction_belox_x_fails_on_empty_distribution() {
         let mut dist = Distribution::new();
-        dist.push(2.0);
-        dist.push(-1.0);
-        dist.push(-1.0);
-        dist.push(4.0);
-        dist.push(3.0);
 
-        assert!(dist.median() == -1.0);
-    }
-
-    #[test]
-    fn test_distribution_calculates_max_properly () {
-        let mut dist = Distribution::new();
-        dist.push(2.0);
-        dist.push(-1.0);
-        dist.push(-1.0);
-        dist.push(4.0);
-        dist.push(3.0);
-
-        assert!(dist.max() == 4.0);
-    }
-
-    #[test]
-    fn test_distribution_calculates_quantile_q_properly () {
-        let mut dist = Distribution::new();
-        dist.push(2.0);
-        dist.push(-1.0);
-        dist.push(-1.0);
-        dist.push(4.0);
-        dist.push(3.0);
-
-        assert!(dist.quantile(80) == 3.0);
-    }
-
-    #[test]
-    fn test_distribution_calculates_fraction_below_x_properly () {
-        let mut dist = Distribution::new();
-        dist.push(2.0);
-        dist.push(-1.0);
-        dist.push(-1.0);
-        dist.push(4.0);
-        dist.push(3.0);
-
-        assert!(dist.fraction_below(2.0) == 60);
+        assert_eq!(dist.fraction_below(0.0), Err(AnalysisError::EmptyDistribution));
     }
 }

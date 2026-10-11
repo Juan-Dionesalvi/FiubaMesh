@@ -12,13 +12,13 @@ pub struct RegionGeometry {
 }
 
 impl RegionGeometry {
-    fn new (vertices: &[[f64; 3]], triangles: &[[u32; 3]], region: &Region) -> RegionGeometry {
+    pub fn new (vertices: &[[f64; 3]], triangles: &[[u32; 3]], region: &Region) -> RegionGeometry {
         RegionGeometry {
             name: region.name.clone(),
             area: RegionGeometry::calculate_area(vertices, triangles, &region.tris),
-            edge_length: Distribution::new(vertices, triangles, RegionGeometry::get_triangle_edge_length),
-            thickness: Distribution::empty(),
-            dihedral_deg: Distribution::empty()
+            edge_length: Distribution::new(),
+            thickness: Distribution::new(),
+            dihedral_deg: Distribution::new()
         }
     }
 

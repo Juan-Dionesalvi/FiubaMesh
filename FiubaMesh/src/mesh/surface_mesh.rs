@@ -1,10 +1,10 @@
-use crate::mesh::MeshError;
+use crate::mesh::{MeshError, Point};
 
 use super::region::Region;
 
 #[derive(Debug)]
 pub struct SurfaceMesh {
-    pub vertices: Vec<[f64; 3]>,
+    pub vertices: Vec<Point>,
     pub triangles: Vec<[u32; 3]>,
     pub regions: Vec<Region>,
 }
@@ -18,9 +18,9 @@ impl SurfaceMesh {
         }
     }
 
-    pub fn add_vertex(&mut self, coords: [f64; 3]) -> u32 {
+    pub fn add_vertex(&mut self, point: Point) -> u32 {
         let index = self.vertices.len() as u32;
-        self.vertices.push(coords);
+        self.vertices.push(point);
         index
     }
 
@@ -74,9 +74,9 @@ mod tests {
     #[test]
     fn test_add_vertex_returns_correct_index() {
         let mut mesh = SurfaceMesh::new();
-        let idx0 = mesh.add_vertex([0.0, 0.0, 0.0]);
-        let idx1 = mesh.add_vertex([1.0, 0.0, 0.0]);
-        let idx2 = mesh.add_vertex([0.0, 1.0, 0.0]);
+        let idx0 = mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        let idx1 = mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
+        let idx2 = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
 
         assert_eq!(idx0, 0);
         assert_eq!(idx1, 1);
@@ -87,9 +87,9 @@ mod tests {
     #[test]
     fn test_add_triangle_increments_count() {
         let mut mesh = SurfaceMesh::new();
-        let v0 = mesh.add_vertex([0.0, 0.0, 0.0]);
-        let v1 = mesh.add_vertex([1.0, 0.0, 0.0]);
-        let v2 = mesh.add_vertex([0.0, 1.0, 0.0]);
+        let v0 = mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        let v1 = mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
+        let v2 = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
 
         match mesh.add_triangle([v0, v1, v2]) {
             Err(_) => assert!(false),
@@ -104,8 +104,8 @@ mod tests {
     #[test]
     fn test_add_triangle_out_of_bounds_fails() {
         let mut mesh = SurfaceMesh::new();
-        mesh.add_vertex([0.0, 0.0, 0.0]);
-        mesh.add_vertex([1.0, 0.0, 0.0]);
+        mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
 
         match mesh.add_triangle([0, 1, 2]) {
             Err(MeshError::IndexOutOfBounds { .. }) => assert!(true),
@@ -117,8 +117,8 @@ mod tests {
     #[test]
     fn test_add_degenerate_triangle_fails() {
         let mut mesh = SurfaceMesh::new();
-        mesh.add_vertex([0.0, 0.0, 0.0]);
-        mesh.add_vertex([1.0, 0.0, 0.0]);
+        mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
 
         match mesh.add_triangle([0, 0, 1]) {
             Err(MeshError::DegenerateTriangle { .. }) => assert!(true),
@@ -130,15 +130,15 @@ mod tests {
     #[test]
     fn test_precision_preservation_in_mesh() {
         let mut mesh = SurfaceMesh::new();
-        let high_prec_coord = [
+        let high_prec_coord = Point::new(
             0.0284444446623325348,
             0.021498428657650948,
             -5.26598108561314e-18,
-        ];
+        );
 
         let idx = mesh.add_vertex(high_prec_coord);
-        assert_eq!(mesh.vertices[idx as usize][0], 0.0284444446623325348);
-        assert_eq!(mesh.vertices[idx as usize][1], 0.021498428657650948);
-        assert_eq!(mesh.vertices[idx as usize][2], -5.26598108561314e-18);
+        assert_eq!(mesh.vertices[idx as usize].x, 0.0284444446623325348);
+        assert_eq!(mesh.vertices[idx as usize].y, 0.021498428657650948);
+        assert_eq!(mesh.vertices[idx as usize].z, -5.26598108561314e-18);
     }
 }

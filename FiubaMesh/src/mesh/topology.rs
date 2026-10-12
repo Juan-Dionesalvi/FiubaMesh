@@ -4,6 +4,7 @@ use crate::mesh::MeshError;
 
 use super::surface_mesh::SurfaceMesh;
 
+
 pub struct Topology {
     pub neighbors: Vec<[u32; 3]>,
 }
@@ -72,7 +73,7 @@ impl Topology {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::{MeshError, SurfaceMesh};
+    use crate::mesh::{MeshError, SurfaceMesh, Point};
 
     #[test]
     fn test_empty_mesh_topology() {
@@ -87,10 +88,10 @@ mod tests {
     fn test_valid_closed_geometry() -> Result<(), MeshError> {
         let mut mesh = SurfaceMesh::new();
 
-        let v0 = mesh.add_vertex([0.0, 0.0, 0.0]);
-        let v1 = mesh.add_vertex([1.0, 0.0, 0.0]);
-        let v2 = mesh.add_vertex([0.0, 1.0, 0.0]);
-        let v3 = mesh.add_vertex([0.0, 0.0, 1.0]);
+        let v0 = mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        let v1 = mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
+        let v2 = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
+        let v3 = mesh.add_vertex(Point::new(0.0, 0.0, 1.0));
 
         mesh.add_triangle([v0, v1, v2])?;
         mesh.add_triangle([v0, v2, v3])?;
@@ -109,10 +110,10 @@ mod tests {
     fn test_open_surface_rejected() -> Result<(), MeshError> {
         let mut mesh = SurfaceMesh::new();
 
-        let v0 = mesh.add_vertex([0.0, 0.0, 0.0]);
-        let v1 = mesh.add_vertex([1.0, 0.0, 0.0]);
-        let v2 = mesh.add_vertex([0.0, 1.0, 0.0]);
-        let v3 = mesh.add_vertex([0.0, 0.0, 1.0]);
+        let v0 = mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        let v1 = mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
+        let v2 = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
+        let v3 = mesh.add_vertex(Point::new(0.0, 0.0, 1.0));
 
         mesh.add_triangle([v0, v1, v2])?;
         mesh.add_triangle([v0, v1, v3])?;
@@ -129,11 +130,11 @@ mod tests {
     fn test_invalid_multiple_shared_edge_rejected() -> Result<(), MeshError> {
         let mut mesh = SurfaceMesh::new();
 
-        let v0 = mesh.add_vertex([0.0, 0.0, 0.0]);
-        let v1 = mesh.add_vertex([1.0, 0.0, 0.0]);
-        let v2 = mesh.add_vertex([0.0, 1.0, 0.0]);
-        let v3 = mesh.add_vertex([0.0, 0.0, 1.0]);
-        let v4 = mesh.add_vertex([0.0, -1.0, 0.0]);
+        let v0 = mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        let v1 = mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
+        let v2 = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
+        let v3 = mesh.add_vertex(Point::new(0.0, 0.0, 1.0));
+        let v4 = mesh.add_vertex(Point::new(0.0, -1.0, 0.0));
 
         mesh.add_triangle([v0, v1, v2])?;
         mesh.add_triangle([v0, v1, v3])?;
@@ -155,11 +156,11 @@ mod tests {
     fn test_valid_shape_accepted() -> Result<(), MeshError> {
         let mut mesh = SurfaceMesh::new();
 
-        let v0 = mesh.add_vertex([0.0, 0.0, 0.0]);
-        let v1 = mesh.add_vertex([1.0, 0.0, 0.0]);
-        let v2 = mesh.add_vertex([0.0, 1.0, 0.0]);
-        let v3 = mesh.add_vertex([0.0, 0.0, 1.0]);
-        let v4 = mesh.add_vertex([0.0, -1.0, 0.0]);
+        let v0 = mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        let v1 = mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
+        let v2 = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
+        let v3 = mesh.add_vertex(Point::new(0.0, 0.0, 1.0));
+        let v4 = mesh.add_vertex(Point::new(0.0, -1.0, 0.0));
 
         mesh.add_triangle([v0, v1, v2])?;
         mesh.add_triangle([v0, v1, v3])?;

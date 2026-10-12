@@ -1,5 +1,5 @@
 use super::distribution::Distribution;
-use crate::mesh::Region;
+use crate::mesh::{Region, Topology, Point};
 use std::ops::Range;
 
 pub struct RegionGeometry {
@@ -14,41 +14,57 @@ pub struct RegionGeometry {
 }
 
 impl RegionGeometry {
-    pub fn new (vertices: &[[f64; 3]], triangles: &[[u32; 3]], region: &Region) -> RegionGeometry {
+    pub fn new (vertices: &Vec<Point>, triangles: &[[u32; 3]], region: &Region, topology: &Topology) -> RegionGeometry {
         RegionGeometry {
             name: region.name.clone(),
             area: RegionGeometry::calculate_area(vertices, triangles, &region.tris),
             edge_length: Distribution::new(),
             thickness: Distribution::new(),
-            dihedral_deg: Distribution::new()
+            dihedral_deg: RegionGeometry::calculate_dihedral_deg(vertices, triangles, &region.tris, topology)
         }
     }
 
-    fn calculate_area(vertices: &[[f64; 3]], triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
+    fn calculate_area(vertices: &Vec<Point>, triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
         let mut total_area = 0.0;
         for i in range.clone() {
-            let [a, b, c] = triangles[i as usize];
-            let [x_a, y_a, z_a] = vertices[a as usize];
-            let [x_b, y_b, z_b] = vertices[b as usize];
-            let [x_c, y_c, z_c] = vertices[c as usize];
-
-            let [x_ab, y_ab, z_ab] = [x_b - x_a, y_b - y_a, z_b - z_a];
-            let [x_ac, y_ac, z_ac] = [x_c - x_a, y_c - y_a, z_c - z_a];
-
-            let [x_n, y_n, z_n] = [y_ab * z_ac - z_ab * y_ac, x_ac * z_ab - x_ab * z_ac, x_ab * y_ac - x_ac * y_ab];
-            total_area += RegionGeometry::get_edge_length(x_n, y_n, z_n) * 0.5;
-        
+            let v_n = RegionGeometry::get_triangle_normal_vector(vertices, &triangles[i as usize]);
+            total_area += v_n.norm() * 0.5;
         }
         total_area
     }
 
-    fn get_triangle_edge_length(vertices: &[[f64; 3]; 3], scratch: &mut Vec<f64>) {
-        for [x_u, y_u, z_u] in vertices {
-            scratch.push(RegionGeometry::get_edge_length(*x_u, *y_u, *z_u));
+    fn calculate_dihedral_deg(vertices: &Vec<Point>, triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
+        let mut dist = Distribution::new();
+        let neighbors = &topology.neighbors;
+
+        for triangle in range.clone() {
+            let t1 = triangles[triangle as usize];
+            for neighbor in neighbors[triangle as usize] {
+                if triangle < neighbor {
+                    let t2 = triangles[neighbor as usize];
+                    
+                    let n1 = RegionGeometry::get_triangle_normal_vector(vertices, &t1);
+                    let n2 = RegionGeometry::get_triangle_normal_vector(vertices, &t2);
+                    
+                    if n1.norm() * n2.norm() != 0.0 {
+                        dist.push(n1.angle(&n2).unwrap());
+                    }
+                }
+            }
         }
+
+        dist
     }
 
-    fn get_edge_length(x: f64, y: f64, z: f64) -> f64 {
-        (x * x + y * y + z * z).sqrt()
+    fn get_triangle_normal_vector(vertices: &Vec<Point>, triangle: &[u32; 3]) -> Point {
+        let [a, b, c] = triangle;
+        let v_a = vertices[*a as usize];
+        let v_b = vertices[*b as usize];
+        let v_c = vertices[*c as usize];
+
+        let v_ab = v_b - v_a;
+        let v_ac = v_c - v_a;
+
+        v_ab.cross(&v_ac)
     }
 } 

@@ -1,6 +1,6 @@
 use super::bbox::BBox;
 use super::region_geometry::RegionGeometry;
-use crate::mesh::{SurfaceMesh, Topology, Region};
+use crate::mesh::{SurfaceMesh, Topology, Region, Point};
 
 pub struct GeometryReport {
     pub bbox: BBox,
@@ -19,7 +19,7 @@ impl GeometryReport {
         let triangles = surface_mesh.triangles;
         let stl_regions = surface_mesh.regions;
 
-        let regions = GeometryReport::create_regions(&vertices, &triangles, &stl_regions);
+        let regions = GeometryReport::create_regions(&vertices, &triangles, &stl_regions, &topology);
         let total_area = GeometryReport::calculate_area(&regions);
 
         GeometryReport {
@@ -31,10 +31,10 @@ impl GeometryReport {
         }
     }
 
-    fn create_regions (vertices: &[[f64; 3]], triangles: &[[u32; 3]], stl_regions: &Vec<Region>) -> Vec<RegionGeometry> {
+    fn create_regions (vertices: &Vec<Point>, triangles: &[[u32; 3]], stl_regions: &Vec<Region>, topology: &Topology) -> Vec<RegionGeometry> {
         let mut regions: Vec<RegionGeometry> = Vec::new();
         for r in stl_regions {
-            regions.push(RegionGeometry::new(vertices, triangles, r));
+            regions.push(RegionGeometry::new(vertices, triangles, r, topology));
         }
         regions
     }

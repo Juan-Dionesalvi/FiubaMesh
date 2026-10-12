@@ -1,3 +1,5 @@
+use crate::mesh::Point;
+
 pub struct BBox {
     x_min: f64,
     x_max: f64,
@@ -7,31 +9,31 @@ pub struct BBox {
     z_max: f64,
 }
 impl BBox {
-    pub fn new(vertices: &[[f64; 3]]) -> BBox {
-        let mut x_min: f64 = vertices[0][0];
-        let mut x_max: f64 = vertices[0][0];
-        let mut y_min: f64 = vertices[0][0];
-        let mut y_max: f64 = vertices[0][0];
-        let mut z_min: f64 = vertices[0][0];
-        let mut z_max: f64 = vertices[0][0];
+    pub fn new(vertices: &Vec<Point>) -> BBox {
+        let mut x_min: f64 = vertices[0].x;
+        let mut x_max: f64 = vertices[0].x;
+        let mut y_min: f64 = vertices[0].y;
+        let mut y_max: f64 = vertices[0].y;
+        let mut z_min: f64 = vertices[0].z;
+        let mut z_max: f64 = vertices[0].z;
 
-        for [x, y, z] in vertices {
-            if *x < x_min {
-                x_min = *x;
-            } else if *x > x_max {
-                x_max = *x
+        for vertice in vertices {
+            if vertice.x < x_min {
+                x_min = vertice.x;
+            } else if vertice.x > x_max {
+                x_max = vertice.x
             }
 
-            if *y < y_min {
-                y_min = *y;
-            } else if *y > y_max {
-                y_max = *y
+            if vertice.y < y_min {
+                y_min = vertice.y;
+            } else if vertice.y > y_max {
+                y_max = vertice.y
             }
 
-            if *z < z_min {
-                z_min = *z;
-            } else if *z > z_max {
-                z_max = *z
+            if vertice.z < z_min {
+                z_min = vertice.z;
+            } else if vertice.z > z_max {
+                z_max = vertice.z
             }
         }
 

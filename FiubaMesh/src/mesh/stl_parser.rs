@@ -1,4 +1,4 @@
-use crate::mesh::{MeshError, Region, SurfaceMesh, HashableVertex};
+use crate::mesh::{MeshError, Region, Point ,SurfaceMesh, HashableVertex};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -7,12 +7,12 @@ use std::path::Path;
 pub struct StlParser;
 
 impl StlParser {
-    fn parse_coords(line: &str) -> Option<[f64; 3]> {
+    fn parse_coords(line: &str) -> Option<Point> {
         let mut parts = line.split_whitespace().skip(1);
         let x = parts.next()?.parse().ok()?;
         let y = parts.next()?.parse().ok()?;
         let z = parts.next()?.parse().ok()?;
-        Some([x, y, z])
+        Some(Point::new(x, y, z))
     }
 
     fn try_commit_triangle(
@@ -36,15 +36,15 @@ impl StlParser {
         current_triangle_indices: &mut Vec<u32>,
         vertex_map: &mut HashMap<HashableVertex, u32>,
     ) -> Result<(), MeshError> {
-        let coords = Self::parse_coords(trimmed_line).ok_or_else(|| {
+        let point = Self::parse_coords(trimmed_line).ok_or_else(|| {
             MeshError::ParseError(format!("Linea de vértice mal formada: '{}'", trimmed_line))
         })?;
 
-        let key = HashableVertex::new(coords);
+        let key = HashableVertex::new(point);
 
         let index = *vertex_map
             .entry(key)
-            .or_insert_with(|| mesh.add_vertex(coords));
+            .or_insert_with(|| mesh.add_vertex(point));
 
         current_triangle_indices.push(index);
 

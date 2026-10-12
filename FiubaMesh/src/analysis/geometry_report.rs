@@ -1,5 +1,6 @@
 use super::bbox::BBox;
 use super::region_geometry::RegionGeometry;
+use crate::mesh::{SurfaceMesh, Topology, Region};
 
 pub struct GeometryReport {
     pub bbox: BBox,

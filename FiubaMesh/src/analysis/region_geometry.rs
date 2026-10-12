@@ -1,4 +1,6 @@
 use super::distribution::Distribution;
+use crate::mesh::Region;
+use std::ops::Range;
 
 pub struct RegionGeometry {
     pub name: String,
@@ -24,7 +26,7 @@ impl RegionGeometry {
 
     fn calculate_area(vertices: &[[f64; 3]], triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
         let mut total_area = 0.0;
-        for i in *range {
+        for i in range.clone() {
             let [a, b, c] = triangles[i as usize];
             let [x_a, y_a, z_a] = vertices[a as usize];
             let [x_b, y_b, z_b] = vertices[b as usize];

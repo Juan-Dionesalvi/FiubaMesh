@@ -76,7 +76,7 @@ impl Distribution {
     pub fn quantile(&mut self, q: usize) -> Result<f64, AnalysisError> {
         if self.metrics.len() == 0 {
             return Err(AnalysisError::EmptyDistribution.into());
-        } else if q < 0 || q > 100 {
+        } else if q > 100 {
             return Err(AnalysisError::InvalidQuantile { q });
         }
         

@@ -1,6 +1,5 @@
 
 
-
 #[derive(Debug, Clone)]
 pub struct GeometryReport {
     pub min_x: f64,

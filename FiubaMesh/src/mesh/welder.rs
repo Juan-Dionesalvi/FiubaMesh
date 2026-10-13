@@ -20,7 +20,7 @@ impl Welder {
         for &idx in list {
             let another_point = mesh.vertices[idx as usize];
             let distance_squared = point.distance_squared(&another_point);
-            if (distance_squared == 0.0) {
+            if distance_squared == 0.0 {
                 return Some(idx);
             }
         }

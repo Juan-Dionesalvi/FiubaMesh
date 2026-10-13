@@ -29,6 +29,9 @@ fn get_total_weighted_sum(bin_width: f64, histogram: &[f64]) -> f64 {
 // Agarra cada bin y se fija cual seria la varianza entre los dos grupos si divide el histograma ahi.
 // Se queda con el bin que produzca la mayor varianza.
 fn get_otsu_threshold(bin_width: f64, histogram: &[f64]) -> f64 {
+    const MIN_FEATURE_ANGLE: f64 = 20.0;
+    const MAX_FEATURE_ANGLE: f64 = 60.0;
+    
     let total: f64 = histogram.iter().sum();
     let total_weighted_sum = get_total_weighted_sum(bin_width, histogram);
     
@@ -60,7 +63,7 @@ fn get_otsu_threshold(bin_width: f64, histogram: &[f64]) -> f64 {
         }
     }
     
-    return (best_bin_index as f64 + 1.0) * bin_width;
+    return ((best_bin_index as f64 + 1.0) * bin_width).clamp(MIN_FEATURE_ANGLE, MAX_FEATURE_ANGLE);
 }
 
 fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], base_cell_size: f64, margin: f64
@@ -191,10 +194,12 @@ fn get_domain_values(geometry_report: &GeometryReport, total_thickness: f64) -> 
     return Some((bbox_min, bbox_max, max_length));
 }
 
-fn get_user_inputs_values(user_inputs: &UserInputs) -> Option<(f64, f64, f64)> {
+fn get_user_inputs_values(user_inputs: &UserInputs) -> Option<(f64, f64, f64, f64)> {
     let final_layer_thickness = user_inputs.final_layer_thickness;
     let n_layers = user_inputs.n_layers as f64;
     let expansion_ratio = user_inputs.expansion_ratio;
+    let initial_layer_thickness = final_layer_thickness / (expansion_ratio.powf(n_layers - 1.0));
+    
     
     if user_inputs.n_layers < 1 {
         println!("There must be at least one layer");
@@ -208,7 +213,7 @@ fn get_user_inputs_values(user_inputs: &UserInputs) -> Option<(f64, f64, f64)> {
         return None;
     }
     
-    return Some((final_layer_thickness, n_layers, expansion_ratio));
+    return Some((initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio));
 }
 
 fn get_cell_sizes_and_refinement_levels(final_layer_thickness: f64, max_length: f64) -> Option<(f64, i64, i64)> {    
@@ -237,48 +242,41 @@ fn get_cell_sizes_and_refinement_levels(final_layer_thickness: f64, max_length: 
     return Some((base_cell_size, max_level, min_level));
 }
 
-fn get_mesher_params(user_inputs: UserInputs, geometry_report: GeometryReport) -> Option<MesherParams> {
+
+fn get_layer_params(expansion_ratio: f64, final_layer_thickness: f64, initial_layer_thickness: f64) -> LayerParams {
     // Determines the smallest width of a layer (as a fraction of the first layer).
-    const MIN_THICKNESS_FRACTION: f64 = 0.1;
+    const MIN_THICKNESS_FRACTION: f64 = 0.1;    
     
-    // Determines the free space between the STL and each face of the domain,
+    const LAYER_FEATURE_ANGLE: f64 = 130.0;
+    
+    let min_thickness = MIN_THICKNESS_FRACTION * initial_layer_thickness;
+    
+    return LayerParams {
+            expansion_ratio: expansion_ratio,
+            final_layer_thickness: final_layer_thickness,
+            min_thickness: min_thickness,
+            feature_angle: LAYER_FEATURE_ANGLE,
+        };
+}
+
+
+fn get_mesher_params(user_inputs: UserInputs, geometry_report: GeometryReport) -> Option<MesherParams> {
+    // Determines the free space between the STL and each face of the domain
     // as a multiple of the longest dimension of the STL.
     const DOMAIN_MARGIN_FACTOR: f64 = 1.0;
     
     const MAX_GLOBAL_CELLS: i64 = 2_000_000;
-    const MIN_FEATURE_ANGLE: f64 = 20.0;
-    const MAX_FEATURE_ANGLE: f64 = 60.0;
-    const LAYER_FEATURE_ANGLE: f64 = 130.0;
     
-    let Some((final_layer_thickness, n_layers, expansion_ratio)) = get_user_inputs_values(&user_inputs)
-    else {
-        return None;
-    };
-    
-//-----------------------------------------------------------------
-    
-    // initial_layer_tichness = final_layer_thickness / (expansion_ratio ^ (n_layers - 1))
-    let initial_layer_thickness = final_layer_thickness / (expansion_ratio.powf(n_layers - 1.0));
+    let Some((initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio)) = get_user_inputs_values(&user_inputs)
+    else { return None; };
     
     let total_thickness = get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
-    
-    let min_thickness = MIN_THICKNESS_FRACTION * initial_layer_thickness;
 
-//-----------------------------------------------------------------
-    
     let Some((bbox_min, bbox_max, max_length)) = get_domain_values(&geometry_report, total_thickness)
-    else {
-        return None;
-    };
-    
-//-----------------------------------------------------------------
+    else { return None; };
     
     let Some((base_cell_size, max_level, min_level)) = get_cell_sizes_and_refinement_levels(final_layer_thickness, max_length)
-    else {
-        return None;
-    };
-
-//-----------------------------------------------------------------
+    else { return None; };
 
     let margin = DOMAIN_MARGIN_FACTOR * max_length;
     
@@ -290,15 +288,12 @@ fn get_mesher_params(user_inputs: UserInputs, geometry_report: GeometryReport) -
         return None;
     }
     
-//-----------------------------------------------------------------    
-    
-    let delta_f = get_otsu_threshold(geometry_report.bin_width, &geometry_report.histogram)
-                    .clamp(MIN_FEATURE_ANGLE, MAX_FEATURE_ANGLE);
+    // cambiarle el nombre a algo mas descriptivo
+    let delta_f = get_otsu_threshold(geometry_report.bin_width, &geometry_report.histogram);
                     
     let Some(castellated_params) = get_castellated_params(domain_min, base_cell_size, bbox_min, MAX_GLOBAL_CELLS, delta_f)
-    else {
-        return None;
-    };
+    else { return None; };
+    
     
     return Some(MesherParams {
         domain: Domain {
@@ -312,12 +307,7 @@ fn get_mesher_params(user_inputs: UserInputs, geometry_report: GeometryReport) -
         
         castellated: castellated_params,
         
-        layers: LayerParams {
-            expansion_ratio: expansion_ratio,
-            final_layer_thickness: final_layer_thickness,
-            min_thickness: min_thickness,
-            feature_angle: LAYER_FEATURE_ANGLE,
-        },
+        layers: get_layer_params(expansion_ratio, final_layer_thickness, initial_layer_thickness),
         
         regions: get_regions(min_level, max_level, n_layers),
     });

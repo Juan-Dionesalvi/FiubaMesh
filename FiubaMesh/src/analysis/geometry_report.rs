@@ -11,6 +11,8 @@ pub struct GeometryReport {
     pub volume: f64,
     // m3, siempre definido
     pub regions: Vec<RegionGeometry>, // mismo orden que SurfaceMesh.regions
+    pub histogram:  Vec<f64>,
+    pub bin_width: f64,
 }
 
 impl GeometryReport {
@@ -27,7 +29,9 @@ impl GeometryReport {
             regions,
             triangle_count: triangles.len(),
             total_area,
-            volume: 0.0
+            volume: 0.0,
+            histogram: vec![0.0, 0.0, 0.0, 0.0],
+            bin_width: 5.0,
         }
     }
 

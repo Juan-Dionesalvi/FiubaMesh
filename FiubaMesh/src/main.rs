@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 mod mesher_params;
 mod user_inputs;
 mod geometry_report;
@@ -352,5 +353,4 @@ fn main() {
         Some(mesher_params) => println!("{:#?}", mesher_params),
         None => println!("An error has occurred")
     }
-    
 }

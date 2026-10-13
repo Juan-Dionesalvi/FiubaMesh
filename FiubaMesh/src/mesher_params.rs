@@ -37,6 +37,13 @@ pub struct RegionParams {
 }
 
 #[derive(Debug, Clone)]
+pub struct RegionInfo {
+    pub name: String,
+    pub edge_length: f64,
+    pub n_layers: i64,
+}
+
+#[derive(Debug, Clone)]
 pub struct MesherParams {
     pub domain: Domain,
     pub surface_features: SurfaceFeaturesParams,

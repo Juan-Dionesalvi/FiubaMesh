@@ -2,6 +2,7 @@ mod mesher_params;
 mod user_inputs;
 mod geometry_report;
 
+use crate::mesher_params::RegionInfo;
 use crate::geometry_report::GeometryReport;
 use crate::mesher_params::RegionParams;
 use crate::mesher_params::LayerParams;
@@ -66,12 +67,16 @@ fn get_otsu_threshold(bin_width: f64, histogram: &[f64]) -> f64 {
     return ((best_bin_index as f64 + 1.0) * bin_width).clamp(MIN_FEATURE_ANGLE, MAX_FEATURE_ANGLE);
 }
 
-fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], base_cell_size: f64, margin: f64
-    ) -> ([f64; 3], [f64; 3], [i64; 3]) {
+fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], max_length: f64, margin: f64
+    ) -> (f64, [f64; 3], [f64; 3], [i64; 3]) {
+    // Determines the amount of cells along the longest domain of the STL
+    const BASE_N_CELLS: f64 = 50.0;
     
     let mut domain_min = [0.0; 3];
     let mut domain_max = [0.0; 3];
     let mut n_cells = [0 as i64; 3];
+    
+    let base_cell_size = (max_length + 2.0 * margin) / BASE_N_CELLS;
     
     for i in 0..3 {
         let center = 0.5 * (bbox_min[i] + bbox_max[i]);
@@ -86,7 +91,7 @@ fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], base_cell_size: f64, mar
         domain_max[i] = center + length / 2.0;
     }
     
-    return (domain_min, domain_max, n_cells);
+    return (base_cell_size, domain_min, domain_max, n_cells);
 }
 
 fn get_vertices_in_block_mesh_order(min: [f64;3], max: [f64; 3]) -> [[f64; 3]; 8] {
@@ -216,30 +221,44 @@ fn get_user_inputs_values(user_inputs: &UserInputs) -> Option<(f64, f64, f64, f6
     return Some((initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio));
 }
 
-fn get_cell_sizes_and_refinement_levels(final_layer_thickness: f64, max_length: f64) -> Option<(f64, i64, i64)> {    
-    // Determines the amount of cells along the longest axis of the STL
-    const BASE_N_CELLS: f64 = 50.0;
-    
+fn get_region_params(final_layer_thickness: f64, base_cell_size: f64, regions: Vec<RegionInfo>) -> Vec<RegionParams> {
     // Determines the relation between the size of the surface cells and the final layer.
-    // A value of k closer to 1 means a smooth transition but more cells.
+    // A value of k closer to 1 means a smoother transition but more cells.
     const K_SURFACE: f64 = 2.0;
     
-    // A level higher than this would produce a mesh too big.
+    // A level higher than this would produce a mesh that is too big.
     const MAX_ALLOWED_LEVEL: i64 = 8;
     
-    let surface_cell_size = K_SURFACE * final_layer_thickness;
+    // Refining past this fraction of the length of an edge adds no geometric detail.
+    const EDGE_FLOOR_FACTOR: f64 = 0.75;
     
-    let base_cell_size = max_length / BASE_N_CELLS;
+    let mut region_params = Vec::new();
     
-    let max_level = (base_cell_size / surface_cell_size).log2().ceil().max(0.0) as i64;
-    if max_level > MAX_ALLOWED_LEVEL {
-        println!("The layers are too thin for this geometry, the required level would be {}", max_level);
-        return None;
-    }
+    let wanted_cell_size = K_SURFACE * final_layer_thickness;
     
-    let min_level = (max_level - 1).max(0);
+    for region in regions {
+        let edge_floor = EDGE_FLOOR_FACTOR * region.edge_length;
+        if edge_floor > wanted_cell_size {
+            println!("no estoy seguro de lo que pasa aca y si se deberia evitar  o no");
+        }
+        let target_cell_size = wanted_cell_size.max(edge_floor);
         
-    return Some((base_cell_size, max_level, min_level));
+        let mut max_level = (base_cell_size / target_cell_size).log2().ceil().max(0.0) as i64;
+        if max_level > MAX_ALLOWED_LEVEL {
+            println!("The layers are too thin for the geometry at region '{}', the required level would be {}.", region.name, max_level);
+            println!("Applying maximum allowed level at region ({}).", MAX_ALLOWED_LEVEL);
+            max_level = MAX_ALLOWED_LEVEL;
+        }
+        
+        region_params.push(RegionParams {
+            name: region.name,
+            min_level: (max_level - 1).max(0),
+            max_level: max_level,
+            n_layers: region.n_layers,
+        });
+    }   
+        
+    return region_params;
 }
 
 
@@ -275,12 +294,9 @@ fn get_mesher_params(user_inputs: UserInputs, geometry_report: GeometryReport) -
     let Some((bbox_min, bbox_max, max_length)) = get_domain_values(&geometry_report, total_thickness)
     else { return None; };
     
-    let Some((base_cell_size, max_level, min_level)) = get_cell_sizes_and_refinement_levels(final_layer_thickness, max_length)
-    else { return None; };
-
     let margin = DOMAIN_MARGIN_FACTOR * max_length;
     
-    let (domain_min, domain_max, n_cells) = build_domain(bbox_min, bbox_max, base_cell_size, margin);
+    let (base_cell_size, domain_min, domain_max, n_cells) = build_domain(bbox_min, bbox_max, max_length, margin);
     
     let base_cells: i64 = n_cells.iter().product();
     if base_cells >= MAX_GLOBAL_CELLS {
@@ -309,7 +325,7 @@ fn get_mesher_params(user_inputs: UserInputs, geometry_report: GeometryReport) -
         
         layers: get_layer_params(expansion_ratio, final_layer_thickness, initial_layer_thickness),
         
-        regions: get_regions(min_level, max_level, n_layers),
+        regions: get_region_params(final_layer_thickness, base_cell_size),
     });
 }
 

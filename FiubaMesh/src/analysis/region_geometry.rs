@@ -6,8 +6,6 @@ pub struct RegionGeometry {
     pub name: String,
     pub area: f64,
     pub edge_length: Distribution,
-    // m
-    pub thickness: Distribution,
     // m, espesor local hacia adentro
     pub dihedral_deg: Distribution,
     // desvío entre normales vecinas, ponderada por largo de arista
@@ -18,8 +16,7 @@ impl RegionGeometry {
         RegionGeometry {
             name: region.name.clone(),
             area: RegionGeometry::calculate_area(vertices, triangles, &region.tris),
-            edge_length: Distribution::new(),
-            thickness: Distribution::new(),
+            edge_length: Distribution::new(vec![1.0]).unwrap(),
             dihedral_deg: RegionGeometry::calculate_dihedral_deg(vertices, triangles, &region.tris, topology)
         }
     }
@@ -34,7 +31,7 @@ impl RegionGeometry {
     }
 
     fn calculate_dihedral_deg(vertices: &Vec<Point>, triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
-        let mut dist = Distribution::new();
+        let mut raw_data = Vec::new();
         let neighbors = &topology.neighbors;
 
         for triangle in range.clone() {
@@ -47,13 +44,13 @@ impl RegionGeometry {
                     let n2 = RegionGeometry::get_triangle_normal_vector(vertices, &t2);
                     
                     if n1.norm() * n2.norm() != 0.0 {
-                        dist.push(n1.angle(&n2).unwrap());
+                        raw_data.push(n1.angle(&n2).unwrap());
                     }
                 }
             }
         }
 
-        dist
+        Distribution::new(raw_data).unwrap()
     }
 
     fn get_triangle_normal_vector(vertices: &Vec<Point>, triangle: &[u32; 3]) -> Point {

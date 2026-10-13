@@ -16,7 +16,7 @@ impl RegionGeometry {
         RegionGeometry {
             name: region.name.clone(),
             area: RegionGeometry::calculate_area(vertices, triangles, &region.tris),
-            edge_length: Distribution::new(vec![1.0]).unwrap(),
+            edge_length: RegionGeometry::calculate_edge_length(vertices, triangles, &region.tris, topology),
             dihedral_deg: RegionGeometry::calculate_dihedral_deg(vertices, triangles, &region.tris, topology)
         }
     }
@@ -28,6 +28,40 @@ impl RegionGeometry {
             total_area += v_n.norm() * 0.5;
         }
         total_area
+    }
+
+    fn calculate_edge_length(vertices: &Vec<Point>, triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
+        let mut raw_data = Vec::new();
+        let neighbors = &topology.neighbors;
+
+        for triangle in range.clone() {
+            let t1 = triangles[triangle as usize];
+            for neighbor in neighbors[triangle as usize] {
+                if triangle < neighbor {
+                    let t2 = triangles[neighbor as usize];
+                    
+                    let [p1, p2] = RegionGeometry::get_edge_in_common(vertices, &t1, &t2);
+
+                    raw_data.push((p2 - p1).norm());
+                }
+            }
+        }
+
+        Distribution::new(raw_data).unwrap()
+    }
+
+    fn get_edge_in_common(vertices: &Vec<Point>, t1: &[u32; 3], t2: &[u32; 3]) -> [Point; 2] {
+        let mut res: [usize; 2] = [0; 2];
+        let mut n = 0;
+
+        for &x in t2 {
+            if t1.contains(&x) {
+                res[n] = x as usize;
+                n += 1;
+            }
+        }
+
+        [vertices[res[0]], vertices[res[1]]]
     }
 
     fn calculate_dihedral_deg(vertices: &Vec<Point>, triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {

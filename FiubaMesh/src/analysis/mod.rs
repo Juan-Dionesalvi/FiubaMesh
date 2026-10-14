@@ -1,5 +1,6 @@
 pub mod geometry_report;
 mod region_geometry;
 mod bbox;
-pub mod distribution;
+mod distribution;
+mod histogram;
 pub mod analysis_errors;

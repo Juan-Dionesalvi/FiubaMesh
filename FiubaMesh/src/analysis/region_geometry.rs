@@ -1,40 +1,38 @@
 use super::distribution::Distribution;
-use crate::mesh::{Region, Topology, Point};
-use std::ops::Range;
+use super::analysis_errors::AnalysisError;
+use crate::{analysis::histogram::Histogram, mesh::{Point, Region, Topology}};
+use std::{f64::consts::PI, ops::Range};
 
 pub struct RegionGeometry {
     pub name: String,
     pub area: f64,
     pub edge_length: Distribution,
-    // m
-    pub thickness: Distribution,
     // m, espesor local hacia adentro
-    pub dihedral_deg: Distribution,
+    pub dihedral_deg: Histogram,
     // desvío entre normales vecinas, ponderada por largo de arista
 }
 
 impl RegionGeometry {
-    pub fn new (vertices: &Vec<Point>, triangles: &[[u32; 3]], region: &Region, topology: &Topology) -> RegionGeometry {
+    pub fn new (vertices: &[Point], triangles: &[[u32; 3]], region: &Region, topology: &Topology) -> RegionGeometry {
         RegionGeometry {
             name: region.name.clone(),
-            area: RegionGeometry::calculate_area(vertices, triangles, &region.tris),
-            edge_length: Distribution::new(),
-            thickness: Distribution::new(),
-            dihedral_deg: RegionGeometry::calculate_dihedral_deg(vertices, triangles, &region.tris, topology)
+            area: Self::calculate_area(vertices, triangles, &region.tris),
+            edge_length: Self::calculate_edge_length(vertices, triangles, &region.tris, topology),
+            dihedral_deg: Self::calculate_dihedral_deg(vertices, triangles, &region.tris, topology)
         }
     }
 
-    fn calculate_area(vertices: &Vec<Point>, triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
+    fn calculate_area(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
         let mut total_area = 0.0;
         for i in range.clone() {
-            let v_n = RegionGeometry::get_triangle_normal_vector(vertices, &triangles[i as usize]);
+            let v_n = Self::get_triangle_normal_vector(vertices, &triangles[i as usize]);
             total_area += v_n.norm() * 0.5;
         }
         total_area
     }
 
-    fn calculate_dihedral_deg(vertices: &Vec<Point>, triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
-        let mut dist = Distribution::new();
+    fn calculate_edge_length(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
+        let mut raw_data = Vec::new();
         let neighbors = &topology.neighbors;
 
         for triangle in range.clone() {
@@ -43,20 +41,59 @@ impl RegionGeometry {
                 if triangle < neighbor {
                     let t2 = triangles[neighbor as usize];
                     
-                    let n1 = RegionGeometry::get_triangle_normal_vector(vertices, &t1);
-                    let n2 = RegionGeometry::get_triangle_normal_vector(vertices, &t2);
+                    let [p1, p2] = Self::get_edge_in_common(vertices, &t1, &t2);
+
+                    raw_data.push((p2 - p1).norm());
+                }
+            }
+        }
+
+        Distribution::new(raw_data).unwrap()
+    }
+
+    fn get_edge_in_common(vertices: &[Point], t1: &[u32; 3], t2: &[u32; 3]) -> [Point; 2] {
+        let mut res: [usize; 2] = [0; 2];
+        let mut n = 0;
+
+        for &x in t2 {
+            if t1.contains(&x) {
+                res[n] = x as usize;
+                n += 1;
+            }
+        }
+
+        [vertices[res[0]], vertices[res[1]]]
+    }
+
+    fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Histogram {
+        const BIN_DIHEDRAL_DEGREE: usize = 5;
+        let mut degrees = Vec::new();
+        let mut distances = Vec::new();
+        let neighbors = &topology.neighbors;
+
+        for triangle in range.clone() {
+            let t1 = triangles[triangle as usize];
+            for neighbor in neighbors[triangle as usize] {
+                if triangle < neighbor {
+                    let t2 = triangles[neighbor as usize];
+                    
+                    let n1 = Self::get_triangle_normal_vector(vertices, &t1);
+                    let n2 = Self::get_triangle_normal_vector(vertices, &t2);
                     
                     if n1.norm() * n2.norm() != 0.0 {
-                        dist.push(n1.angle(&n2).unwrap());
+                        degrees.push((n1.angle(&n2).unwrap() * 180.0 / PI) as usize);
+
+                        let [p1, p2] = Self::get_edge_in_common(vertices, &t1, &t2);
+                        distances.push((p2 - p1).norm());
                     }
                 }
             }
         }
 
-        dist
+        Histogram::new(&degrees, &distances, BIN_DIHEDRAL_DEGREE).unwrap()
     }
 
-    fn get_triangle_normal_vector(vertices: &Vec<Point>, triangle: &[u32; 3]) -> Point {
+    fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point {
         let [a, b, c] = triangle;
         let v_a = vertices[*a as usize];
         let v_b = vertices[*b as usize];
@@ -66,5 +103,55 @@ impl RegionGeometry {
         let v_ac = v_c - v_a;
 
         v_ab.cross(&v_ac)
+    }
+
+    pub fn get_region_name(&self) -> &str {
+        &self.name
+    }
+
+
+    pub fn get_edge_count(&self) -> usize {
+        self.edge_length.len()
+    }
+
+    pub fn get_nonfinite_edge_count(&self) -> usize {
+        self.edge_length.n_nonfinite()
+    }
+
+    pub fn get_avg_edge(&self) -> f64 {
+        self.edge_length.avg()
+    }
+
+    pub fn get_median_edge(&self) -> f64 {
+        self.edge_length.median()
+    }
+
+    pub fn get_min_edge(&self) -> f64 {
+        self.edge_length.min()
+    }
+
+    pub fn get_max_edge(&self) -> f64 {
+        self.edge_length.max()
+    }
+
+    pub fn get_quantile_edge(&self, q: usize) -> Result<f64, AnalysisError> {
+        self.edge_length.quantile(q)
+    }
+
+    pub fn get_fraction_edge_below(&self, x: f64) -> usize {
+        self.edge_length.fraction_below(x)
+    }
+
+
+    pub fn get_dihedral_bin(&self) -> usize {
+        self.dihedral_deg.get_bin()
+    }
+
+    pub fn get_nonfinite_dihedral_count(&self) -> usize {
+        self.dihedral_deg.get_nonfinite_count()
+    }
+
+    pub fn get_dihedral_frequency(&self, degrees: usize) -> f64 {
+        self.dihedral_deg.get_frequency(degrees)
     }
 } 

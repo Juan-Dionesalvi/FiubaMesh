@@ -1,5 +1,4 @@
 use crate::engine::region_info::RegionInfo;
-use crate::analysis::analysis_errors::AnalysisError;
 
 #[derive(Debug, Clone)]
 pub struct RegionParams {

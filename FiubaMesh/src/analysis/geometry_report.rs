@@ -61,8 +61,8 @@ impl GeometryReport {
         self.regions.first().map(|r| r.get_dihedral_bin())
     }
 
-    pub fn get_n_nonfinite_dihedral(&self) -> usize {
-        self.regions.iter().map(|r| r.get_n_nonfinite_dihedral()).sum()
+    pub fn get_nonfinite_dihedral_count(&self) -> usize {
+        self.regions.iter().map(|r| r.get_nonfinite_dihedral_count()).sum()
     }
 
     pub fn get_dihedral_frequency(&self, degrees: usize) -> f64 {
@@ -74,12 +74,12 @@ impl GeometryReport {
         self.regions.iter().find(|r| r.name == r_name)
     }
 
-    pub fn get_n_edge_in_region(&self, r_name: &str) -> Option<usize> {
-        self.find_region(r_name).map(|r| r.get_n_edge())
+    pub fn get_edge_count_in_region(&self, r_name: &str) -> Option<usize> {
+        self.find_region(r_name).map(|r| r.get_edge_count())
     }
 
-    pub fn get_n_nonfinite_edge_in_region(&self, r_name: &str) -> Option<usize> {
-        self.find_region(r_name).map(|r| r.get_n_nonfinite_edge())
+    pub fn get_nonfinite_edge_count_in_region(&self, r_name: &str) -> Option<usize> {
+        self.find_region(r_name).map(|r| r.get_nonfinite_edge_count())
     }
 
     pub fn get_avg_edge_in_region(&self, r_name: &str) -> Option<f64> {

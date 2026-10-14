@@ -33,7 +33,7 @@ impl Histogram {
         self.bin
     }
 
-    pub fn get_n_nonfinite(&self) -> usize {
+    pub fn get_nonfinite_count(&self) -> usize {
         self.n_nonfinite
     }
 

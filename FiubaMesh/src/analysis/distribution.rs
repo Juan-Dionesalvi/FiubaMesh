@@ -3,7 +3,7 @@ use super::analysis_errors::AnalysisError;
 #[derive(Debug, PartialEq)]
 pub struct Distribution {
     metrics: Vec<f64>,
-    n: usize,
+    len: usize,
     n_nonfinite: usize,
     avg: f64,
 }
@@ -28,9 +28,9 @@ impl Distribution {
         let avg= data.iter().sum::<f64>() / (data.len() as f64);
 
         let metrics = Distribution::get_metrics(data);
-        let n = metrics.len();
+        let len = metrics.len();
         
-        Ok(Distribution { metrics, n, n_nonfinite, avg }) 
+        Ok(Distribution { metrics, len, n_nonfinite, avg }) 
     }
 
     fn get_metrics(data: Vec<f64>) -> Vec<f64> {
@@ -46,8 +46,8 @@ impl Distribution {
         metrics
     }
 
-    pub fn n(&self) -> usize {
-        self.n
+    pub fn len(&self) -> usize {
+        self.len
     }
 
     pub fn n_nonfinite(&self) -> usize {
@@ -108,7 +108,7 @@ mod functional_tests {
     fn test_distribution_saves_elements_properly() {
         let dist = Distribution::new(vec![1.0, 0.0, -1.0, -1.0, -4.0, 3.0]).unwrap();
 
-        assert!(dist.n() == 6);
+        assert!(dist.len() == 6);
         assert!(dist.n_nonfinite() == 0);
     }
 

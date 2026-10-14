@@ -110,11 +110,11 @@ impl RegionGeometry {
     }
 
 
-    pub fn get_n_edge(&self) -> usize {
-        self.edge_length.n()
+    pub fn get_edge_count(&self) -> usize {
+        self.edge_length.len()
     }
 
-    pub fn get_n_nonfinite_edge(&self) -> usize {
+    pub fn get_nonfinite_edge_count(&self) -> usize {
         self.edge_length.n_nonfinite()
     }
 
@@ -147,8 +147,8 @@ impl RegionGeometry {
         self.dihedral_deg.get_bin()
     }
 
-    pub fn get_n_nonfinite_dihedral(&self) -> usize {
-        self.dihedral_deg.get_n_nonfinite()
+    pub fn get_nonfinite_dihedral_count(&self) -> usize {
+        self.dihedral_deg.get_nonfinite_count()
     }
 
     pub fn get_dihedral_frequency(&self, degrees: usize) -> f64 {

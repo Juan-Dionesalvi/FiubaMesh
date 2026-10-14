@@ -54,24 +54,24 @@ impl Distribution {
         self.n_nonfinite
     }
 
-    pub fn avg(&mut self) -> f64 {
+    pub fn avg(&self) -> f64 {
         self.avg
     }
 
-    pub fn median(&mut self) -> f64 {
+    pub fn median(&self) -> f64 {
         self.metrics[self.metrics.len() / 2]
     }
 
-    pub fn min(&mut self) -> f64 {
+    pub fn min(&self) -> f64 {
         self.metrics[0]
     }
 
-    pub fn max(&mut self) -> f64 {
+    pub fn max(&self) -> f64 {
         self.metrics[self.metrics.len() - 1]
     }
 
     // q is a number ranging from 0 to 100 representing a percentage
-    pub fn quantile(&mut self, q: usize) -> Result<f64, AnalysisError> {
+    pub fn quantile(&self, q: usize) -> Result<f64, AnalysisError> {
         if q > 100 {
             return Err(AnalysisError::InvalidQuantileError { q });
         }
@@ -79,7 +79,7 @@ impl Distribution {
         Ok(self.metrics[q * (self.metrics.len() - 1) / 100])
     }
 
-    pub fn fraction_below(&mut self, x: f64) -> usize {
+    pub fn fraction_below(&self, x: f64) -> usize {
         let mut izq = 0;
         let mut der = self.metrics.len();
 

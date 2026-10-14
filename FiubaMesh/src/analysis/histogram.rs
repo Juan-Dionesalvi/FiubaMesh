@@ -45,8 +45,4 @@ impl Histogram {
             0.0
         }
     }
-
-    pub fn iter(&self) -> impl Iterator<Item = (usize, f64)> + '_ {
-        self.metrics.iter().map(|(&k, &v)| (k, v))
-    }
 }

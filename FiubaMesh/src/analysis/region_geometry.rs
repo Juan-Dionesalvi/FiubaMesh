@@ -1,4 +1,5 @@
 use super::distribution::Distribution;
+use super::analysis_errors::AnalysisError;
 use crate::{analysis::histogram::Histogram, mesh::{Point, Region, Topology}};
 use std::{f64::consts::PI, ops::Range};
 
@@ -102,5 +103,55 @@ impl RegionGeometry {
         let v_ac = v_c - v_a;
 
         v_ab.cross(&v_ac)
+    }
+
+    pub fn get_region_name(&self) -> &str {
+        &self.name
+    }
+
+
+    pub fn get_n_edge(&self) -> usize {
+        self.edge_length.n()
+    }
+
+    pub fn get_n_nonfinite_edge(&self) -> usize {
+        self.edge_length.n_nonfinite()
+    }
+
+    pub fn get_avg_edge(&self) -> f64 {
+        self.edge_length.avg()
+    }
+
+    pub fn get_median_edge(&self) -> f64 {
+        self.edge_length.median()
+    }
+
+    pub fn get_min_edge(&self) -> f64 {
+        self.edge_length.min()
+    }
+
+    pub fn get_max_edge(&self) -> f64 {
+        self.edge_length.max()
+    }
+
+    pub fn get_quantile_edge(&self, q: usize) -> Result<f64, AnalysisError> {
+        self.edge_length.quantile(q)
+    }
+
+    pub fn get_fraction_edge_below(&self, x: f64) -> usize {
+        self.edge_length.fraction_below(x)
+    }
+
+
+    pub fn get_dihedral_bin(&self) -> usize {
+        self.dihedral_deg.get_bin()
+    }
+
+    pub fn get_n_nonfinite_dihedral(&self) -> usize {
+        self.dihedral_deg.get_n_nonfinite()
+    }
+
+    pub fn get_dihedral_frequency(&self, degrees: usize) -> f64 {
+        self.dihedral_deg.get_frequency(degrees)
     }
 } 

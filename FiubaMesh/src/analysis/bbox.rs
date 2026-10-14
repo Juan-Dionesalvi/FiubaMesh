@@ -40,6 +40,13 @@ impl BBox {
 
         BBox {x_min, x_max, y_min, y_max, z_min, z_max}
     }
+
+    pub fn get_extrema(&self) -> [Point; 2] {
+        [
+            Point::new(self.x_min, self.y_min, self.z_min),
+            Point::new(self.x_max, self.y_max, self.z_max),
+        ]
+    }
 }
 
 #[cfg(test)]

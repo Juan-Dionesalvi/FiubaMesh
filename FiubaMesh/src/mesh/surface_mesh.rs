@@ -1,8 +1,9 @@
 use crate::mesh::{MeshError, Point};
-
+use serde::{Serialize, Deserialize};
 use super::region::Region;
 
-#[derive(Debug)]
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct SurfaceMesh {
     pub vertices: Vec<Point>,
     pub triangles: Vec<[u32; 3]>,

@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
 use crate::mesh::MeshError;
+use serde::{Serialize, Deserialize};
 
 use super::surface_mesh::SurfaceMesh;
-
-
+#[derive(Serialize, Deserialize, Debug)]
 pub struct Topology {
     pub neighbors: Vec<[u32; 3]>,
 }

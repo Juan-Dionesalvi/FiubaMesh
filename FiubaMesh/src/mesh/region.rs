@@ -1,6 +1,6 @@
 use std::ops::Range;
-
-#[derive(Debug)]
+use serde::{Serialize, Deserialize};
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Region {
     pub name: String,
     pub tris: Range<u32>,

@@ -1,7 +1,9 @@
 use super::bbox::BBox;
 use super::region_geometry::RegionGeometry;
 use crate::mesh::{SurfaceMesh, Topology, Region, Point};
+use serde::{Serialize, Deserialize};
 
+#[derive(Serialize, Deserialize,Debug)]
 pub struct GeometryReport {
     pub bbox: BBox,
     // metros

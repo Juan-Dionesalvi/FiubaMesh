@@ -1,6 +1,7 @@
 mod mesh;
 mod analysis;
+mod cli;
 
 fn main() {
-    println!("Hello, world!");
+    cli::ejecutar();
 }

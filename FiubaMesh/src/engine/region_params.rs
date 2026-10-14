@@ -32,16 +32,11 @@ impl RegionParams {
         for mut region in regions {
             let small_edge = region.edge_length.quantile(Self::PERCENTAGE_OF_EDGES_LEFT_OUT_AT_MAX_LEVEL)?;
             if small_edge > wanted_cell_size {
-                println!("no estoy seguro de lo que pasa aca y si se deberia evitar  o no");
+                println!("The triangles are bigger than the desired cell size, a higher level of refinement will be applied.");
             }
             let target_cell_size = wanted_cell_size.max(small_edge);
             
-            let wanted_max_level = Self::level_for_size(base_cell_size, target_cell_size);
-            if wanted_max_level > Self::MAX_ALLOWED_LEVEL {
-                println!("The layers are too thin for the geometry at region '{}', the required level would be {}.", region.name, wanted_max_level);
-                println!("Applying maximum allowed level at region ({}).", Self::MAX_ALLOWED_LEVEL);
-            }
-            let max_level = wanted_max_level.min(Self::MAX_ALLOWED_LEVEL);
+            let max_level = Self::get_max_level(base_cell_size, target_cell_size, &region);
             
             let long_edge = region.edge_length.quantile(Self::PERCENTAGE_OF_EDGES_COVERED_AT_MIN_LEVEL)?;
             let mut min_level = Self::level_for_size(base_cell_size, long_edge);
@@ -57,6 +52,16 @@ impl RegionParams {
         }   
             
         return Ok(region_params);
+    }
+    
+    fn get_max_level(base_cell_size: f64, target_cell_size: f64, region: &RegionInfo) -> i64 {
+        let wanted_max_level = Self::level_for_size(base_cell_size, target_cell_size);
+        if wanted_max_level > Self::MAX_ALLOWED_LEVEL {
+            println!("The layers are too thin for the geometry at region '{}', the required level would be {}.", region.name, wanted_max_level);
+            println!("Applying maximum allowed level at region ({}).", Self::MAX_ALLOWED_LEVEL);
+        }
+        
+        return wanted_max_level.min(Self::MAX_ALLOWED_LEVEL);
     }
     
     fn level_for_size(base_cell_size: f64, target_size: f64) -> i64 {

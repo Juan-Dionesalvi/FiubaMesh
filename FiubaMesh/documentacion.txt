@@ -1,0 +1,43 @@
+
+
+Reglas de decision:
+
+bbox: paralelepipedo rectangular mas pequeño que encierra a la geometría del objeto que se desea mallar.
+
+
+Utilidad de snappyHexMesh:
+SnappyHexMesh genera mallas tridimensionales que contienen hexahedros enteros o truncados automáticamente
+a partir de superficies geométricas trianguladas en formato estereolitográfico (STL).
+
+Dicha malla se adapta a la superficie en cuestión, realizando un proceso iterativo en el que refina una malla inicial y luego transforma
+los hexahedros truncados para que se acoplen a la superficie. Luego, se retrae la malla resultante e inserta capas de celdas.
+
+
+
+Proceso de decision de parametros:
+
+parametros del usuario:
+el usuario tiene la capacidad de especificar el valor de los siguientes parámetros:
+    -> espesor de la primera o última capa (Siendo la primera la más fina y la última la más gruesa).
+    -> cantidad de capas
+    -> razon de expansión: Razón a la que aumenta el espesor de las capas a medida que se alejan de la superficie del objeto.
+        -> Una razón de expansión de 1.2 implica que la segunda capa sea un 20% más alta que la primera, que la tercera sea un 20% más alta que la segunda, etc.
+    
+Deducción del parámetro faltante:
+En caso de recibir la altura de la última capa, la altura de la primera capa resulta:
+    - altura_capa_inicial = altura_capa_final / ratio_de_expansión ^ (cantidad_de_capas - 1)
+
+Y si se recibe la altura de la primera capa, la de la última se calcula como:
+    - altura_capa_final = altura_capa_inicial * ratio_de_expansión ^ (cantidad_de_capas - 1)
+
+Luego se calcula el espesor total que va a ocupar la totalidad de las capas.
+Dicho espesor será equivalente a la siguiente sumatoria:
+    - espesor_total = espesor_capa_inicial + espesor_capa_inicial * ratio_de_expansion + espesor_capa_inicial * ratio_de_expansion ^ 2 + espesor_capa_inicial * ratio_de_expansion ^ 3 + ... + espesor_capa_inicial * ratio_de_expansion ^ (cantidad_de_capas - 1)
+
+Se logra apreciar que el espesor total se obtiene a partir de una serie geométrica, por lo que se puede obtener de la siguiente manera:
+    - espesor_total = altura_capa_inicial * (ratio_de_expansion ^ cantidad_de_capas - 1) / ratio_de_expansion - 1
+
+Y en caso de que la razón de expansión sea 1, este espesor representa la cantidad de capas multiplicada por la altura de la primera capa.
+
+    
+        

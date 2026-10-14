@@ -37,8 +37,8 @@ impl MesherParams {
         
         let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
     
-        let (bbox_min, bbox_max, max_length) = Self::get_domain_values(&geometry_report, total_thickness)?;
-        
+        let (bbox_min, bbox_max, max_length) = Self::get_bbox_values(&geometry_report, total_thickness)?;
+          
         let margin = Self::DOMAIN_MARGIN_FACTOR * max_length;
         
         let (base_cell_size, domain_min, domain_max, n_cells) = Self::build_domain(bbox_min, bbox_max, max_length, margin);
@@ -167,7 +167,6 @@ impl MesherParams {
         ];
     }
 
-
     fn get_total_thickness(expansion_ratio: f64, n_layers: f64, initial_layer_thickness: f64) -> f64 {
         if (expansion_ratio - 1.0).abs() < 1e-9 {
             return n_layers * initial_layer_thickness;
@@ -199,7 +198,7 @@ impl MesherParams {
         ];
     }
 
-    fn get_domain_values(geometry_report: &GeometryReport, total_thickness: f64) -> Option<([f64; 3], [f64; 3], f64)> {        
+    fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Option<([f64; 3], [f64; 3], f64)> {        
         let bbox_min = [geometry_report.bbox.x_min, geometry_report.bbox.y_min, geometry_report.bbox.z_min];
         let bbox_max = [geometry_report.bbox.x_max, geometry_report.bbox.y_max, geometry_report.bbox.z_max];
         

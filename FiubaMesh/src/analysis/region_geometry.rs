@@ -13,13 +13,13 @@ pub struct RegionGeometry {
 }
 
 impl RegionGeometry {
-    pub fn new (vertices: &[Point], triangles: &[[u32; 3]], region: &Region, topology: &Topology) -> RegionGeometry {
-        RegionGeometry {
+    pub fn new (vertices: &[Point], triangles: &[[u32; 3]], region: &Region, topology: &Topology) -> Result<RegionGeometry, AnalysisError> {
+        Ok(RegionGeometry {
             name: region.name.clone(),
             area: Self::calculate_area(vertices, triangles, &region.tris),
-            edge_length: Self::calculate_edge_length(vertices, triangles, &region.tris, topology),
-            dihedral_deg: Self::calculate_dihedral_deg(vertices, triangles, &region.tris, topology)
-        }
+            edge_length: Self::calculate_edge_length(vertices, triangles, &region.tris, topology)?,
+            dihedral_deg: Self::calculate_dihedral_deg(vertices, triangles, &region.tris, topology)?
+        })
     }
 
     fn calculate_area(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
@@ -31,7 +31,7 @@ impl RegionGeometry {
         total_area
     }
 
-    fn calculate_edge_length(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
+    fn calculate_edge_length(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Result<Distribution, AnalysisError> {
         let mut raw_data = Vec::new();
         let neighbors = &topology.neighbors;
 
@@ -48,7 +48,7 @@ impl RegionGeometry {
             }
         }
 
-        Distribution::new(raw_data).unwrap()
+        Distribution::new(raw_data)
     }
 
     fn get_edge_in_common(vertices: &[Point], t1: &[u32; 3], t2: &[u32; 3]) -> [Point; 2] {
@@ -65,7 +65,7 @@ impl RegionGeometry {
         [vertices[res[0]], vertices[res[1]]]
     }
 
-    fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Histogram {
+    fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Result<Histogram, AnalysisError> {
         const BIN_DIHEDRAL_DEGREE: usize = 5;
         let mut degrees = Vec::new();
         let mut distances = Vec::new();
@@ -90,7 +90,10 @@ impl RegionGeometry {
             }
         }
 
-        Histogram::new(&degrees, &distances, BIN_DIHEDRAL_DEGREE).unwrap()
+        match Histogram::new(&degrees, &distances, BIN_DIHEDRAL_DEGREE) {
+            Ok(histogram) => return Ok(histogram),
+            Err(_) => return Err(AnalysisError::SystemFailureError),
+        }
     }
 
     fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point {

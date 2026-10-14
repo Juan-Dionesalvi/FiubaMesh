@@ -11,30 +11,33 @@ pub struct GeometryReport {
 }
 
 impl GeometryReport {
-    pub fn new(surface_mesh: SurfaceMesh, topology: Topology) -> GeometryReport {
+    pub fn new(surface_mesh: SurfaceMesh, topology: Topology) -> Result<GeometryReport, AnalysisError> {
         let vertices = surface_mesh.vertices;
         let triangles = surface_mesh.triangles;
         let stl_regions = surface_mesh.regions;
+        if stl_regions.len() == 0 {
+            return Err(AnalysisError::NoRegionsError);
+        }
 
-        let regions = Self::create_regions(&vertices, &triangles, &stl_regions, &topology);
+        let regions = Self::create_regions(&vertices, &triangles, &stl_regions, &topology)?;
 
-        GeometryReport {
+        Ok(GeometryReport {
             bbox: BBox::new(&vertices),
             regions
-        }
+        })
     }
 
 
-    fn create_regions (vertices: &[Point], triangles: &[[u32; 3]], stl_regions: &[Region], topology: &Topology) -> Vec<RegionGeometry> {
+    fn create_regions (vertices: &[Point], triangles: &[[u32; 3]], stl_regions: &[Region], topology: &Topology) -> Result<Vec<RegionGeometry>, AnalysisError> {
         let mut regions: Vec<RegionGeometry> = Vec::new();
         for r in stl_regions {
-            regions.push(RegionGeometry::new(vertices, triangles, r, topology));
+            regions.push(RegionGeometry::new(vertices, triangles, r, topology)?);
         }
-        regions
+        Ok(regions)
     }
 
 
-    pub fn get_regions_names(&self) -> Vec<String> {
+    pub fn get_region_names(&self) -> Vec<String> {
         let mut names = Vec::new();
         for r in self.regions.iter() {
             names.push(r.get_region_name().to_string());
@@ -57,8 +60,8 @@ impl GeometryReport {
     }
 
 
-    pub fn get_dihedral_bin(&self) -> Option<usize> {
-        self.regions.first().map(|r| r.get_dihedral_bin())
+    pub fn get_dihedral_bin(&self) -> usize {
+        self.regions[0].get_dihedral_bin()
     }
 
     pub fn get_nonfinite_dihedral_count(&self) -> usize {

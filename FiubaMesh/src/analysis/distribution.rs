@@ -114,49 +114,49 @@ mod functional_tests {
 
     #[test]
     fn test_distribution_calculates_avg_properly () {
-        let mut dist = Distribution::new(vec![1.0, 0.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
+        let dist = Distribution::new(vec![1.0, 0.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
 
         assert!(dist.avg() == 1.0);
     }
 
     #[test]
     fn test_distribution_calculates_median_properly () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
+        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
 
         assert!(dist.median() == 2.0);
     }
 
     #[test]
     fn test_distribution_calculates_min_properly () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
+        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
 
         assert!(dist.min() == -1.0);
     }
 
     #[test]
     fn test_distribution_calculates_max_properly () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
+        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
 
         assert!(dist.max() == 4.0);
     }
 
     #[test]
     fn test_distribution_calculates_quantile_q_properly () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
+        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
 
         assert!(dist.quantile(80) == Ok(3.0));
     }
 
     #[test]
     fn test_distribution_calculates_fraction_below_x_properly () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
+        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
 
         assert!(dist.fraction_below(2.0) == 40);
     }
 
     #[test]
     fn test_distribution_calculates_fraction_below_min_returns_0 () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
+        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
         let min = dist.min();
 
         assert!(dist.fraction_below(min) == 0);
@@ -180,7 +180,7 @@ mod error_tests {
 
     #[test]
     fn test_invalid_quantile_q_fails() {
-        let mut dist = Distribution::new(vec![0.0]).unwrap();
+        let dist = Distribution::new(vec![0.0]).unwrap();
         
         assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantileError { q: 101 }));
     }

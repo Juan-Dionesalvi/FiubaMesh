@@ -10,7 +10,7 @@ pub struct BBox {
 }
 
 impl BBox {
-    pub fn new(vertices: &Vec<Point>) -> BBox {
+    pub fn new(vertices: &[Point]) -> BBox {
         let mut x_min: f64 = vertices[0].x;
         let mut x_max: f64 = vertices[0].x;
         let mut y_min: f64 = vertices[0].y;

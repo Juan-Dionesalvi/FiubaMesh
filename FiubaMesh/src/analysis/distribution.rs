@@ -21,7 +21,7 @@ impl Distribution {
         }
         
         if data.len() == 0 {
-            return Err(AnalysisError::NoFiniteData.into());
+            return Err(AnalysisError::NoFiniteDataError.into());
         }
 
         data.sort_by(|a, b| a.total_cmp(b));
@@ -30,7 +30,7 @@ impl Distribution {
         let metrics = Distribution::get_metrics(data);
         let n = metrics.len();
         
-        Ok(Distribution { metrics: Vec::new(), n, n_nonfinite, avg }) 
+        Ok(Distribution { metrics, n, n_nonfinite, avg }) 
     }
 
     fn get_metrics(data: Vec<f64>) -> Vec<f64> {
@@ -73,7 +73,7 @@ impl Distribution {
     // q is a number ranging from 0 to 100 representing a percentage
     pub fn quantile(&mut self, q: usize) -> Result<f64, AnalysisError> {
         if q > 100 {
-            return Err(AnalysisError::InvalidQuantile { q });
+            return Err(AnalysisError::InvalidQuantileError { q });
         }
         
         Ok(self.metrics[q * (self.metrics.len() - 1) / 100])
@@ -169,19 +169,19 @@ mod error_tests {
 
     #[test]
     fn test_cannot_create_a_distribution_out_of_a_vec_without_data() {
-        assert_eq!(Distribution::new(Vec::new()), Err(AnalysisError::NoFiniteData));
+        assert_eq!(Distribution::new(Vec::new()), Err(AnalysisError::NoFiniteDataError));
 
     }
 
     #[test]
     fn test_cannot_create_a_distribution_out_of_a_vec_with_no_finite_data() {
-        assert_eq!(Distribution::new(vec![f64::NAN]), Err(AnalysisError::NoFiniteData));
+        assert_eq!(Distribution::new(vec![f64::NAN]), Err(AnalysisError::NoFiniteDataError));
     }
 
     #[test]
     fn test_invalid_quantile_q_fails() {
         let mut dist = Distribution::new(vec![0.0]).unwrap();
         
-        assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantile { q: 101 }));
+        assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantileError { q: 101 }));
     }
 }

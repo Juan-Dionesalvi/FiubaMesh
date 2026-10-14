@@ -31,7 +31,7 @@ impl GeometryReport {
         }
     }
 
-    fn create_regions (vertices: &Vec<Point>, triangles: &[[u32; 3]], stl_regions: &Vec<Region>, topology: &Topology) -> Vec<RegionGeometry> {
+    fn create_regions (vertices: &[Point], triangles: &[[u32; 3]], stl_regions: &[Region], topology: &Topology) -> Vec<RegionGeometry> {
         let mut regions: Vec<RegionGeometry> = Vec::new();
         for r in stl_regions {
             regions.push(RegionGeometry::new(vertices, triangles, r, topology));
@@ -39,7 +39,7 @@ impl GeometryReport {
         regions
     }
 
-    fn calculate_area(regions: &Vec<RegionGeometry>) -> f64 {
+    fn calculate_area(regions: &[RegionGeometry]) -> f64 {
         let mut area = 0.0;
         for r in regions {
             area += r.area;

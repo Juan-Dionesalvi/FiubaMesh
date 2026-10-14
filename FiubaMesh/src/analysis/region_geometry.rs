@@ -12,7 +12,7 @@ pub struct RegionGeometry {
 }
 
 impl RegionGeometry {
-    pub fn new (vertices: &Vec<Point>, triangles: &[[u32; 3]], region: &Region, topology: &Topology) -> RegionGeometry {
+    pub fn new (vertices: &[Point], triangles: &[[u32; 3]], region: &Region, topology: &Topology) -> RegionGeometry {
         RegionGeometry {
             name: region.name.clone(),
             area: RegionGeometry::calculate_area(vertices, triangles, &region.tris),
@@ -21,7 +21,7 @@ impl RegionGeometry {
         }
     }
 
-    fn calculate_area(vertices: &Vec<Point>, triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
+    fn calculate_area(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
         let mut total_area = 0.0;
         for i in range.clone() {
             let v_n = RegionGeometry::get_triangle_normal_vector(vertices, &triangles[i as usize]);
@@ -30,7 +30,7 @@ impl RegionGeometry {
         total_area
     }
 
-    fn calculate_edge_length(vertices: &Vec<Point>, triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
+    fn calculate_edge_length(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
         let mut raw_data = Vec::new();
         let neighbors = &topology.neighbors;
 
@@ -50,7 +50,7 @@ impl RegionGeometry {
         Distribution::new(raw_data).unwrap()
     }
 
-    fn get_edge_in_common(vertices: &Vec<Point>, t1: &[u32; 3], t2: &[u32; 3]) -> [Point; 2] {
+    fn get_edge_in_common(vertices: &[Point], t1: &[u32; 3], t2: &[u32; 3]) -> [Point; 2] {
         let mut res: [usize; 2] = [0; 2];
         let mut n = 0;
 
@@ -64,7 +64,7 @@ impl RegionGeometry {
         [vertices[res[0]], vertices[res[1]]]
     }
 
-    fn calculate_dihedral_deg(vertices: &Vec<Point>, triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
+    fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
         let mut raw_data = Vec::new();
         let neighbors = &topology.neighbors;
 
@@ -87,7 +87,7 @@ impl RegionGeometry {
         Distribution::new(raw_data).unwrap()
     }
 
-    fn get_triangle_normal_vector(vertices: &Vec<Point>, triangle: &[u32; 3]) -> Point {
+    fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point {
         let [a, b, c] = triangle;
         let v_a = vertices[*a as usize];
         let v_b = vertices[*b as usize];

@@ -1,3 +1,4 @@
+use crate::analysis::distribution::Distribution;
 use crate::engine::domain::Domain;
 use crate::engine::castellated_params::CastellatedParams;
 use crate::engine::layer_params::LayerParams;
@@ -13,7 +14,6 @@ pub struct MesherParams {
     pub castellated: CastellatedParams,
     pub layers: LayerParams,
     pub regions: Vec<RegionParams>,
-    
 }
 
 impl MesherParams {
@@ -33,13 +33,11 @@ impl MesherParams {
     const MAX_GLOBAL_CELLS: i64 = 2_000_000;
     
     pub fn new(user_inputs: UserInputs, geometry_report: GeometryReport) -> Option<MesherParams> {
-        let Some((initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio)) = Self::get_user_inputs_values(&user_inputs)
-        else { return None; };
+        let (initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) = Self::get_user_inputs_values(&user_inputs)?;
         
         let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
     
-        let Some((bbox_min, bbox_max, max_length)) = Self::get_domain_values(&geometry_report, total_thickness)
-        else { return None; };
+        let (bbox_min, bbox_max, max_length) = Self::get_domain_values(&geometry_report, total_thickness)?;
         
         let margin = Self::DOMAIN_MARGIN_FACTOR * max_length;
         
@@ -54,10 +52,15 @@ impl MesherParams {
         // cambiarle el nombre a algo mas descriptivo
         let delta_f = Self::get_otsu_threshold(geometry_report.bin_width, &geometry_report.histogram);
         
-        let Some(castellated_params) = CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, delta_f)
-        else { return None; };
+        let castellated_params = CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, delta_f)?;
         
-        let regions = vec![RegionInfo{name: String::from("pepe"), edge_length: 0.2, n_layers: 7}];
+        let regions = vec![RegionInfo{name: String::from("pepe"), edge_length: Distribution::new(), n_layers: 7}];
+        
+        let Ok(region_params) = RegionParams::new(final_layer_thickness, base_cell_size, regions)
+        else {
+            println!("Propagate the error");
+            return None;
+        };
         
         return Some(MesherParams {
             domain: Domain {
@@ -71,7 +74,7 @@ impl MesherParams {
             
             layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness),
             
-            regions: RegionParams::new(final_layer_thickness, base_cell_size, regions),
+            regions: region_params,
         });
     }
     

@@ -1,5 +1,6 @@
 use super::analysis_errors::AnalysisError;
 
+#[derive(Debug, Clone)]
 pub struct Distribution {
     metrics: Vec<f64>,
     n_nonfinite: usize,

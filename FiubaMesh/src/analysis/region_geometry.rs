@@ -1,13 +1,13 @@
 use super::distribution::Distribution;
-use crate::mesh::{Region, Topology, Point};
-use std::ops::Range;
+use crate::{analysis::histogram::Histogram, mesh::{Point, Region, Topology}};
+use std::{f64::consts::PI, ops::Range};
 
 pub struct RegionGeometry {
     pub name: String,
     pub area: f64,
     pub edge_length: Distribution,
     // m, espesor local hacia adentro
-    pub dihedral_deg: Distribution,
+    pub dihedral_deg: Histogram,
     // desvío entre normales vecinas, ponderada por largo de arista
 }
 
@@ -15,16 +15,16 @@ impl RegionGeometry {
     pub fn new (vertices: &[Point], triangles: &[[u32; 3]], region: &Region, topology: &Topology) -> RegionGeometry {
         RegionGeometry {
             name: region.name.clone(),
-            area: RegionGeometry::calculate_area(vertices, triangles, &region.tris),
-            edge_length: RegionGeometry::calculate_edge_length(vertices, triangles, &region.tris, topology),
-            dihedral_deg: RegionGeometry::calculate_dihedral_deg(vertices, triangles, &region.tris, topology)
+            area: Self::calculate_area(vertices, triangles, &region.tris),
+            edge_length: Self::calculate_edge_length(vertices, triangles, &region.tris, topology),
+            dihedral_deg: Self::calculate_dihedral_deg(vertices, triangles, &region.tris, topology)
         }
     }
 
     fn calculate_area(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
         let mut total_area = 0.0;
         for i in range.clone() {
-            let v_n = RegionGeometry::get_triangle_normal_vector(vertices, &triangles[i as usize]);
+            let v_n = Self::get_triangle_normal_vector(vertices, &triangles[i as usize]);
             total_area += v_n.norm() * 0.5;
         }
         total_area
@@ -40,7 +40,7 @@ impl RegionGeometry {
                 if triangle < neighbor {
                     let t2 = triangles[neighbor as usize];
                     
-                    let [p1, p2] = RegionGeometry::get_edge_in_common(vertices, &t1, &t2);
+                    let [p1, p2] = Self::get_edge_in_common(vertices, &t1, &t2);
 
                     raw_data.push((p2 - p1).norm());
                 }
@@ -64,8 +64,10 @@ impl RegionGeometry {
         [vertices[res[0]], vertices[res[1]]]
     }
 
-    fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Distribution {
-        let mut raw_data = Vec::new();
+    fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Histogram {
+        const BIN_DIHEDRAL_DEGREE: usize = 5;
+        let mut degrees = Vec::new();
+        let mut distances = Vec::new();
         let neighbors = &topology.neighbors;
 
         for triangle in range.clone() {
@@ -74,17 +76,20 @@ impl RegionGeometry {
                 if triangle < neighbor {
                     let t2 = triangles[neighbor as usize];
                     
-                    let n1 = RegionGeometry::get_triangle_normal_vector(vertices, &t1);
-                    let n2 = RegionGeometry::get_triangle_normal_vector(vertices, &t2);
+                    let n1 = Self::get_triangle_normal_vector(vertices, &t1);
+                    let n2 = Self::get_triangle_normal_vector(vertices, &t2);
                     
                     if n1.norm() * n2.norm() != 0.0 {
-                        raw_data.push(n1.angle(&n2).unwrap());
+                        degrees.push((n1.angle(&n2).unwrap() * 180.0 / PI) as usize);
+
+                        let [p1, p2] = Self::get_edge_in_common(vertices, &t1, &t2);
+                        distances.push((p2 - p1).norm());
                     }
                 }
             }
         }
 
-        Distribution::new(raw_data).unwrap()
+        Histogram::new(&degrees, &distances, BIN_DIHEDRAL_DEGREE).unwrap()
     }
 
     fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point {

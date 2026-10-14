@@ -19,8 +19,8 @@ impl GeometryReport {
         let triangles = surface_mesh.triangles;
         let stl_regions = surface_mesh.regions;
 
-        let regions = GeometryReport::create_regions(&vertices, &triangles, &stl_regions, &topology);
-        let total_area = GeometryReport::calculate_area(&regions);
+        let regions = Self::create_regions(&vertices, &triangles, &stl_regions, &topology);
+        let total_area = Self::calculate_area(&regions);
 
         GeometryReport {
             bbox: BBox::new(&vertices),

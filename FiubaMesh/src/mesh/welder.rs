@@ -163,3 +163,114 @@ impl Welder {
         Ok(mesh)
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mesh::{MeshError, Point, RawStl};
+
+    fn create_raw_stl(regions: Vec<(String, usize)>, points: Vec<Point>) -> RawStl {
+        RawStl { points, regions }
+    }
+
+
+    #[test]
+    fn test_invalid_tolerance_rejected() {
+        let raw = create_raw_stl(vec![("region0".to_string(), 1)], vec![
+            Point::new(0.0, 0.0, 0.0),
+            Point::new(1.0, 0.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+        ]);
+
+        assert!(Welder::weld(&raw, 0.0).is_err());
+        assert!(Welder::weld(&raw, -1e-5).is_err());
+        
+        assert!(Welder::weld(&raw, f64::NAN).is_err());
+        assert!(Welder::weld(&raw, f64::INFINITY).is_err());
+    }
+
+    #[test]
+    fn test_inconsistent_points_count_rejected() {
+        let raw = create_raw_stl(vec![("region0".to_string(), 1)], vec![
+            Point::new(0.0, 0.0, 0.0),
+            Point::new(1.0, 0.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+            Point::new(0.0, 0.0, 1.0),
+        ]);
+
+        match Welder::weld(&raw, 1e-6) {
+            Err(MeshError::ParseError(msg)) => assert!(msg.contains("Inconsistencia")),
+            _ => assert!(false),
+        }
+    }
+
+    #[test]
+    fn test_weld_within_tolerance_neighbor_cells() -> Result<(), MeshError>{
+        let tol = 1e-3; 
+
+        let p0 = Point::new(0.0009, 0.0, 0.0); 
+        let p1_close = Point::new(0.0012, 0.0, 0.0); 
+
+        let points = vec![
+            p0,
+            Point::new(1.0, 0.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+            
+            p1_close,
+            Point::new(1.0, 1.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+        ];
+
+        let raw = create_raw_stl(vec![("main".to_string(), 2)], points);
+        let mesh = Welder::weld(&raw, tol)?;
+
+        assert_eq!(mesh.vertices.len(), 4);
+        Ok(())
+    }
+
+    #[test]
+    fn test_points_outside_tolerance_not_welded() -> Result<(), MeshError> {
+        let tol = 1e-4;
+
+        let points = vec![
+            Point::new(0.0, 0.0, 0.0),
+            Point::new(1.0, 0.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+            
+            Point::new(0.0005, 0.0, 0.0),
+            Point::new(1.0, 1.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+        ];
+
+        let raw = create_raw_stl(vec![("main".to_string(), 2)], points);
+        let mesh = Welder::weld(&raw, tol)?;
+
+        assert_eq!(mesh.vertices.len(), 5); 
+        Ok(())
+    }
+
+    #[test]
+    fn test_degenerate_triangle_collapsed_and_discarded() {
+        let tol = 1e-3;
+
+        let points = vec![
+            Point::new(0.0, 0.0, 0.0),
+            Point::new(1.0, 0.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+            
+            Point::new(0.0, 0.0, 0.0),
+            Point::new(0.0001, 0.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+        ];
+
+        let raw = create_raw_stl(vec![("main".to_string(), 2)], points);
+        let mesh = Welder::weld(&raw, tol).expect("Soldadura fallida");
+
+        assert_eq!(mesh.num_triangles(), 1);
+        assert_eq!(mesh.regions[0].tris.len(), 1);
+    }
+
+
+
+}

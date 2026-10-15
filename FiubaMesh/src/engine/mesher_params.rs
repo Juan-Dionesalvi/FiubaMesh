@@ -4,12 +4,13 @@ use crate::engine::castellated_params::CastellatedParams;
 use crate::engine::layer_params::LayerParams;
 use crate::engine::region_params::RegionParams;
 use crate::engine::user_inputs::UserInputs;
+use crate::engine::engine_errors::EngineError;
 use crate::analysis::geometry_report::GeometryReport;
 
 #[derive(Debug, Clone)]
 pub struct MesherParams {
     pub domain: Domain,
-    pub included_angle: i64,
+    pub included_angle: usize,
     pub castellated: CastellatedParams,
     pub layers: LayerParams,
     pub regions: Vec<RegionParams>,
@@ -24,14 +25,14 @@ impl MesherParams {
     const BASE_N_CELLS: f64 = 50.0;
     
     // The total thickness of the layers should not be larger than 5% of the geometry size.
-    const MAX_TOTAL_THICKNESS_RATIO: f64 = 0.05;        
+    const MAX_TOTAL_THICKNESS_PERCENTAGE: f64 = 0.05;        
 
     const MIN_FEATURE_ANGLE: usize = 20;
     const MAX_FEATURE_ANGLE: usize = 60;
         
     const MAX_GLOBAL_CELLS: usize = 2_000_000;
     
-    pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Option<MesherParams> {
+    pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, EngineError> {
         let (initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) = user_inputs.get_values();
         
         let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers as f64, initial_layer_thickness);
@@ -44,38 +45,34 @@ impl MesherParams {
         
         let base_cells: usize = n_cells.iter().product();
         if base_cells >= Self::MAX_GLOBAL_CELLS {
-            println!("The base mesh exceedes the maximum amount of cells allowed");
-            return None;
+            return Err(EngineError::ExcesiveAmountOfCells.into());
         }
         
         let threshold = Self::get_otsu_threshold(geometry_report);
         
         let castellated_params = CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold)?;
         
-        let Ok(region_params) = RegionParams::new(final_layer_thickness, base_cell_size, n_layers as usize, geometry_report)
-        else {
-            println!("Propagate the error");
-            return None;
-        };
+        let region_params = RegionParams::new(final_layer_thickness, base_cell_size, n_layers as usize, geometry_report)?;
+
         
-        return Some(MesherParams {
+        Ok(MesherParams {
             domain: Domain {
                 vertices: Self::get_vertices_in_block_mesh_order(domain_min, domain_max),
                 n_cells: n_cells,
             },
             
-            included_angle: (180 - threshold) as i64,
+            included_angle: (180 - threshold) as usize,
             
             castellated: castellated_params,
             
             layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness),
             
             regions: region_params,
-        });
+        })
     }
     
     fn get_bin_center_in_degrees(position: usize, bin_width: usize) -> f64 {
-        return ((position * bin_width) + (bin_width / 2)) as f64;
+        ((position * bin_width) + (bin_width / 2)) as f64
     }
 
     fn get_total_weighted_sum(geometry_report: &GeometryReport) -> f64 {
@@ -86,7 +83,7 @@ impl MesherParams {
             total_sum += Self::get_bin_center_in_degrees(position, bin_width) * geometry_report.get_dihedral_frequency(position * bin_width);
         }
         
-        return total_sum;
+        total_sum
     }
 
     fn get_variance_between_groups(inferior_group_weight: f64, inferior_group_weighted_sum: f64, total_sum: f64, total_weighted_sum: f64) -> f64 {
@@ -95,8 +92,8 @@ impl MesherParams {
         let inferior_group_mean = inferior_group_weighted_sum / inferior_group_weight;
         let superior_group_mean = (total_weighted_sum - inferior_group_weighted_sum) / superior_group_weight;
         
-        return inferior_group_weight * superior_group_weight * 
-                                        (inferior_group_mean - superior_group_mean).powi(2);
+        inferior_group_weight * superior_group_weight * 
+                                        (inferior_group_mean - superior_group_mean).powi(2)
     }
     
     fn get_total_sum(geometry_report: &GeometryReport) -> f64 {
@@ -107,7 +104,7 @@ impl MesherParams {
             total_sum += geometry_report.get_dihedral_frequency(position * dihedral_bin_degrees);
         }
         
-        return total_sum;
+        total_sum
     }
 
     // Agarra cada bin y se fija cual sería la varianza entre los dos grupos si divide el histograma ahi.
@@ -140,7 +137,7 @@ impl MesherParams {
             }
         }
         
-        return ((best_bin_position + 1) * bin_width).clamp(Self::MIN_FEATURE_ANGLE, Self::MAX_FEATURE_ANGLE);
+        ((best_bin_position + 1) * bin_width).clamp(Self::MIN_FEATURE_ANGLE, Self::MAX_FEATURE_ANGLE)
     }
 
     fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], max_length: f64, margin: f64) -> (f64, [f64; 3], [f64; 3], [usize; 3]) {
@@ -163,11 +160,11 @@ impl MesherParams {
             domain_max[i] = center + length / 2.0;
         }
         
-        return (base_cell_size, domain_min, domain_max, n_cells);
+        (base_cell_size, domain_min, domain_max, n_cells)
     }
 
     fn get_vertices_in_block_mesh_order(min: [f64;3], max: [f64; 3]) -> [[f64; 3]; 8] {
-        return [
+        [
             [min[0], min[1], min[2]],
             [max[0], min[1], min[2]],
             [max[0], max[1], min[2]],
@@ -176,18 +173,18 @@ impl MesherParams {
             [max[0], min[1], max[2]],
             [max[0], max[1], max[2]],
             [min[0], max[1], max[2]],
-        ];
+        ]
     }
 
     fn get_total_thickness(expansion_ratio: f64, n_layers: f64, initial_layer_thickness: f64) -> f64 {
         if (expansion_ratio - 1.0).abs() < 1e-9 {
             return n_layers * initial_layer_thickness;
-        } else {
-            return initial_layer_thickness * (expansion_ratio.powf(n_layers) - 1.0) / (expansion_ratio - 1.0);
         }
+            
+        initial_layer_thickness * (expansion_ratio.powf(n_layers) - 1.0) / (expansion_ratio - 1.0)
     }
 
-    fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Option<([f64; 3], [f64; 3], f64)> {        
+    fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Result<([f64; 3], [f64; 3], f64), EngineError> {        
         let bbox_min = [geometry_report.bbox.x_min, geometry_report.bbox.y_min, geometry_report.bbox.z_min];
         let bbox_max = [geometry_report.bbox.x_max, geometry_report.bbox.y_max, geometry_report.bbox.z_max];
         
@@ -198,13 +195,12 @@ impl MesherParams {
         let max_length = bbox_length[0].max(bbox_length[1]).max(bbox_length[2]);
         
         if max_length <= 0.0 {
-            println!("The bounding box of the STL is empty");
-            return None;
-        } else if total_thickness > Self::MAX_TOTAL_THICKNESS_RATIO * max_length {
-            println!("The total thickness should not be more than {:.0}% of the STL size", Self::MAX_TOTAL_THICKNESS_RATIO * 100.0);
-            return None;
+            return Err(EngineError::EmptyBoundingBox.into());
+        } else if total_thickness > Self::MAX_TOTAL_THICKNESS_PERCENTAGE * max_length {
+            let max_total_thickness_percentage = Self::MAX_TOTAL_THICKNESS_PERCENTAGE;
+            return Err(EngineError::InvalidTotalThickness{ max_total_thickness_percentage });
         }
         
-        return Some((bbox_min, bbox_max, max_length));
+        Ok((bbox_min, bbox_max, max_length))
     }
 }

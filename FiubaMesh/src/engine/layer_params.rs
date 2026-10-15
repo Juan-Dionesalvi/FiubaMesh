@@ -19,11 +19,11 @@ impl LayerParams {
     pub fn new(expansion_ratio: f64, final_layer_thickness: f64, initial_layer_thickness: f64) -> LayerParams {
         let min_thickness = Self::MIN_THICKNESS_FRACTION * initial_layer_thickness;
         
-        return LayerParams {
+        LayerParams {
                 expansion_ratio,
                 final_layer_thickness,
                 min_thickness,
                 feature_angle: Self::LAYER_FEATURE_ANGLE,
-            };
+        }
     }
 }

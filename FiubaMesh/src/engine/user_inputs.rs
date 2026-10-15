@@ -51,23 +51,23 @@ impl UserInputs {
         }
         
         
-        return Some(UserInputs {
+        Some(UserInputs {
             initial_layer_thickness,
             final_layer_thickness,
             n_layers,
             expansion_ratio,
-        });
+        })
     }
     
     fn get_initial_layer_thickness(final_layer_thickness: f64, expansion_ratio: f64, n_layers: f64) -> f64 {
-        return final_layer_thickness / (expansion_ratio.powf(n_layers - 1.0));
+        final_layer_thickness / (expansion_ratio.powf(n_layers - 1.0))
     }
     
     fn get_final_layer_thickness(initial_layer_thickness: f64, expansion_ratio: f64, n_layers: f64) -> f64 {
-        return initial_layer_thickness * expansion_ratio.powf(n_layers - 1.0);
+        initial_layer_thickness * expansion_ratio.powf(n_layers - 1.0)
     }
     
     pub fn get_values(&self) -> (f64, f64, usize, f64) {
-        return (self.initial_layer_thickness, self.final_layer_thickness, self.n_layers, self.expansion_ratio);
+        (self.initial_layer_thickness, self.final_layer_thickness, self.n_layers, self.expansion_ratio)
     }
 }

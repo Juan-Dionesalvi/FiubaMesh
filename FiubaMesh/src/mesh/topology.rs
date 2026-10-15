@@ -1,7 +1,5 @@
 use std::collections::HashMap;
 
-use crate::mesh::MeshError;
-
 use super::surface_mesh::SurfaceMesh;
 
 
@@ -19,7 +17,7 @@ impl EdgeKey {
 }
 
 impl Topology {
-    
+    /// Devuelve las claves a partir de las aristas de un triángulo
     fn get_edgekeys_from_triangle(triangle: &[u32; 3]) -> [EdgeKey; 3]{
         [
             EdgeKey::new(triangle[0], triangle[1]),
@@ -28,6 +26,7 @@ impl Topology {
         ]
     }
 
+    /// Construye un hashmap donde por cada arista se guarda una lista con los triángulos que la tienen.
     fn build_edge_map(mesh: &SurfaceMesh) -> HashMap<EdgeKey, Vec<usize>> {
         let mut edge_map: HashMap<EdgeKey, Vec<usize>> = HashMap::new();
 
@@ -42,6 +41,7 @@ impl Topology {
         edge_map
     }
 
+    /// Crea un vector de vectores donde cada vector son los vecinos de el triángulo en ese índice.
     fn connect_neighbors(
         mesh: &SurfaceMesh,
         edge_map: HashMap<EdgeKey, Vec<usize>>,

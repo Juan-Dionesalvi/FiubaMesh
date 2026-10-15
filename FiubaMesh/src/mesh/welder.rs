@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use crate::mesh::{MeshError, Region, SurfaceMesh, Point, RawStl};
 
-pub type Grid = HashMap<[i64; 3], Vec<u32>>;
+type Grid = HashMap<[i64; 3], Vec<u32>>;
 
 pub struct Welder;
 

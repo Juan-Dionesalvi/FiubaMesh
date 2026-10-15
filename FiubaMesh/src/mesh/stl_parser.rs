@@ -8,11 +8,14 @@ use std::path::Path;
 pub struct StlParser;
 
 impl StlParser {
+
+    /// Elimina la palabra clave de la línea si es que la contiene y devuelve el resto
     fn strip_keyword<'a>(line: &'a str, key_word: &str) -> Option<&'a str>{
         let head = line.get(..key_word.len())?;
         if head.eq_ignore_ascii_case(key_word) { Some(&line[key_word.len()..]) } else { None }
     }
 
+    /// Parsea las coordenadas y devuelve las coordenadas si se parseo un número válido
     fn parse_finite_coords(rest: &str) -> Option<Point> {
         let mut parts = rest.split_whitespace();
         let x: f64 = parts.next()?.parse().ok()?;
@@ -26,11 +29,13 @@ impl StlParser {
 
     }
 
+    /// Lee una línea que corres
     fn read_region_start(raw: &mut RawStl,rest_of_line: &str, region_name: &mut String, start_triangle: &mut usize){
         *region_name = rest_of_line.trim().to_string();
         *start_triangle = raw.points.len() / 3;
     }
 
+    /// Lee una línea que corresponde al final de una región y la guarda en la estructura RawStl
     fn read_region_end(raw: &mut RawStl, region_name: &String, start_triangle: usize) -> Result<(), MeshError> {
         if raw.points.len() % 3 != 0 {
             return Err(MeshError::ParseError(
@@ -47,6 +52,7 @@ impl StlParser {
         Ok(())
     }
 
+    /// Lee una línea que corresponde a un vértice y lo guarda en la estructura RawStl
     fn read_vertex(raw: &mut RawStl,rest_of_line: &str, trimmed_line: &str) -> Result<(), MeshError> {
         let point = Self::parse_finite_coords(rest_of_line).ok_or_else(|| {
             MeshError::ParseError(format!(
@@ -57,6 +63,7 @@ impl StlParser {
         Ok(())
     }
 
+    /// En base a la palabre clave al principio de una línea determina como parsearla
     fn handle_line(raw: &mut RawStl, trimmed_line: &str, region_name: &mut String, start_triangle: &mut usize) -> Result<(), MeshError> {
         if let Some(rest) = Self::strip_keyword(trimmed_line, "vertex") {
             Self::read_vertex(raw, rest, trimmed_line)?;
@@ -68,6 +75,7 @@ impl StlParser {
         Ok(())
     }
 
+    /// lee todo el archivo y lo guarda en una estructura RawStl
     fn read_raw(path: &Path) -> Result<RawStl, MeshError> {
         let reader = BufReader::new(File::open(path)?);
         let mut raw = RawStl::new();
@@ -87,7 +95,6 @@ impl StlParser {
 
     pub fn load_stl(path: &Path, tolerance: Option<f64>) -> Result<SurfaceMesh, MeshError>{
         let raw = Self::read_raw(path)?;
-        print!("Triangulos totales: {}\n", raw.points.len() / 3);
         match tolerance {
             Some(val) => {
                 Welder::weld(&raw, val)

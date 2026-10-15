@@ -33,7 +33,7 @@ impl Topology {
         for (tri_idx, tri) in mesh.triangles.iter().enumerate() {
             let edges = Self::get_edgekeys_from_triangle(tri);
 
-            for (_, key) in edges.into_iter().enumerate() {
+            for key in edges.into_iter() {
                 edge_map.entry(key).or_default().push(tri_idx);
             }
         }

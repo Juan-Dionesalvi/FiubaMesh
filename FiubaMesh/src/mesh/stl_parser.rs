@@ -16,8 +16,8 @@ impl StlParser {
     }
 
     /// Parsea las coordenadas y devuelve las coordenadas si se parseo un número válido
-    fn parse_finite_coords(rest: &str) -> Option<Point> {
-        let mut parts = rest.split_whitespace();
+    fn parse_finite_coords(rest_of_line: &str) -> Option<Point> {
+        let mut parts = rest_of_line.split_whitespace();
         let x: f64 = parts.next()?.parse().ok()?;
         let y: f64 = parts.next()?.parse().ok()?;
         let z: f64 = parts.next()?.parse().ok()?;

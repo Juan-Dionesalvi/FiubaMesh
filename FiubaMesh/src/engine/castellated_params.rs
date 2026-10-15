@@ -32,7 +32,9 @@ impl CastellatedParams {
         });
     }
     
-    
+    // Se necesita obtener un punto dentro de la malla, que no coincida con la cara de una celda
+    // Se toma el punto de la esquina "inferior" del dominio y se le suma 3/4 del tamaño de la celda base
+    // En ese punto es imposible que al refinar quede en la cara de una celda.
     fn get_inside_point(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3]) -> Option<[f64; 3]> {
         let mut inside_point = [0.0; 3];
         let mut valid_point = false;

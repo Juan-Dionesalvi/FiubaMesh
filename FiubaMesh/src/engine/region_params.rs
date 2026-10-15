@@ -35,8 +35,10 @@ impl RegionParams {
             
             let small_edge = small_edge_result?;
             
+            // Se quiere que el mayor nivel de refinamiento logre adaptarse a las aristas del stl y a su vez tenga una transicion suave con las celdas base
+            // Si el tamaño de las celdas base es menor al de las aristas mas cortas del stl, no tiene sentido refinar más porque no va a dar ninguna ventaja geométrica a la hora de mallar
             if small_edge > wanted_cell_size {
-                println!("The triangles are bigger than the desired cell size, a higher level of refinement will be applied.");
+                println!("The triangles are bigger than the desired cell size, a further level of refinement would present no advantages.");
             }
             let target_cell_size = wanted_cell_size.max(small_edge);
             

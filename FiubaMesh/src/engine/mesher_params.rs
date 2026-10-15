@@ -31,10 +31,10 @@ impl MesherParams {
         
     const MAX_GLOBAL_CELLS: i64 = 2_000_000;
     
-    pub fn new(user_inputs: UserInputs, geometry_report: &GeometryReport) -> Option<MesherParams> {
-        let (initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) = Self::get_user_inputs_values(&user_inputs)?;
+    pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Option<MesherParams> {
+        let (initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) = user_inputs.get_values();
         
-        let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
+        let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers as f64, initial_layer_thickness);
     
         let (bbox_min, bbox_max, max_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
           
@@ -48,7 +48,6 @@ impl MesherParams {
             return None;
         }
         
-        // cambiarle el nombre a algo mas descriptivo
         let threshold = Self::get_otsu_threshold(geometry_report);
         
         let castellated_params = CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold)?;
@@ -230,27 +229,5 @@ impl MesherParams {
         }
         
         return Some((bbox_min, bbox_max, max_length));
-    }
-
-    fn get_user_inputs_values(user_inputs: &UserInputs) -> Option<(f64, f64, f64, f64)> {
-        let final_layer_thickness = user_inputs.final_layer_thickness;
-        let n_layers = user_inputs.n_layers as f64;
-        let expansion_ratio = user_inputs.expansion_ratio;
-        let initial_layer_thickness = final_layer_thickness / (expansion_ratio.powf(n_layers - 1.0));
-        
-        
-        if user_inputs.n_layers < 1 {
-            println!("There must be at least one layer");
-            return None;
-        } else if final_layer_thickness <= 0.0 {
-            println!("The final layer must have a positive thickness");
-            return None;
-        }
-        if expansion_ratio <= 1.0 {
-            println!("The expansion ratio must be greater than 1");
-            return None;
-        }
-        
-        return Some((initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio));
     }
 }

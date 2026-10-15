@@ -1,128 +1,110 @@
-use crate::mesh::{MeshError, Region, Point ,SurfaceMesh, HashableVertex};
-use std::collections::HashMap;
+use crate::mesh::{MeshError,  SurfaceMesh, Point, Welder, RawStl};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
+/// Esta estructura es utilizada para parsear el archivo.
+/// No tiene atributos.
 pub struct StlParser;
 
 impl StlParser {
-    fn parse_coords(line: &str) -> Option<Point> {
-        let mut parts = line.split_whitespace().skip(1);
-        let x = parts.next()?.parse().ok()?;
-        let y = parts.next()?.parse().ok()?;
-        let z = parts.next()?.parse().ok()?;
-        Some(Point::new(x, y, z))
+
+    /// Elimina la palabra clave de la línea si es que la contiene y devuelve el resto
+    fn strip_keyword<'a>(line: &'a str, key_word: &str) -> Option<&'a str>{
+        let head = line.get(..key_word.len())?;
+        if head.eq_ignore_ascii_case(key_word) { Some(&line[key_word.len()..]) } else { None }
     }
 
-    fn try_commit_triangle(
-        mesh: &mut SurfaceMesh,
-        current_triangle_indices: &mut Vec<u32>,
-    ) -> Result<(), MeshError> {
-        if current_triangle_indices.len() == 3 {
-            mesh.add_triangle([
-                current_triangle_indices[0],
-                current_triangle_indices[1],
-                current_triangle_indices[2],
-            ])?;
-            current_triangle_indices.clear();
+    /// Parsea las coordenadas y devuelve las coordenadas si se parseo un número válido
+    fn parse_finite_coords(rest_of_line: &str) -> Option<Point> {
+        let mut parts = rest_of_line.split_whitespace();
+        let x: f64 = parts.next()?.parse().ok()?;
+        let y: f64 = parts.next()?.parse().ok()?;
+        let z: f64 = parts.next()?.parse().ok()?;
+        if x.is_finite() && y.is_finite() && z.is_finite() {
+            Some(Point::new(x,y,z))
+        } else {
+            None
         }
+
+    }
+
+    /// Lee una línea que corres
+    fn read_region_start(raw: &mut RawStl,rest_of_line: &str, region_name: &mut String, start_triangle: &mut usize){
+        *region_name = rest_of_line.trim().to_string();
+        *start_triangle = raw.points.len() / 3;
+    }
+
+    /// Lee una línea que corresponde al final de una región y la guarda en la estructura RawStl
+    fn read_region_end(raw: &mut RawStl, region_name: &String, start_triangle: usize) -> Result<(), MeshError> {
+        if raw.points.len() % 3 != 0 {
+            return Err(MeshError::ParseError(
+                "La cantidad de vertices en una region no es múltiplo de 3".to_string(),
+            ));
+        }
+        let number_of_triangles = raw.points.len() /3 - start_triangle;
+        let region_name = if region_name.is_empty() {
+            format!("region{}", raw.regions.len())
+        } else {
+            region_name.clone()
+        };
+        raw.regions.push((region_name, number_of_triangles));
         Ok(())
     }
 
-    fn read_vertex(
-        trimmed_line: &str,
-        mesh: &mut SurfaceMesh,
-        current_triangle_indices: &mut Vec<u32>,
-        vertex_map: &mut HashMap<HashableVertex, u32>,
-    ) -> Result<(), MeshError> {
-        let point = Self::parse_coords(trimmed_line).ok_or_else(|| {
-            MeshError::ParseError(format!("Linea de vértice mal formada: '{}'", trimmed_line))
+    /// Lee una línea que corresponde a un vértice y lo guarda en la estructura RawStl
+    fn read_vertex(raw: &mut RawStl,rest_of_line: &str, trimmed_line: &str) -> Result<(), MeshError> {
+        let point = Self::parse_finite_coords(rest_of_line).ok_or_else(|| {
+            MeshError::ParseError(format!(
+                "Línea de vértice mal formada o no finita: '{}", trimmed_line
+            ))
         })?;
-
-        let key = HashableVertex::new(point);
-
-        let index = *vertex_map
-            .entry(key)
-            .or_insert_with(|| mesh.add_vertex(point));
-
-        current_triangle_indices.push(index);
-
-        Self::try_commit_triangle(mesh, current_triangle_indices)
+        raw.points.push(point);
+        Ok(())
     }
 
-    fn read_region_start(
-        trimmed_line: &str,
-        current_region_starts: &mut u32,
-        current_region_name: &mut String,
-        mesh: &mut SurfaceMesh,
-    ) {
-        *current_region_name = trimmed_line.replace("solid", "").trim().to_string();
-        *current_region_starts = mesh.num_triangles();
-    }
-
-    fn read_region_end(
-        current_region_starts: &mut u32,
-        current_region_name: &mut String,
-        mesh: &mut SurfaceMesh,
-    ) {
-        let current_region_end = mesh.num_triangles();
-        let region = Region::new(
-            current_region_name,
-            *current_region_starts,
-            current_region_end,
-        );
-        mesh.add_region(region);
-    }
-
-    fn handle_line(
-        trimmed_line: &str,
-        mesh: &mut SurfaceMesh,
-        current_triangle_indices: &mut Vec<u32>,
-        current_region_starts: &mut u32,
-        current_region_name: &mut String,
-        vertex_map: &mut HashMap<HashableVertex, u32>,
-    ) -> Result<(), MeshError> {
-        if trimmed_line.starts_with("solid") {
-            Self::read_region_start(
-                trimmed_line,
-                current_region_starts,
-                current_region_name,
-                mesh,
-            );
-        } else if trimmed_line.starts_with("vertex") {
-            Self::read_vertex(trimmed_line, mesh, current_triangle_indices, vertex_map)?;
-        } else if trimmed_line.starts_with("endsolid") {
-            Self::read_region_end(current_region_starts, current_region_name, mesh);
+    /// En base a la palabre clave al principio de una línea determina como parsearla
+    fn handle_line(raw: &mut RawStl, trimmed_line: &str, region_name: &mut String, start_triangle: &mut usize) -> Result<(), MeshError> {
+        if let Some(rest) = Self::strip_keyword(trimmed_line, "vertex") {
+            Self::read_vertex(raw, rest, trimmed_line)?;
+        } else if Self::strip_keyword(trimmed_line, "endsolid").is_some() {
+            Self::read_region_end(raw, region_name, *start_triangle)?;
+        } else if let Some(rest) = Self::strip_keyword(trimmed_line, "solid") {
+            Self::read_region_start(raw, rest, region_name, start_triangle);
         }
         Ok(())
     }
 
-    pub fn load_stl(path: &Path) -> Result<SurfaceMesh, MeshError> {
-        let file = File::open(path)?;
-        let reader = BufReader::new(file);
-
-        let mut mesh = SurfaceMesh::new();
-        let mut vertex_map: HashMap<HashableVertex, u32> = HashMap::new();
-
-        let mut current_triangle_indices: Vec<u32> = Vec::with_capacity(3);
-        let mut current_region_starts: u32 = 0;
-        let mut current_region_name = String::new();
+    /// lee todo el archivo y lo guarda en una estructura RawStl
+    fn read_raw(path: &Path) -> Result<RawStl, MeshError> {
+        let reader = BufReader::new(File::open(path)?);
+        let mut raw = RawStl::new();
+        let mut name = String::new();
+        let mut start_triangle: usize = 0;
 
         for line_result in reader.lines() {
             let line = line_result?;
-            let trimmed = line.trim();
+            let trimmed_line = line.trim();
 
-            Self::handle_line(
-                trimmed,
-                &mut mesh,
-                &mut current_triangle_indices,
-                &mut current_region_starts,
-                &mut current_region_name,
-                &mut vertex_map,
-            )?;
+             Self::handle_line(&mut raw, trimmed_line, &mut name, &mut start_triangle)?;
         }
-        Ok(mesh)
+
+
+        Ok(raw)
+    }
+
+    pub fn load_stl(path: &Path, tolerance: Option<f64>) -> Result<SurfaceMesh, MeshError>{
+        let raw = Self::read_raw(path)?;
+        match tolerance {
+            Some(val) => {
+                Welder::weld(&raw, val)
+            }
+            None => {
+                Welder::weld(&raw, raw.default_tolerance())
+            }
+        }
+        
+
     }
 }
 

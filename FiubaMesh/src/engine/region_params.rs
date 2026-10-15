@@ -1,11 +1,12 @@
-use crate::engine::region_info::RegionInfo;
+use crate::analysis::geometry_report::GeometryReport;
+use crate::analysis::analysis_errors::AnalysisError;
 
 #[derive(Debug, Clone)]
 pub struct RegionParams {
     pub name: String,
     pub min_level: i64,
     pub max_level: i64,
-    pub n_layers: i64,
+    pub n_layers: usize,
 }
 
 
@@ -23,40 +24,48 @@ impl RegionParams {
     const MAX_SEPARATION_TO_MAX_LEVEL: i64 = 3;
     const MIN_SEPARATION_TO_MAX_LEVEL: i64 = 1;
     
-    pub fn new(final_layer_thickness: f64, base_cell_size: f64, regions: Vec<RegionInfo>) -> Result<Vec<RegionParams>, AnalysisError> {        
+    pub fn new(final_layer_thickness: f64, base_cell_size: f64, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, AnalysisError> {        
         let mut region_params = Vec::new();
         
         let wanted_cell_size = Self::K_SURFACE * final_layer_thickness;
         
-        for mut region in regions {
-            let small_edge = region.edge_length.quantile(Self::PERCENTAGE_OF_EDGES_LEFT_OUT_AT_MAX_LEVEL)?;
+        for region_name in geometry_report.get_region_names() {
+            let Some(small_edge_result) = geometry_report.get_quantile_edge_in_region(&region_name, Self::PERCENTAGE_OF_EDGES_LEFT_OUT_AT_MAX_LEVEL)
+            else { return Err(AnalysisError::NoFiniteDataError.into()); };
+            
+            let small_edge = small_edge_result?;
+            
             if small_edge > wanted_cell_size {
                 println!("The triangles are bigger than the desired cell size, a higher level of refinement will be applied.");
             }
             let target_cell_size = wanted_cell_size.max(small_edge);
             
-            let max_level = Self::get_max_level(base_cell_size, target_cell_size, &region);
+            let max_level = Self::get_max_level(base_cell_size, target_cell_size, &region_name);
             
-            let long_edge = region.edge_length.quantile(Self::PERCENTAGE_OF_EDGES_COVERED_AT_MIN_LEVEL)?;
+            let Some(long_edge_result) = geometry_report.get_quantile_edge_in_region(&region_name, Self::PERCENTAGE_OF_EDGES_COVERED_AT_MIN_LEVEL)
+            else { return Err(AnalysisError::NoFiniteDataError.into()); };
+            
+            let long_edge = long_edge_result?;
+            
             let mut min_level = Self::level_for_size(base_cell_size, long_edge);
             min_level = min_level.clamp(max_level - Self::MAX_SEPARATION_TO_MAX_LEVEL, max_level - Self::MIN_SEPARATION_TO_MAX_LEVEL);
             min_level = min_level.max(0);
             
             region_params.push(RegionParams {
-                name: region.name,
+                name: region_name.clone(),
                 min_level: min_level,
                 max_level: max_level,
-                n_layers: region.n_layers,
+                n_layers: n_layers,
             });
         }   
             
         return Ok(region_params);
     }
     
-    fn get_max_level(base_cell_size: f64, target_cell_size: f64, region: &RegionInfo) -> i64 {
+    fn get_max_level(base_cell_size: f64, target_cell_size: f64, region_name: &str) -> i64 {
         let wanted_max_level = Self::level_for_size(base_cell_size, target_cell_size);
         if wanted_max_level > Self::MAX_ALLOWED_LEVEL {
-            println!("The layers are too thin for the geometry at region '{}', the required level would be {}.", region.name, wanted_max_level);
+            println!("The layers are too thin for the geometry at region '{}', the required level would be {}.", region_name, wanted_max_level);
             println!("Applying maximum allowed level at region ({}).", Self::MAX_ALLOWED_LEVEL);
         }
         

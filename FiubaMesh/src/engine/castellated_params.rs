@@ -3,14 +3,14 @@
 #[derive(Debug, Clone)]
 pub struct CastellatedParams {
     pub inside_point: [f64; 3],
-    pub max_local_cells: i64,
-    pub max_global_cells: i64,
-    pub resolve_feature_angle: i64,   
+    pub max_local_cells: usize,
+    pub max_global_cells: usize,
+    pub resolve_feature_angle: usize,   
 }
 
 
 impl CastellatedParams {
-    pub fn new(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3], max_global_cells: i64, delta_f: usize) -> Option<CastellatedParams> {
+    pub fn new(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3], max_global_cells: usize, delta_f: usize) -> Option<CastellatedParams> {
         const DEFAULT_RESOLVE_ANGLE: usize = 30;
         
         let inside_point;
@@ -22,13 +22,13 @@ impl CastellatedParams {
             }
         }
         
-        let resolve_feature_angle = delta_f.min(DEFAULT_RESOLVE_ANGLE) as i64;
+        let resolve_feature_angle = delta_f.min(DEFAULT_RESOLVE_ANGLE) as usize;
         
         return Some(CastellatedParams {
-            inside_point: inside_point,
+            inside_point,
             max_local_cells: max_global_cells,
-            max_global_cells: max_global_cells,
-            resolve_feature_angle: resolve_feature_angle,
+            max_global_cells,
+            resolve_feature_angle,
         });
     }
     

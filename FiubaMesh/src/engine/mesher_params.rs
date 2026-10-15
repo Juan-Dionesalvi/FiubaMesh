@@ -29,7 +29,7 @@ impl MesherParams {
     const MIN_FEATURE_ANGLE: usize = 20;
     const MAX_FEATURE_ANGLE: usize = 60;
         
-    const MAX_GLOBAL_CELLS: i64 = 2_000_000;
+    const MAX_GLOBAL_CELLS: usize = 2_000_000;
     
     pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Option<MesherParams> {
         let (initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) = user_inputs.get_values();
@@ -42,7 +42,7 @@ impl MesherParams {
         
         let (base_cell_size, domain_min, domain_max, n_cells) = Self::build_domain(bbox_min, bbox_max, max_length, margin);
         
-        let base_cells: i64 = n_cells.iter().product();
+        let base_cells: usize = n_cells.iter().product();
         if base_cells >= Self::MAX_GLOBAL_CELLS {
             println!("The base mesh exceedes the maximum amount of cells allowed");
             return None;
@@ -143,10 +143,10 @@ impl MesherParams {
         return ((best_bin_position + 1) * bin_width).clamp(Self::MIN_FEATURE_ANGLE, Self::MAX_FEATURE_ANGLE);
     }
 
-    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], max_length: f64, margin: f64) -> (f64, [f64; 3], [f64; 3], [i64; 3]) {
+    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], max_length: f64, margin: f64) -> (f64, [f64; 3], [f64; 3], [usize; 3]) {
         let mut domain_min = [0.0; 3];
         let mut domain_max = [0.0; 3];
-        let mut n_cells = [0 as i64; 3];
+        let mut n_cells = [0 as usize; 3];
         
         let base_cell_size = (max_length + 2.0 * margin) / Self::BASE_N_CELLS;
         
@@ -156,7 +156,7 @@ impl MesherParams {
             
             // The substraction prevents an extra cell if the division is exact
             // and the floating point gives a result like 60.00000000000001
-            n_cells[i] = (wanted_length / base_cell_size - 1e-9).ceil() as i64;
+            n_cells[i] = (wanted_length / base_cell_size - 1e-9).ceil() as usize;
             
             let length = n_cells[i] as f64 * base_cell_size;
             domain_min[i] = center - length / 2.0;
@@ -185,29 +185,6 @@ impl MesherParams {
         } else {
             return initial_layer_thickness * (expansion_ratio.powf(n_layers) - 1.0) / (expansion_ratio - 1.0);
         }
-    }
-
-    fn get_regions(min_level: i64, max_level: i64, n_layers: f64) -> Vec<RegionParams> {
-        return vec![
-            RegionParams{
-                name: String::from("nucleo"),
-                min_level: min_level,
-                max_level: max_level,
-                n_layers: n_layers as usize,
-            },
-            RegionParams {
-                name: String::from("pala1"),
-                min_level: min_level,
-                max_level: max_level,
-                n_layers: n_layers as usize,
-            },
-            RegionParams {
-                name: String::from("pala2"),
-                min_level: min_level,
-                max_level: max_level,
-                n_layers: n_layers as usize,
-            }
-        ];
     }
 
     fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Option<([f64; 3], [f64; 3], f64)> {        

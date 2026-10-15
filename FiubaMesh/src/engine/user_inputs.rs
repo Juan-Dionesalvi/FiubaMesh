@@ -52,10 +52,10 @@ impl UserInputs {
         
         
         return Some(UserInputs {
-            initial_layer_thickness: initial_layer_thickness,
-            final_layer_thickness: final_layer_thickness,
-            n_layers: n_layers,
-            expansion_ratio: expansion_ratio,
+            initial_layer_thickness,
+            final_layer_thickness,
+            n_layers,
+            expansion_ratio,
         });
     }
     

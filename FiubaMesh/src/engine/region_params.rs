@@ -55,9 +55,9 @@ impl RegionParams {
             
             region_params.push(RegionParams {
                 name: region_name.clone(),
-                min_level: min_level,
-                max_level: max_level,
-                n_layers: n_layers,
+                min_level,
+                max_level,
+                n_layers,
             });
         }   
             

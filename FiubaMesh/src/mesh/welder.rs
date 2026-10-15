@@ -139,13 +139,13 @@ impl Welder {
         next_point: &mut usize) -> Result<(), MeshError>
     {
         let region_start = mesh.num_triangles();
-            for _ in 0..*number_of_tris {
-                if let Some(triangle) = Self::weld_triangle(mesh, grid, raw, tolerance, next_point) {
-                    mesh.add_triangle(triangle)?;
-                }
+        for _ in 0..*number_of_tris {
+            if let Some(triangle) = Self::weld_triangle(mesh, grid, raw, tolerance, next_point) {
+                mesh.add_triangle(triangle)?;
             }
-            mesh.add_region(Region::new(name,region_start, mesh.num_triangles()));
-            Ok(())
+        }
+        mesh.add_region(Region::new(name,region_start, mesh.num_triangles()));
+        Ok(())
     }
 
 
@@ -270,7 +270,4 @@ mod tests {
         assert_eq!(mesh.num_triangles(), 1);
         assert_eq!(mesh.regions[0].tris.len(), 1);
     }
-
-
-
 }

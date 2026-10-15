@@ -18,7 +18,7 @@ impl RawStl {
         min[2] = min[2].min(point.z);
     }
 
-    /// Determina para cada eje si es mayor el valor en el vector min o en Point
+    /// Determina para cada eje si es mayor el valor en el vector max o en Point
     fn determinate_max(max: &mut [f64;3], point: &Point) {
         max[0] = max[0].max(point.x);
         max[1] = max[1].max(point.y);

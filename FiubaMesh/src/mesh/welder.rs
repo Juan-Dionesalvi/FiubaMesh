@@ -46,9 +46,9 @@ impl Welder {
                     if let Some(list) = grid.get(&neighbor_cell) {
                         for &idx in list {
                             let another_point = mesh.vertices[idx as usize];
-                            let distnace_squared = point.distance_squared(&another_point);
-                            if distnace_squared <= tolerance_sq && best.map_or(true, |(_, min_dist)| distnace_squared < min_dist){
-                                best = Some((idx, distnace_squared)); 
+                            let distance_squared = point.distance_squared(&another_point);
+                            if distance_squared <= tolerance_sq && best.map_or(true, |(_, min_dist)| distance_squared < min_dist){
+                                best = Some((idx, distance_squared)); 
                             } 
                         }
                     }
@@ -112,8 +112,9 @@ impl Welder {
         Ok(())
     }
 
-    /// Inserta los 3 puntos del triangulo soldando huecos es en los vértices
+    /// Inserta los 3 puntos del triangulo soldando los huecos en los vértices
     /// Devuelve None si el triángulo está degenerado y los indices de los 3 vértices dentro del vector del Surface Mesh si es válido
+    /// Actualiza el valor de next point 3 veces sumandole 1 a medida que avanza en los tres vértices del triángulo
     fn weld_triangle(mesh: &mut SurfaceMesh, grid: &mut Grid, raw: &RawStl, tolerance: f64, next_point: &mut usize) -> Option<[u32; 3]> {
         let mut idx = [0; 3];
         for slot in idx.iter_mut() {

@@ -1,7 +1,5 @@
 use crate::analysis::geometry_report::GeometryReport;
 use crate::engine::engine_errors::EngineError;
-use crate::analysis::analysis_errors::AnalysisError;
-
 
 #[derive(Debug, Clone)]
 pub struct RegionParams {
@@ -26,7 +24,11 @@ impl RegionParams {
     const MAX_SEPARATION_TO_MAX_LEVEL: usize = 3;
     const MIN_SEPARATION_TO_MAX_LEVEL: usize = 1;
     
-    pub fn new(final_layer_thickness: f64, base_cell_size: f64, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {        
+    pub fn new(name: String, min_level: usize, max_level: usize, n_layers: usize) -> RegionParams {
+        RegionParams { name, min_level, max_level, n_layers }
+    }
+    
+    pub fn create_regions(final_layer_thickness: f64, base_cell_size: f64, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {        
         let mut region_params = Vec::new();
         
         let wanted_cell_size = Self::K_SURFACE * final_layer_thickness;
@@ -60,12 +62,7 @@ impl RegionParams {
             min_level = min_level.clamp(max_level - Self::MAX_SEPARATION_TO_MAX_LEVEL, max_level - Self::MIN_SEPARATION_TO_MAX_LEVEL);
             min_level = min_level.max(0);
             
-            region_params.push(RegionParams {
-                name: region_name.clone(),
-                min_level,
-                max_level,
-                n_layers,
-            });
+            region_params.push(Self::new(region_name.clone(), min_level, max_level, n_layers));
         }   
             
         Ok(region_params)

@@ -1,5 +1,5 @@
 
-
+use crate::engine::engine_errors::EngineError;
 
 #[derive(Debug, Clone)]
 pub struct LayerParams {
@@ -16,14 +16,26 @@ impl LayerParams {
             
     const LAYER_FEATURE_ANGLE: f64 = 130.0;
 
-    pub fn new(expansion_ratio: f64, final_layer_thickness: f64, initial_layer_thickness: f64) -> LayerParams {
+    pub fn new(expansion_ratio: f64, final_layer_thickness: f64, initial_layer_thickness: f64) -> Result<LayerParams, EngineError> {
+        if !Self::is_a_positive_float(expansion_ratio) {
+            return Err(EngineError::NonPositiveFloat("Expansion ratio".into())); 
+        } else if !Self::is_a_positive_float(final_layer_thickness) {
+            return Err(EngineError::NonPositiveFloat("Final layer thickness".into())); 
+        } else if !Self::is_a_positive_float(initial_layer_thickness) {
+            return Err(EngineError::NonPositiveFloat("Initial layer thickness".into())); 
+        }
+        
         let min_thickness = Self::MIN_THICKNESS_FRACTION * initial_layer_thickness;
         
-        LayerParams {
+        Ok(LayerParams {
                 expansion_ratio,
                 final_layer_thickness,
                 min_thickness,
                 feature_angle: Self::LAYER_FEATURE_ANGLE,
-        }
+        })
+    }
+    
+    fn is_a_positive_float(float: f64) -> bool {
+        float.is_finite() && float >= 0.0
     }
 }

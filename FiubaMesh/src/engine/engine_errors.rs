@@ -8,6 +8,10 @@ pub enum EngineError {
     ExcesiveAmountOfCells,
     SmallDomainMargin,
     CouldNotGetQuantile,
+    NonPositiveFloat(String),
+    InvalidAmountOfLayers,
+    InvalidExpansionRatio,
+    InvalidLayerInputs,
     // InvalidQuantileError { q: usize },
 }
  
@@ -28,6 +32,18 @@ impl fmt::Display for EngineError {
             }
             EngineError::CouldNotGetQuantile => {
                 write!(f, "An error ocurred when trying to obtain a quantile")
+            }
+            EngineError::NonPositiveFloat(float_name) => {
+                write!(f, "{} must be a positive float", float_name)
+            }
+            EngineError::InvalidAmountOfLayers => {
+                write!(f, "There must be at least one layer")
+            }
+            EngineError::InvalidExpansionRatio => {
+                write!(f, "The expansion ratio must be greater than 1")
+            }
+            EngineError::InvalidLayerInputs => {
+                write!(f, "Either the initial or final layer thickness must be specified")
             }
         }
     }

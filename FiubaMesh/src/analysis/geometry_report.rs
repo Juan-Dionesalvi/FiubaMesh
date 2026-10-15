@@ -34,7 +34,7 @@ impl GeometryReport {
     }
 
 
-    pub fn get_regions_names(&self) -> Vec<String> {
+    pub fn get_region_names(&self) -> Vec<String> {
         let mut names = Vec::new();
         for r in self.regions.iter() {
             names.push(r.get_region_name().to_string());
@@ -57,8 +57,8 @@ impl GeometryReport {
     }
 
 
-    pub fn get_dihedral_bin(&self) -> Option<usize> {
-        self.regions.first().map(|r| r.get_dihedral_bin())
+    pub fn get_dihedral_bin(&self) -> usize {
+        self.regions.first().map(|r| r.get_dihedral_bin()).expect("REASON")
     }
 
     pub fn get_nonfinite_dihedral_count(&self) -> usize {

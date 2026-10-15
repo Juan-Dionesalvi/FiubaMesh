@@ -1,15 +1,16 @@
 use crate::mesh::Point;
 
 pub struct BBox {
-    x_min: f64,
-    x_max: f64,
-    y_min: f64,
-    y_max: f64,
-    z_min: f64,
-    z_max: f64,
+    pub x_min: f64,
+    pub x_max: f64,
+    pub y_min: f64,
+    pub y_max: f64,
+    pub z_min: f64,
+    pub z_max: f64,
 }
+
 impl BBox {
-    pub fn new(vertices: &Vec<Point>) -> BBox {
+    pub fn new(vertices: &[Point]) -> BBox {
         let mut x_min: f64 = vertices[0].x;
         let mut x_max: f64 = vertices[0].x;
         let mut y_min: f64 = vertices[0].y;
@@ -40,22 +41,33 @@ impl BBox {
         BBox {x_min, x_max, y_min, y_max, z_min, z_max}
     }
 
-    pub fn get_extremos(&self) -> [[f64; 3]; 8] {
-        let (x0, x1) = (self.x_min, self.x_max);
-        let (y0, y1) = (self.y_min, self.y_max);
-        let (z0, z1) = (self.z_min, self.z_max);
-
+    pub fn get_extrema(&self) -> [Point; 2] {
         [
-            // Cara inferior (z_min)
-            [x0, y0, z0],
-            [x1, y0, z0],
-            [x1, y1, z0],
-            [x0, y1, z0],
-            // Cara superior (z_max)
-            [x0, y0, z1],
-            [x1, y0, z1],
-            [x1, y1, z1],
-            [x0, y1, z1],
+            Point::new(self.x_min, self.y_min, self.z_min),
+            Point::new(self.x_max, self.y_max, self.z_max),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_bbox_is_initialized_properly() {
+        let vertices = vec![Point::new(1.0, 0.0, 0.0),
+                                        Point::new(-1.0, 0.0, 0.0),
+                                        Point::new(0.0, 2.0, 0.0),
+                                        Point::new(0.0, -2.0, 0.0),
+                                        Point::new(0.0, 0.0, 3.0),
+                                        Point::new(0.0, 0.0, -3.0)];
+        let bbox = BBox::new(&vertices);
+
+        assert!(bbox.x_min == -1.0);
+        assert!(bbox.x_max == 1.0);
+        assert!(bbox.y_min == -2.0);
+        assert!(bbox.y_max == 2.0);
+        assert!(bbox.z_min == -3.0);
+        assert!(bbox.z_max == 3.0);
     }
 }

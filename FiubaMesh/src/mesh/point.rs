@@ -37,6 +37,10 @@ impl Point {
         let cos = (self.dot(other) / denom).clamp(-1.0, 1.0);
         Some(cos.acos())
     }
+
+    pub fn distance_squared(&self, other: &Point) -> f64{
+        (self.x - other.x).powi(2) + (self.y - other.y).powi(2) + (self.z - other.z).powi(2)
+    } 
 }
  
 impl Add for Point {

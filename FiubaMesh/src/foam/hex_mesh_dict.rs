@@ -10,31 +10,28 @@ pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -
     
     let mut regiones = String::new();
     let mut regiones_capas = String::new();
+    
 
     for region in &params.regions {
+        let (name, min_level, max_level, n_layers) = region.get_values();
         //Regiones
         regiones.push_str(&format!(
             "            {} {{ level ({} {}); }}\n",
-            region.name, region.min_level, region.max_level
+            name, min_level, max_level
         ));
         
         // Cantidad de capas por región
         regiones_capas.push_str(&format!(
             "        \"{}\" {{ nSurfaceLayers {}; }}\n",
-            region.name, region.n_layers
+            name, n_layers
         ));
     }
 
+    let (loc,max_local,max_global,resolve_angle)=params.castellated.get_values();
     
-    let loc = params.castellated.inside_point;
-    let max_local = params.castellated.max_local_cells;
-    let max_global = params.castellated.max_global_cells;
-    let resolve_angle = params.castellated.resolve_feature_angle;
     
-    let exp_ratio = params.layers.expansion_ratio;
-    let final_thick = params.layers.final_layer_thickness;
-    let min_thick = params.layers.min_thickness;
-    let layer_angle = params.layers.feature_angle;
+    let (exp_ratio, final_thick, min_thick, layer_angle) = params.layers.get_values();
+    
 
     
     format!(

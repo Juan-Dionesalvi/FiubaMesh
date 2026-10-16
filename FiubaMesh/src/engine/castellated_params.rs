@@ -1,35 +1,33 @@
 
+use crate::engine::validators::ValidateFloat;
+use crate::engine::engine_errors::EngineError;
 
 #[derive(Debug, Clone)]
 pub struct CastellatedParams {
-    pub inside_point: [f64; 3],
-    pub max_local_cells: usize,
-    pub max_global_cells: usize,
-    pub resolve_feature_angle: usize,   
+    inside_point: [f64; 3],
+    max_local_cells: usize,
+    max_global_cells: usize,
+    resolve_feature_angle: usize,   
 }
 
 
 impl CastellatedParams {
-    pub fn new(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3], max_global_cells: usize, delta_f: usize) -> Option<CastellatedParams> {
-        const DEFAULT_RESOLVE_ANGLE: usize = 30;
+    pub fn new(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3], max_global_cells: usize, resolve_feature_angle: usize) -> Result<CastellatedParams, EngineError> {
+        let base_cell_size = base_cell_size.ensure_positive_finite("Base cell size")?;
         
-        let inside_point;
-        match Self::get_inside_point(domain_min, base_cell_size, bbox_min) {
-            Some(returned_point) => inside_point = returned_point,
+        let inside_point = match Self::get_inside_point(domain_min, base_cell_size, bbox_min) {
+            Some(point) => point,
             None => {
-                println!("The domain margin is too small to place a point outside the geometry");
-                return None;
+                return Err(EngineError::SmallDomainMargin.into());
             }
-        }
+        };
         
-        let resolve_feature_angle = delta_f.min(DEFAULT_RESOLVE_ANGLE) as usize;
-        
-        return Some(CastellatedParams {
+        Ok(CastellatedParams {
             inside_point,
             max_local_cells: max_global_cells,
             max_global_cells,
             resolve_feature_angle,
-        });
+        })
     }
     
     // Se necesita obtener un punto dentro de la malla, que no coincida con la cara de una celda
@@ -47,6 +45,15 @@ impl CastellatedParams {
         }
         
         if valid_point { return Some(inside_point) }
-        else { return None };
+        
+        None
+    }
+    
+    fn is_a_positive_float(float: f64) -> bool {
+        float.is_finite() && float >= 0.0
+    }
+    
+    pub fn get_values(&self) -> ([f64; 3], usize, usize, usize) {
+        (self.inside_point, self.max_local_cells, self.max_global_cells, self.resolve_feature_angle)
     }
 }

@@ -11,11 +11,6 @@ pub enum MeshError {
     DegenerateTriangle {
         triangle: [u32; 3],
     },
-    IncorrectEdge {
-        v1: u32,
-        v2: u32,
-        count: usize,
-    },
     ParseError(String),
 }
 
@@ -35,13 +30,6 @@ impl fmt::Display for MeshError {
             }
             MeshError::DegenerateTriangle { triangle } => {
                 write!(f, "Error de geometría: triángulo degenerado {:?}", triangle)
-            }
-            MeshError::IncorrectEdge { v1, v2, count } => {
-                write!(
-                    f,
-                    "Error topológico: la arista ({}, {}) es compartida por {} triángulos (se esperaban 2).",
-                    v1, v2, count
-                )
             }
             MeshError::ParseError(msg) => write!(f, "Error de parseo STL: {}", msg),
         }

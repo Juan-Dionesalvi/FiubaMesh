@@ -6,6 +6,7 @@ use crate::engine::region_params::RegionParams;
 use crate::engine::user_inputs::UserInputs;
 use crate::engine::engine_errors::EngineError;
 use crate::analysis::geometry_report::GeometryReport;
+use super::otsu_threshold::get_otsu_threshold;
 
 #[derive(Debug, Clone)]
 pub struct MesherParams {
@@ -27,8 +28,8 @@ impl MesherParams {
     // The total thickness of the layers should not be larger than 5% of the geometry size.
     const MAX_TOTAL_THICKNESS_PERCENTAGE: f64 = 0.05;        
 
-    const MIN_FEATURE_ANGLE: usize = 20;
-    const MAX_FEATURE_ANGLE: usize = 60;
+    const MIN_RESOLVE_FEATURE_ANGLE: usize = 20;
+    const MAX_RESOLVE_FEATURE_ANGLE: usize = 60;
         
     const MAX_GLOBAL_CELLS: usize = 2_000_000;
     
@@ -43,18 +44,14 @@ impl MesherParams {
         
         let (base_cell_size, domain_min, domain_max, n_cells) = Self::build_domain(bbox_min, bbox_max, max_length, margin);
         
-        let base_cells: usize = n_cells.iter().product();
-        if base_cells >= Self::MAX_GLOBAL_CELLS {
-            return Err(EngineError::ExcesiveAmountOfCells.into());
-        }
+        Self::check_base_cells(n_cells)?;
         
-        let threshold = Self::get_otsu_threshold(geometry_report);
+        let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
         let castellated_params = CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold)?;
         
         let region_params = RegionParams::create_regions(final_layer_thickness, base_cell_size, n_layers as usize, geometry_report)?;
 
-        
         Ok(MesherParams {
             domain: Domain {
                 vertices: Self::get_vertices_in_block_mesh_order(domain_min, domain_max),
@@ -71,75 +68,14 @@ impl MesherParams {
         })
     }
     
-    fn get_bin_center_in_degrees(position: usize, bin_width: usize) -> f64 {
-        ((position * bin_width) + (bin_width / 2)) as f64
-    }
-
-    fn get_total_weighted_sum(geometry_report: &GeometryReport) -> f64 {
-        let mut total_sum = 0.0;
-        let bin_width = geometry_report.get_dihedral_bin();
-        
-        for position in 0..(180 / bin_width) {
-            total_sum += Self::get_bin_center_in_degrees(position, bin_width) * geometry_report.get_dihedral_frequency(position * bin_width);
+    fn check_base_cells(n_cells: [usize; 3]) -> Result<usize, EngineError> {
+        let base_cells: usize = n_cells.iter().product();
+        if base_cells >= Self::MAX_GLOBAL_CELLS {
+            return Err(EngineError::ExcesiveAmountOfCells.into());
         }
-        
-        total_sum
-    }
-
-    fn get_variance_between_groups(inferior_group_weight: f64, inferior_group_weighted_sum: f64, total_sum: f64, total_weighted_sum: f64) -> f64 {
-        let superior_group_weight = total_sum - inferior_group_weight;
-        
-        let inferior_group_mean = inferior_group_weighted_sum / inferior_group_weight;
-        let superior_group_mean = (total_weighted_sum - inferior_group_weighted_sum) / superior_group_weight;
-        
-        inferior_group_weight * superior_group_weight * 
-                                        (inferior_group_mean - superior_group_mean).powi(2)
+        Ok(base_cells)
     }
     
-    fn get_total_sum(geometry_report: &GeometryReport) -> f64 {
-        let mut total_sum: f64 = 0.0;
-        let dihedral_bin_degrees = geometry_report.get_dihedral_bin();
-        
-        for position in 0..(180/dihedral_bin_degrees) {
-            total_sum += geometry_report.get_dihedral_frequency(position * dihedral_bin_degrees);
-        }
-        
-        total_sum
-    }
-
-    // Agarra cada bin y se fija cual sería la varianza entre los dos grupos si divide el histograma ahi.
-    // Se queda con el bin que produzca la mayor varianza.
-    fn get_otsu_threshold(geometry_report: &GeometryReport) -> usize {
-        let total_sum: f64 = Self::get_total_sum(&geometry_report);
-        let total_weighted_sum = Self::get_total_weighted_sum(&geometry_report);
-        
-        let mut inferior_group_weight: f64 = 0.0;
-        let mut inferior_group_weighted_sum: f64 = 0.0;
-        
-        let mut max_variance: f64 = 0.0;
-        let mut best_bin_position: usize = 0;
-        
-        let bin_width = geometry_report.get_dihedral_bin();
-        
-        for position in 0..(180 / bin_width) {
-            let frequency = geometry_report.get_dihedral_frequency(position * bin_width);
-            
-            inferior_group_weight += frequency;
-            if inferior_group_weight == 0.0 { continue; }
-            
-            inferior_group_weighted_sum += Self::get_bin_center_in_degrees(position, bin_width) * frequency;
-            
-            let variance_between_groups = Self::get_variance_between_groups(inferior_group_weight, inferior_group_weighted_sum, total_sum, total_weighted_sum);
-                                            
-            if variance_between_groups > max_variance {
-                max_variance = variance_between_groups;
-                best_bin_position = position;
-            }
-        }
-        
-        ((best_bin_position + 1) * bin_width).clamp(Self::MIN_FEATURE_ANGLE, Self::MAX_FEATURE_ANGLE)
-    }
-
     fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], max_length: f64, margin: f64) -> (f64, [f64; 3], [f64; 3], [usize; 3]) {
         let mut domain_min = [0.0; 3];
         let mut domain_max = [0.0; 3];

@@ -5,3 +5,5 @@ mod domain;
 mod layer_params;
 mod region_params;
 mod user_inputs;
+mod validators;
+mod otsu_threshold;

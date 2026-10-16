@@ -1,12 +1,13 @@
 
+use crate::engine::validators::ValidateFloat;
 use crate::engine::engine_errors::EngineError;
 
 #[derive(Debug, Clone)]
 pub struct LayerParams {
-    pub expansion_ratio: f64,
-    pub final_layer_thickness: f64,
-    pub min_thickness: f64,
-    pub feature_angle: f64,
+    expansion_ratio: f64,
+    final_layer_thickness: f64,
+    min_thickness: f64,
+    feature_angle: f64,
 }
 
 
@@ -17,13 +18,9 @@ impl LayerParams {
     const LAYER_FEATURE_ANGLE: f64 = 130.0;
 
     pub fn new(expansion_ratio: f64, final_layer_thickness: f64, initial_layer_thickness: f64) -> Result<LayerParams, EngineError> {
-        if !Self::is_a_positive_float(expansion_ratio) {
-            return Err(EngineError::NonPositiveFloat("Expansion ratio".into())); 
-        } else if !Self::is_a_positive_float(final_layer_thickness) {
-            return Err(EngineError::NonPositiveFloat("Final layer thickness".into())); 
-        } else if !Self::is_a_positive_float(initial_layer_thickness) {
-            return Err(EngineError::NonPositiveFloat("Initial layer thickness".into())); 
-        }
+        let expansion_ratio = expansion_ratio.ensure_positive_finite("Expansion ratio")?;
+        let final_layer_thickness = final_layer_thickness.ensure_positive_finite("Final layer thickness")?;
+        let initial_layer_thickness = initial_layer_thickness.ensure_positive_finite("Initial layer thickness")?;
         
         let min_thickness = Self::MIN_THICKNESS_FRACTION * initial_layer_thickness;
         
@@ -34,8 +31,8 @@ impl LayerParams {
                 feature_angle: Self::LAYER_FEATURE_ANGLE,
         })
     }
-    
-    fn is_a_positive_float(float: f64) -> bool {
-        float.is_finite() && float >= 0.0
+
+    pub fn get_values(&self) -> (f64, f64, f64, f64) {
+        (self.expansion_ratio, self.final_layer_thickness, self.min_thickness, self.feature_angle)
     }
 }

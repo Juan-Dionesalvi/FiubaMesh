@@ -12,7 +12,6 @@ pub enum EngineError {
     InvalidAmountOfLayers,
     InvalidExpansionRatio,
     InvalidLayerInputs,
-    // InvalidQuantileError { q: usize },
 }
  
 impl fmt::Display for EngineError {
@@ -48,8 +47,5 @@ impl fmt::Display for EngineError {
         }
     }
 }
-
-//return Err(EngineError::InvalidQuantileError { q }); 
-//return Err(EngineError::NoFiniteDataError.into());
 
 impl Error for EngineError {}

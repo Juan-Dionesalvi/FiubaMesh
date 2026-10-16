@@ -59,7 +59,7 @@ mod tests {
         assert_eq!(final_thickness, 5.0);
         
         assert!(min_thickness.ensure_positive_finite("").is_ok());
-        assert!(angle.ensure_positive_finite("").is_ok());
+        assert!(angle.is_finite() && angle >= 0.0);
     }
     
     #[test]

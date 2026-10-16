@@ -50,7 +50,7 @@ impl MesherParams {
         
         let castellated_params = CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold)?;
         
-        let region_params = RegionParams::create_regions(final_layer_thickness, base_cell_size, n_layers as usize, geometry_report)?;
+        let region_params = RegionParams::create_regions_from_geometry_report(final_layer_thickness, base_cell_size, n_layers as usize, geometry_report)?;
 
         Ok(MesherParams {
             domain: Domain {

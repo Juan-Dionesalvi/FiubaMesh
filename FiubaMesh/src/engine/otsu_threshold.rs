@@ -128,7 +128,7 @@ mod tests {
         };
         
         assert!((geometry_report.get_dihedral_frequency(0) - 2.0).abs() < EPSILON);
-        assert!((geometry_report.get_dihedral_frequency(0) - 7.0).abs() < EPSILON);
+        assert!((geometry_report.get_dihedral_frequency(90) - 7.0).abs() < EPSILON);
     }
     
     #[test]

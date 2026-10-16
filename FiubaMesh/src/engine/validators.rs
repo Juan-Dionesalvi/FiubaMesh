@@ -12,7 +12,7 @@ pub trait ValidateFinite {
 
 impl ValidateFloat<f64> for f64 {
     fn ensure_positive_finite(self, name: &str) -> Result<f64, EngineError> {
-        if self.is_finite() && self >= 0.0 {
+        if self.is_finite() && self > 0.0 {
             Ok(self)
         } else {
             Err(EngineError::NonPositiveFiniteFloat(name.into()))

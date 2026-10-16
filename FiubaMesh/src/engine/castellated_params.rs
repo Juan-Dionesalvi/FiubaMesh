@@ -75,10 +75,6 @@ impl CastellatedParams {
         None
     }
     
-    fn is_a_positive_float(float: f64) -> bool {
-        float.is_finite() && float >= 0.0
-    }
-    
     pub fn get_values(&self) -> ([f64; 3], usize, usize, usize) {
         (self.inside_point, self.max_local_cells, self.max_global_cells, self.resolve_feature_angle)
     }

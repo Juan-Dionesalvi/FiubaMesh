@@ -1,0 +1,33 @@
+use std::fs;
+use std::path::Path;
+use crate::engine::mesher_params::MesherParams;
+use block_mesh_dict::generar_block_mesh_dict;
+use surface_feat_dict::generar_surface_features_dict;
+use hex_mesh_dict::generar_snappy_hex_mesh_dict;
+use mesh_qual_dict::generar_mesh_quality_dict;
+
+pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path) -> Result<(), std::io::Error> {
+    // OpenFOAM exige que los diccionarios estén en una carpeta llamada "system"
+    let system_dir = out_dir.join("system");
+    fs::create_dir_all(&system_dir)?;
+
+    let stl_filename = stl_file
+        .file_name()
+        .expect("El path del STL no tiene un nombre de archivo válido")
+        .to_str()
+        .expect("El nombre del archivo no es UTF-8 válido");
+
+    
+    let block_mesh_text = generar_block_mesh_dict(params);
+    let surface_features_text = generar_surface_features_dict(params, stl_filename);
+    let snappy_text = generar_snappy_hex_mesh_dict(params,stl_filename);
+    let mesh_quality_text = generar_mesh_quality_dict();
+
+    
+    fs::write(system_dir.join("blockMeshDict"), block_mesh_text)?;
+    fs::write(system_dir.join("surfaceFeaturesDict"), surface_features_text)?;
+    fs::write(system_dir.join("snappyHexMeshDict"), snappy_text)?;
+    fs::write(system_dir.join("meshQualityDict"), mesh_quality_text)?;
+
+    Ok(())
+}

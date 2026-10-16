@@ -1,9 +1,4 @@
 
-use crate::engine::mesher_params::MesherParams;
-use crate::engine::leyer_params::LayerParams;
-use crate::engine::region_params::RegionParams;
-
-
 
 pub fn generar_mesh_quality_dict() -> String {
 
@@ -17,12 +12,12 @@ r#"/*--------------------------------*- C++ -*----------------------------------
 |    \\/     M anipulation  |                                                 |
 \*---------------------------------------------------------------------------*/
 FoamFile
-{
+{{
     version     2.0;
     format      ascii;
     class       dictionary;
     object      meshQualityDict;
-}
+}}
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
 maxNonOrtho 65;
@@ -63,9 +58,9 @@ nSmoothScale   4;
 errorReduction 0.75;
 
 relaxed
-{
+{{
     maxNonOrtho   75;
-}
+}}
 
 // ************************************************************************* //"#
 )

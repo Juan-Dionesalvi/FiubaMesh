@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use super::surface_mesh::SurfaceMesh;
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Debug)]
 pub struct Topology {
     pub neighbors: Vec<Vec<u32>>,
 }

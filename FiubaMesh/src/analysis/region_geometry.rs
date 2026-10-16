@@ -37,7 +37,7 @@ impl RegionGeometry {
 
         for triangle in range.clone() {
             let t1 = triangles[triangle as usize];
-            for neighbor in neighbors[triangle as usize] {
+            for neighbor in <Vec<u32> as Clone>::clone(& neighbors[triangle as usize]) {
                 if triangle < neighbor {
                     let t2 = triangles[neighbor as usize];
                     
@@ -73,7 +73,7 @@ impl RegionGeometry {
 
         for triangle in range.clone() {
             let t1 = triangles[triangle as usize];
-            for neighbor in neighbors[triangle as usize] {
+            for neighbor in <Vec<u32> as Clone>::clone(& neighbors[triangle as usize]) {
                 if triangle < neighbor {
                     let t2 = triangles[neighbor as usize];
                     

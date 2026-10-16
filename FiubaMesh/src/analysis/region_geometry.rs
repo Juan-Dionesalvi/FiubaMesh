@@ -37,9 +37,9 @@ impl RegionGeometry {
 
         for triangle in range.clone() {
             let t1 = triangles[triangle as usize];
-            for neighbor in neighbors[triangle as usize] {
-                if triangle < neighbor {
-                    let t2 = triangles[neighbor as usize];
+            for neighbor in &neighbors[triangle as usize] {
+                if triangle < *neighbor {
+                    let t2 = triangles[*neighbor as usize];
                     
                     let [p1, p2] = Self::get_edge_in_common(vertices, &t1, &t2);
 
@@ -73,9 +73,9 @@ impl RegionGeometry {
 
         for triangle in range.clone() {
             let t1 = triangles[triangle as usize];
-            for neighbor in neighbors[triangle as usize] {
-                if triangle < neighbor {
-                    let t2 = triangles[neighbor as usize];
+            for neighbor in &neighbors[triangle as usize] {
+                if triangle < *neighbor {
+                    let t2 = triangles[*neighbor as usize];
                     
                     let n1 = Self::get_triangle_normal_vector(vertices, &t1);
                     let n2 = Self::get_triangle_normal_vector(vertices, &t2);

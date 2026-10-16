@@ -8,10 +8,13 @@ pub enum EngineError {
     ExcesiveAmountOfCells,
     SmallDomainMargin,
     CouldNotGetQuantile,
-    NonPositiveFloat(String),
+    NonPositiveFiniteFloat(String),
+    NonFiniteFloat(String),
     InvalidAmountOfLayers,
     InvalidExpansionRatio,
     InvalidLayerInputs,
+    InvalidResolveFeatureAngle,
+    InvalidAmountOfCells,
 }
  
 impl fmt::Display for EngineError {
@@ -32,8 +35,11 @@ impl fmt::Display for EngineError {
             EngineError::CouldNotGetQuantile => {
                 write!(f, "An error ocurred when trying to obtain a quantile")
             }
-            EngineError::NonPositiveFloat(float_name) => {
-                write!(f, "{} must be a positive float", float_name)
+            EngineError::NonPositiveFiniteFloat(float_name) => {
+                write!(f, "{} must be a positive finite float", float_name)
+            }
+            EngineError::NonFiniteFloat(float_name) => {
+                write!(f, "{} must be a finite float", float_name)
             }
             EngineError::InvalidAmountOfLayers => {
                 write!(f, "There must be at least one layer")
@@ -43,6 +49,12 @@ impl fmt::Display for EngineError {
             }
             EngineError::InvalidLayerInputs => {
                 write!(f, "Either the initial or final layer thickness must be specified")
+            }
+            EngineError::InvalidResolveFeatureAngle => {
+                write!(f, "The resolve feature angle must be between 0 and 180 degrees")
+            }
+            EngineError::InvalidAmountOfCells => {
+                write!(f, "The amount of cells must be greater than 1")
             }
         }
     }

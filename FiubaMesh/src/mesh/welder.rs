@@ -1,5 +1,5 @@
+use crate::mesh::{LoadReport, MeshError, Point, RawStl, Region, SurfaceMesh, load_report};
 use std::collections::HashMap;
-use crate::mesh::{MeshError, Region, SurfaceMesh, Point, RawStl};
 
 type Grid = HashMap<[i64; 3], Vec<u32>>;
 
@@ -15,7 +15,12 @@ impl Welder {
         ]
     }
 
-    fn find_exact_in_cell(mesh: &mut SurfaceMesh, grid: &mut Grid, cell: [i64; 3], point: &Point) -> Option<u32> {
+    fn find_exact_in_cell(
+        mesh: &mut SurfaceMesh,
+        grid: &mut Grid,
+        cell: [i64; 3],
+        point: &Point,
+    ) -> Option<u32> {
         let list = grid.get(&cell)?;
         for &idx in list {
             let another_point = mesh.vertices[idx as usize];
@@ -32,10 +37,10 @@ impl Welder {
     /// Si no hay ninguna devuelve None
     fn find_nearest_in_27_cells(
         point: &Point,
-        cell: [i64; 3], 
-        tolerance_sq: f64, 
-        mesh: &mut SurfaceMesh, 
-        grid: &mut Grid
+        cell: [i64; 3],
+        tolerance_sq: f64,
+        mesh: &mut SurfaceMesh,
+        grid: &mut Grid,
     ) -> Option<u32> {
         let mut best: Option<(u32, f64)> = None;
 
@@ -47,35 +52,33 @@ impl Welder {
                         for &idx in list {
                             let another_point = mesh.vertices[idx as usize];
                             let distance_squared = point.distance_squared(&another_point);
-                            if distance_squared <= tolerance_sq && best.map_or(true, |(_, min_dist)| distance_squared < min_dist){
-                                best = Some((idx, distance_squared)); 
-                            } 
+                            if distance_squared <= tolerance_sq
+                                && best.map_or(true, |(_, min_dist)| distance_squared < min_dist)
+                            {
+                                best = Some((idx, distance_squared));
+                            }
                         }
                     }
-                }    
+                }
             }
         }
-        best.map(|(idx, _ )| idx)
+        best.map(|(idx, _)| idx)
     }
 
     fn find_nearest_neighbors(
         point: &Point,
-        cell: [i64; 3], 
-        tolerance_sq: f64, 
-        mesh: &mut SurfaceMesh, 
-        grid: &mut Grid
+        cell: [i64; 3],
+        tolerance_sq: f64,
+        mesh: &mut SurfaceMesh,
+        grid: &mut Grid,
     ) -> Option<u32> {
-        Self::find_exact_in_cell(mesh, grid, cell, point).or_else(|| Self::find_nearest_in_27_cells(point, cell, tolerance_sq, mesh, grid))
+        Self::find_exact_in_cell(mesh, grid, cell, point)
+            .or_else(|| Self::find_nearest_in_27_cells(point, cell, tolerance_sq, mesh, grid))
     }
 
-    /// Inserta el vértice en SurfaceMesh 
+    /// Inserta el vértice en SurfaceMesh
     /// Agrega su posicion en SurfaceMesh a la grilla
-    fn insert_vertex(
-        point: Point,
-        cell: [i64; 3],
-        mesh: &mut SurfaceMesh,
-        grid: &mut Grid
-    ) -> u32 {
+    fn insert_vertex(point: Point, cell: [i64; 3], mesh: &mut SurfaceMesh, grid: &mut Grid) -> u32 {
         let idx = mesh.add_vertex(point);
         grid.entry(cell).or_default().push(idx);
         idx
@@ -84,16 +87,19 @@ impl Welder {
     /// Busca si el punto ya se encuentra en la grilla o hay un punto a un nivel de tolerancia aceptable
     /// Si no lo encuentra Lo inserta en la grilla y en SurfaceMesh
     fn find_or_insert(
-        point: Point, 
-        tolerance: f64, 
-        mesh: &mut SurfaceMesh, 
-        grid: &mut Grid
-    ) -> u32{
+        point: Point,
+        tolerance: f64,
+        mesh: &mut SurfaceMesh,
+        grid: &mut Grid,
+        load_report: &mut LoadReport
+    ) -> u32 {
         let tolerance_squared = tolerance * tolerance;
         let cell = Self::cell_of(&point, tolerance);
 
-        if let Some(idx) = Self::find_nearest_neighbors(&point, cell, tolerance_squared, mesh, grid) {
-            idx 
+        if let Some(idx) = Self::find_nearest_neighbors(&point, cell, tolerance_squared, mesh, grid)
+        {
+            load_report.record_welded_vertex();
+            idx
         } else {
             Self::insert_vertex(point, cell, mesh, grid)
         }
@@ -101,13 +107,13 @@ impl Welder {
 
     /// Valida la tolerancia recibida y el STL crudo
     fn validate_inputs(raw: &RawStl, tolerance: f64) -> Result<(), MeshError> {
-        if !(tolerance.is_finite() && tolerance > 0.0){
-            return Err(MeshError::ParseError(format!("Tolerancia invalida"))) 
+        if !(tolerance.is_finite() && tolerance > 0.0) {
+            return Err(MeshError::ParseError(format!("Tolerancia invalida")));
         }
 
         let declared_tris: usize = raw.regions.iter().map(|(_, n)| n).sum();
         if declared_tris * 3 != raw.points.len() {
-            return Err(MeshError::ParseError(format!("Inconsistencia")))
+            return Err(MeshError::ParseError(format!("Inconsistencia")));
         }
         Ok(())
     }
@@ -115,15 +121,23 @@ impl Welder {
     /// Inserta los 3 puntos del triangulo soldando los huecos en los vértices
     /// Devuelve None si el triángulo está degenerado y los indices de los 3 vértices dentro del vector del Surface Mesh si es válido
     /// Actualiza el valor de next point 3 veces sumandole 1 a medida que avanza en los tres vértices del triángulo
-    fn weld_triangle(mesh: &mut SurfaceMesh, grid: &mut Grid, raw: &RawStl, tolerance: f64, next_point: &mut usize) -> Option<[u32; 3]> {
+    fn weld_triangle(
+        mesh: &mut SurfaceMesh,
+        grid: &mut Grid,
+        raw: &RawStl,
+        tolerance: f64,
+        next_point: &mut usize,
+        load_report: &mut LoadReport
+    ) -> Option<[u32; 3]> {
         let mut idx = [0; 3];
         for slot in idx.iter_mut() {
             let point = raw.points[*next_point];
             *next_point += 1;
-            *slot = Self::find_or_insert(point, tolerance, mesh, grid);
+            *slot = Self::find_or_insert(point, tolerance, mesh, grid, load_report);
         }
 
         if idx[0] == idx[1] || idx[1] == idx[2] || idx[2] == idx[0] {
+            load_report.record_degenerate_triangle();
             return None;
         }
         Some(idx)
@@ -131,100 +145,112 @@ impl Welder {
 
     /// Realiza soldadura para todos los puntos de una región y agrega la región a Surface Mesh
     fn weld_region(
-        mesh: &mut SurfaceMesh, 
-        grid: &mut Grid, 
-        raw: &RawStl, 
-        tolerance: f64, 
-        number_of_tris: &usize, 
-        name: &String, 
-        next_point: &mut usize) -> Result<(), MeshError>
-    {
+        mesh: &mut SurfaceMesh,
+        grid: &mut Grid,
+        raw: &RawStl,
+        tolerance: f64,
+        number_of_tris: &usize,
+        name: &String,
+        next_point: &mut usize,
+        load_report: &mut LoadReport
+    ) -> Result<(), MeshError> {
         let region_start = mesh.num_triangles();
         for _ in 0..*number_of_tris {
-            if let Some(triangle) = Self::weld_triangle(mesh, grid, raw, tolerance, next_point) {
+            if let Some(triangle) = Self::weld_triangle(mesh, grid, raw, tolerance, next_point, load_report) {
                 mesh.add_triangle(triangle)?;
             }
         }
-        mesh.add_region(Region::new(name,region_start, mesh.num_triangles()));
+        mesh.add_region(Region::new(name, region_start, mesh.num_triangles()));
         Ok(())
     }
 
-
-    pub fn weld(raw: &RawStl, tolerance: f64) -> Result<SurfaceMesh, MeshError>{
+    pub fn weld(raw: &RawStl, tolerance: f64, load_report: &mut LoadReport) -> Result<SurfaceMesh, MeshError> {
         let _valid = Self::validate_inputs(raw, tolerance)?;
 
         let mut mesh = SurfaceMesh::new();
         let mut grid = Grid::new();
-        let mut next_point:usize  = 0;
+        let mut next_point: usize = 0;
 
         for (name, number_of_tris) in &raw.regions {
-            Self::weld_region(&mut mesh, &mut grid, raw, tolerance, number_of_tris, name, &mut next_point)?;
+            Self::weld_region(
+                &mut mesh,
+                &mut grid,
+                raw,
+                tolerance,
+                number_of_tris,
+                name,
+                &mut next_point,
+                load_report
+            )?;
         }
 
         Ok(mesh)
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::{MeshError, Point, RawStl};
+    use crate::mesh::{MeshError, Point, RawStl, load_report};
 
     fn create_raw_stl(regions: Vec<(String, usize)>, points: Vec<Point>) -> RawStl {
         RawStl { points, regions }
     }
 
-
     #[test]
     fn test_invalid_tolerance_rejected() {
-        let raw = create_raw_stl(vec![("region0".to_string(), 1)], vec![
-            Point::new(0.0, 0.0, 0.0),
-            Point::new(1.0, 0.0, 0.0),
-            Point::new(0.0, 1.0, 0.0),
-        ]);
+        let raw = create_raw_stl(
+            vec![("region0".to_string(), 1)],
+            vec![
+                Point::new(0.0, 0.0, 0.0),
+                Point::new(1.0, 0.0, 0.0),
+                Point::new(0.0, 1.0, 0.0),
+            ],
+        );
+        let mut load_report = LoadReport::new();
+        assert!(Welder::weld(&raw, 0.0, &mut load_report).is_err());
+        assert!(Welder::weld(&raw, -1e-5, &mut load_report).is_err());
 
-        assert!(Welder::weld(&raw, 0.0).is_err());
-        assert!(Welder::weld(&raw, -1e-5).is_err());
-        
-        assert!(Welder::weld(&raw, f64::NAN).is_err());
-        assert!(Welder::weld(&raw, f64::INFINITY).is_err());
+        assert!(Welder::weld(&raw, f64::NAN, &mut load_report).is_err());
+        assert!(Welder::weld(&raw, f64::INFINITY, &mut load_report).is_err());
     }
 
     #[test]
     fn test_inconsistent_points_count_rejected() {
-        let raw = create_raw_stl(vec![("region0".to_string(), 1)], vec![
-            Point::new(0.0, 0.0, 0.0),
-            Point::new(1.0, 0.0, 0.0),
-            Point::new(0.0, 1.0, 0.0),
-            Point::new(0.0, 0.0, 1.0),
-        ]);
-
-        match Welder::weld(&raw, 1e-6) {
+        let raw = create_raw_stl(
+            vec![("region0".to_string(), 1)],
+            vec![
+                Point::new(0.0, 0.0, 0.0),
+                Point::new(1.0, 0.0, 0.0),
+                Point::new(0.0, 1.0, 0.0),
+                Point::new(0.0, 0.0, 1.0),
+            ],
+        );
+        let mut load_report = LoadReport::new(); 
+        match Welder::weld(&raw, 1e-6, &mut load_report) {
             Err(MeshError::ParseError(msg)) => assert!(msg.contains("Inconsistencia")),
             _ => assert!(false),
         }
     }
 
     #[test]
-    fn test_weld_within_tolerance_neighbor_cells() -> Result<(), MeshError>{
-        let tol = 1e-3; 
+    fn test_weld_within_tolerance_neighbor_cells() -> Result<(), MeshError> {
+        let tol = 1e-3;
 
-        let p0 = Point::new(0.0009, 0.0, 0.0); 
-        let p1_close = Point::new(0.0012, 0.0, 0.0); 
+        let p0 = Point::new(0.0009, 0.0, 0.0);
+        let p1_close = Point::new(0.0012, 0.0, 0.0);
 
         let points = vec![
             p0,
             Point::new(1.0, 0.0, 0.0),
             Point::new(0.0, 1.0, 0.0),
-            
             p1_close,
             Point::new(1.0, 1.0, 0.0),
             Point::new(0.0, 1.0, 0.0),
         ];
-
+        let mut load_report = LoadReport::new();
         let raw = create_raw_stl(vec![("main".to_string(), 2)], points);
-        let mesh = Welder::weld(&raw, tol)?;
+        let mesh = Welder::weld(&raw, tol, &mut load_report)?;
 
         assert_eq!(mesh.vertices.len(), 4);
         Ok(())
@@ -238,16 +264,16 @@ mod tests {
             Point::new(0.0, 0.0, 0.0),
             Point::new(1.0, 0.0, 0.0),
             Point::new(0.0, 1.0, 0.0),
-            
             Point::new(0.0005, 0.0, 0.0),
             Point::new(1.0, 1.0, 0.0),
             Point::new(0.0, 1.0, 0.0),
         ];
 
+        let mut load_report = LoadReport::new();
         let raw = create_raw_stl(vec![("main".to_string(), 2)], points);
-        let mesh = Welder::weld(&raw, tol)?;
+        let mesh = Welder::weld(&raw, tol,&mut load_report)?;
 
-        assert_eq!(mesh.vertices.len(), 5); 
+        assert_eq!(mesh.vertices.len(), 5);
         Ok(())
     }
 
@@ -259,14 +285,14 @@ mod tests {
             Point::new(0.0, 0.0, 0.0),
             Point::new(1.0, 0.0, 0.0),
             Point::new(0.0, 1.0, 0.0),
-            
             Point::new(0.0, 0.0, 0.0),
             Point::new(0.0001, 0.0, 0.0),
             Point::new(0.0, 1.0, 0.0),
         ];
 
+        let mut load_report = LoadReport::new();
         let raw = create_raw_stl(vec![("main".to_string(), 2)], points);
-        let mesh = Welder::weld(&raw, tol).expect("Soldadura fallida");
+        let mesh = Welder::weld(&raw, tol, &mut load_report).expect("Soldadura fallida");
 
         assert_eq!(mesh.num_triangles(), 1);
         assert_eq!(mesh.regions[0].tris.len(), 1);

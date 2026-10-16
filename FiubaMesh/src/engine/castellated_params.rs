@@ -100,13 +100,7 @@ mod tests {
     
     #[test]
     fn castellated_params_gets_created_succesfully() {
-        let result = CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            VALID_BASE_CELL_SIZE,
-            VALID_BBOX_MIN,
-            VALID_MAX_GLOBAL_CELLS,
-            VALID_FEATURE_ANGLE,
-        );
+        let result = CastellatedParams::new(VALID_DOMAIN_MIN, VALID_BASE_CELL_SIZE, VALID_BBOX_MIN, VALID_MAX_GLOBAL_CELLS, VALID_FEATURE_ANGLE);
 
         assert!(result.is_ok());
 
@@ -129,13 +123,7 @@ mod tests {
         let base_cell_size = 3.0; // Inside point will be [4.0, 4.0, 4.0]
         let bbox_min = [3.0, 5.0, 3.0]; // Coordinate 'y' will meet the condition
 
-        let result = CastellatedParams::new(
-            domain_min,
-            base_cell_size,
-            bbox_min,
-            VALID_MAX_GLOBAL_CELLS,
-            VALID_FEATURE_ANGLE,
-        );
+        let result = CastellatedParams::new(domain_min, base_cell_size, bbox_min, VALID_MAX_GLOBAL_CELLS, VALID_FEATURE_ANGLE);
 
         assert!(result.is_ok());
     }
@@ -146,102 +134,43 @@ mod tests {
         let base_cell_size = 3.0; // Inside point will be [4.0, 4.0, 4.0]
         let bbox_min = [4.0, 4.0, 4.0]; // All invalid coordinates
 
-        let result = CastellatedParams::new(
-            domain_min,
-            base_cell_size,
-            bbox_min,
-            VALID_MAX_GLOBAL_CELLS,
-            VALID_FEATURE_ANGLE,
-        );
+        let result = CastellatedParams::new(domain_min, base_cell_size, bbox_min, VALID_MAX_GLOBAL_CELLS, VALID_FEATURE_ANGLE);
 
         assert!(matches!(result, Err(EngineError::SmallDomainMargin)));
     }
     
     #[test]
     fn can_not_create_with_invalid_base_cell_size() {
-        assert!(CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            0.0,
-            VALID_BBOX_MIN,
-            VALID_MAX_GLOBAL_CELLS,
-            VALID_FEATURE_ANGLE
-        ).is_err());
+        assert!(CastellatedParams::new(VALID_DOMAIN_MIN, 0.0, VALID_BBOX_MIN, VALID_MAX_GLOBAL_CELLS, VALID_FEATURE_ANGLE).is_err());
 
-        assert!(CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            -1.5,
-            VALID_BBOX_MIN,
-            VALID_MAX_GLOBAL_CELLS,
-            VALID_FEATURE_ANGLE
-        ).is_err());
+        assert!(CastellatedParams::new(VALID_DOMAIN_MIN, -1.5, VALID_BBOX_MIN, VALID_MAX_GLOBAL_CELLS, VALID_FEATURE_ANGLE).is_err());
 
-        assert!(CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            f64::INFINITY,
-            VALID_BBOX_MIN,
-            VALID_MAX_GLOBAL_CELLS,
-            VALID_FEATURE_ANGLE
-        ).is_err());
+        assert!(CastellatedParams::new(VALID_DOMAIN_MIN, f64::INFINITY, VALID_BBOX_MIN, VALID_MAX_GLOBAL_CELLS, VALID_FEATURE_ANGLE).is_err());
 
-        assert!(CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            f64::NAN,
-            VALID_BBOX_MIN,
-            VALID_MAX_GLOBAL_CELLS,
-            VALID_FEATURE_ANGLE
-        ).is_err());
+        assert!(CastellatedParams::new( VALID_DOMAIN_MIN, f64::NAN, VALID_BBOX_MIN, VALID_MAX_GLOBAL_CELLS, VALID_FEATURE_ANGLE).is_err());
     }
 
     #[test]
     fn can_not_create_with_invalid_domain_min_and_bbox_min() {
-        assert!(CastellatedParams::new(
-            [0.0, f64::NAN, 0.0],
-            VALID_BASE_CELL_SIZE,
-            VALID_BBOX_MIN,
-            VALID_MAX_GLOBAL_CELLS,
-            VALID_FEATURE_ANGLE
-        ).is_err());
+        assert!(CastellatedParams::new([0.0, f64::NAN, 0.0], VALID_BASE_CELL_SIZE, VALID_BBOX_MIN, VALID_MAX_GLOBAL_CELLS, VALID_FEATURE_ANGLE).is_err());
 
-        assert!(CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            VALID_BASE_CELL_SIZE,
-            [0.0, 0.0, f64::INFINITY],
-            VALID_MAX_GLOBAL_CELLS,
-            VALID_FEATURE_ANGLE
-        ).is_err());
+        assert!(CastellatedParams::new(VALID_DOMAIN_MIN, VALID_BASE_CELL_SIZE, [0.0, 0.0, f64::INFINITY], VALID_MAX_GLOBAL_CELLS, VALID_FEATURE_ANGLE).is_err());
     } 
 
     #[test]
     fn can_not_create_with_invalid_amount_of_max_global_cells() {
-        let result = CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            VALID_BASE_CELL_SIZE,
-            VALID_BBOX_MIN,
-            0,
-            VALID_FEATURE_ANGLE,
-        );
+        let result = CastellatedParams::new(VALID_DOMAIN_MIN, VALID_BASE_CELL_SIZE, VALID_BBOX_MIN, 0, VALID_FEATURE_ANGLE);
 
         assert!(matches!(result, Err(EngineError::InvalidAmountOfCells)));
     }
     
     #[test]
     fn can_not_create_with_invalid_resolve_feature_angle() {
-        let valid_boundary = CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            VALID_BASE_CELL_SIZE,
-            VALID_BBOX_MIN,
-            VALID_MAX_GLOBAL_CELLS,
-            180,
-        );
+        let valid_boundary = CastellatedParams::new(VALID_DOMAIN_MIN, VALID_BASE_CELL_SIZE, VALID_BBOX_MIN, VALID_MAX_GLOBAL_CELLS, 180);
         assert!(valid_boundary.is_ok());
 
-        let invalid_angle = CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            VALID_BASE_CELL_SIZE,
-            VALID_BBOX_MIN,
-            VALID_MAX_GLOBAL_CELLS,
-            181,
-        );
+        let invalid_angle = CastellatedParams::new(VALID_DOMAIN_MIN, VALID_BASE_CELL_SIZE, VALID_BBOX_MIN, VALID_MAX_GLOBAL_CELLS, 181);
+        
         assert!(matches!(invalid_angle, Err(EngineError::InvalidResolveFeatureAngle)));
     }
 }

@@ -111,8 +111,7 @@ mod tests {
         let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(1.0, 0.0, 3.0, 90.0) {
             Ok(report) => report,
             Err(error) => {
-                eprintln!("The test could not be executed because of an error: {error}");
-                return;
+                panic!("The test could not be executed because of an error: {error}");
             },
         };
         
@@ -124,8 +123,7 @@ mod tests {
         let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(2.0, 0.0, 7.0, 90.0) {
         Ok(report) => report,
             Err(error) => {
-                eprintln!("The test could not be executed because of an error: {error}");
-                return;
+                panic!("The test could not be executed because of an error: {error}");
             },
         };
         
@@ -138,16 +136,14 @@ mod tests {
         let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(1.0, 0.0, 3.0, 90.0) {
             Ok(report) => report,
             Err(error) => {
-                eprintln!("The test could not be executed because of an error: {error}");
-                return;
+                panic!("The test could not be executed because of an error: {error}");
             },
         };
     
         let scaled_geometry_report = match create_geometry_report_with_two_pairs_of_triangles(10.0, 0.0, 30.0, 90.0) {
             Ok(report) => report,
             Err(error) => {
-                eprintln!("The test could not be executed because of an error: {error}");
-                return;
+                panic!("The test could not be executed because of an error: {error}");
             },
         };
     
@@ -159,8 +155,7 @@ mod tests {
         let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(1.0, 15.0, 2.0, 115.0) {
             Ok(report) => report,
             Err(error) => {
-                eprintln!("The test could not be executed because of an error: {error}");
-                return;
+                panic!("The test could not be executed because of an error: {error}");
             },
         };
         

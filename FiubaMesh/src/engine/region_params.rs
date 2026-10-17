@@ -133,7 +133,7 @@ mod tests {
     }
     
     #[test]
-    fn region_params_gets_created_succesfully() {
+    fn region_params_gets_succesfully_created() {
         let name = "region";
         
         let region_params = RegionParams::new(name.to_string(), VALID_MIN_LEVEL, VALID_MAX_LEVEL, VALID_N_LAYERS);
@@ -152,17 +152,14 @@ mod tests {
         let final_layer_thickness = 0.1;
         let base_cell_size = 2.0;
         
-        let Ok(report) = create_geometry_report_with_a_square(&[name_1, name_2])
-        else {
-            panic!("Could not create geometry report to perform the test");
+        let geometry_report = match create_geometry_report_with_a_square(&[name_1, name_2]) {
+            Ok(report) => report,
+            Err(error) => panic!("Could not create the geometry report: {error}"),
         };
         
-        let result = RegionParams::create_regions_from_geometry_report(final_layer_thickness, base_cell_size, VALID_N_LAYERS, &report);
-
-        assert!(result.is_ok());
-        let Ok(regions) = result
-        else {
-            panic!("Could not create region parameters from the geometry report given");
+        let regions = match RegionParams::create_regions_from_geometry_report(final_layer_thickness, base_cell_size, VALID_N_LAYERS, &geometry_report) {
+            Ok(region_params) => region_params,
+            Err(error) => panic!("Could not create the region parameters from the geometry report given: {error}"),
         };
 
         assert_eq!(regions.len(), 2);
@@ -178,20 +175,17 @@ mod tests {
     
     #[test]
     fn max_level_can_not_be_absurdly_high() {
-        let Ok(geometry_report) = create_geometry_report_with_a_square(&["region"])
-        else {
-            panic!("Could not create geometry report to perform the test");
+        let geometry_report = match create_geometry_report_with_a_square(&["region"]) {
+            Ok(report) => report,
+            Err(error) => panic!("Could not create the geometry report to perform the test: {error}"),
         };
 
         let final_layer_thickness = 0.005;
         let base_cell_size = 10000.0;
 
-        let result = RegionParams::create_regions_from_geometry_report(final_layer_thickness, base_cell_size, VALID_N_LAYERS, &geometry_report);
-        
-        assert!(result.is_ok());
-        let Ok(regions) = result
-        else {
-            panic!("Could not create region parameters from the geometry report given");
+        let regions = match RegionParams::create_regions_from_geometry_report(final_layer_thickness, base_cell_size, VALID_N_LAYERS, &geometry_report) {
+            Ok(region_params) => region_params,
+            Err(error) => panic!("Could not create the region parameters from the geometry report given: {error}"),
         };
         
         let (_, _, max_level, _) = regions[0].get_values();
@@ -201,17 +195,14 @@ mod tests {
     
     #[test]
     fn min_level_must_be_clamped_around_max_level() {
-        let Ok(geometry_report) = create_geometry_report_with_a_square(&["region"])
-        else {
-            panic!("Could not create geometry report to perform the test");
+        let geometry_report = match create_geometry_report_with_a_square(&["region"]) {
+            Ok(report) => report,
+            Err(error) => panic!("Could not create the geometry report to perform the test: {error}"),
         };
         
-        let result = RegionParams::create_regions_from_geometry_report(0.1, 4.0, 3, &geometry_report);
-        assert!(result.is_ok());
-        
-        let Ok(regions) = result
-        else {
-            panic!("Could not create region parameters from the geometry report given");
+        let regions = match RegionParams::create_regions_from_geometry_report(0.1, 4.0, 3, &geometry_report) {
+            Ok(region_params) => region_params,
+            Err(error) => panic!("Could not create the region parameters from the geometry report given: {error}"),
         };
         
         let (_, min_level, max_level, _) = regions[0].get_values();
@@ -225,9 +216,9 @@ mod tests {
     
     #[test]
     fn the_amount_of_layers_can_not_be_less_than_one() {
-        let Ok(geometry_report) = create_geometry_report_with_a_square(&["region"])
-        else {
-            panic!("Could not create geometry report to perform the test");
+        let geometry_report = match create_geometry_report_with_a_square(&["region"]) {
+            Ok(report) => report,
+            Err(error) => panic!("Could not create the geometry report to perform the test: {error}"),
         };
         
         let result = RegionParams::create_regions_from_geometry_report(0.1, 1.0, 0, &geometry_report);
@@ -237,9 +228,9 @@ mod tests {
     
     #[test]
     fn can_not_create_with_invalid_final_layer_thickness() {
-        let Ok(geometry_report) = create_geometry_report_with_a_square(&["region"])
-        else {
-            panic!("Could not create geometry report to perform the test");
+        let geometry_report = match create_geometry_report_with_a_square(&["region"]) {
+            Ok(report) => report,
+            Err(error) => panic!("Could not create the geometry report to perform the test: {error}"),
         };
         
         let invalid_values = [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
@@ -252,9 +243,9 @@ mod tests {
     
     #[test]
     fn can_not_create_with_invalid_base_cell_size() {
-        let Ok(geometry_report) = create_geometry_report_with_a_square(&["region"])
-        else {
-            panic!("Could not create geometry report to perform the test");
+        let geometry_report = match create_geometry_report_with_a_square(&["region"]) {
+            Ok(report) => report,
+            Err(error) => panic!("Could not create the geometry report to perform the test: {error}"),
         };
         
         let invalid_values = [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY];

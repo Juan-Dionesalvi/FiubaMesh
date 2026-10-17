@@ -44,7 +44,7 @@ mod tests {
     use crate::engine::validators::ValidateFloat;
     
     #[test]
-    fn layer_params_gets_created_succesfully() {
+    fn layer_params_gets_succesfully_created() {
         let expansion_ratio = 1.2;
         let final_layer_thickness = 5.0;
         let initial_layer_thickness = 0.5;

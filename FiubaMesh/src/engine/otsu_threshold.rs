@@ -110,9 +110,7 @@ mod tests {
     fn otsu_returns_boundary_between_two_dihedral_groups() {
         let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(1.0, 0.0, 3.0, 90.0) {
             Ok(report) => report,
-            Err(error) => {
-                panic!("The test could not be executed because of an error: {error}");
-            },
+            Err(error) => panic!("The test could not be executed because of an error: {error}"),
         };
         
         assert_eq!(get_otsu_threshold(&geometry_report), 5);
@@ -121,10 +119,8 @@ mod tests {
     #[test]
     fn longer_shared_edge_has_greater_weight_in_histogram() {
         let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(2.0, 0.0, 7.0, 90.0) {
-        Ok(report) => report,
-            Err(error) => {
-                panic!("The test could not be executed because of an error: {error}");
-            },
+            Ok(report) => report,
+            Err(error) => panic!("The test could not be executed because of an error: {error}"),
         };
         
         assert!((geometry_report.get_dihedral_frequency(0) - 2.0).abs() < EPSILON);
@@ -135,16 +131,12 @@ mod tests {
     fn otsu_threshold_does_not_change_when_all_edge_lengths_are_scaled() {
         let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(1.0, 0.0, 3.0, 90.0) {
             Ok(report) => report,
-            Err(error) => {
-                panic!("The test could not be executed because of an error: {error}");
-            },
+            Err(error) => panic!("The test could not be executed because of an error: {error}"),
         };
     
         let scaled_geometry_report = match create_geometry_report_with_two_pairs_of_triangles(10.0, 0.0, 30.0, 90.0) {
             Ok(report) => report,
-            Err(error) => {
-                panic!("The test could not be executed because of an error: {error}");
-            },
+            Err(error) => panic!("The test could not be executed because of an error: {error}"),
         };
     
         assert_eq!(get_otsu_threshold(&geometry_report), get_otsu_threshold(&scaled_geometry_report));   
@@ -154,9 +146,7 @@ mod tests {
     fn otsu_threshold_is_multiple_of_histogram_bin_width() {
         let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(1.0, 15.0, 2.0, 115.0) {
             Ok(report) => report,
-            Err(error) => {
-                panic!("The test could not be executed because of an error: {error}");
-            },
+            Err(error) => panic!("The test could not be executed because of an error: {error}"),
         };
         
         let threshold = get_otsu_threshold(&geometry_report);

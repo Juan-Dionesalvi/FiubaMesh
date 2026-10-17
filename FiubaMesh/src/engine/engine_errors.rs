@@ -15,6 +15,7 @@ pub enum EngineError {
     InvalidLayerInputs,
     InvalidResolveFeatureAngle,
     InvalidAmountOfCells,
+    ZeroCellsRequired,
 }
  
 impl fmt::Display for EngineError {
@@ -55,6 +56,9 @@ impl fmt::Display for EngineError {
             }
             EngineError::InvalidAmountOfCells => {
                 write!(f, "The amount of cells must be greater than 1")
+            }
+            EngineError::ZeroCellsRequired => {
+                write!(f, "The given parameters would require a domain without cells")
             }
         }
     }

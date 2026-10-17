@@ -95,7 +95,7 @@ mod tests {
     const VALID_BASE_CELL_SIZE: f64 = 1.0;
     
     #[test]
-    fn castellated_params_gets_created_succesfully() {
+    fn castellated_params_gets_succesfully_created() {
         let result = CastellatedParams::new(VALID_DOMAIN_MIN, VALID_BASE_CELL_SIZE, VALID_BBOX_MIN, VALID_MAX_GLOBAL_CELLS, VALID_FEATURE_ANGLE);
 
         assert!(result.is_ok());

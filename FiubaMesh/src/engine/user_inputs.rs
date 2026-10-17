@@ -12,7 +12,7 @@ pub struct UserInputs {
 
 
 impl UserInputs {
-    fn new(final_layer_thickness_given: Option<f64>, initial_layer_thickness_given: Option<f64>, n_layers: usize, expansion_ratio: f64) -> Result<UserInputs, EngineError> {
+    pub fn new(final_layer_thickness_given: Option<f64>, initial_layer_thickness_given: Option<f64>, n_layers: usize, expansion_ratio: f64) -> Result<UserInputs, EngineError> {
         let expansion_ratio = expansion_ratio.ensure_positive_finite("Expansion ratio")?;
         let final_layer_thickness_given = final_layer_thickness_given.ensure_positive_finite("Final layer thickness")?;
         let initial_layer_thickness_given = initial_layer_thickness_given.ensure_positive_finite("Initial layer thickness")?;
@@ -72,14 +72,12 @@ mod tests {
     
     
     #[test]
-    fn user_inputs_gets_created_succesfully_with_initial_thickness() {
-        let result = UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO);
-
-        assert!(result.is_ok());
-        let Ok(user_inputs) = result
-        else {
-            panic!("Could not create the struct to store the user inputs with an initial thickness");
+    fn user_inputs_gets_succesfully_created_with_initial_thickness() {
+        let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the struct to store the user inputs with an initial thickness: {error}"),
         };
+
         let (initial_thickness, final_thickness, n_layers, expansion_ratio) = user_inputs.get_values();
 
         assert_eq!(initial_thickness, VALID_INITIAL_THICKNESS);
@@ -92,13 +90,11 @@ mod tests {
     
     #[test]
     fn user_inputs_gets_succesfully_created_with_final_thickness() {
-        let result = UserInputs::new(Some(VALID_FINAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO);
-
-        assert!(result.is_ok());
-        let Ok(user_inputs) = result
-        else {
-            panic!("Could not create the struct to store the user inputs with a final thickness");
+        let user_inputs = match UserInputs::new(Some(VALID_FINAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the struct to store the user inputs with a final thickness: {error}"),
         };
+
         let (initial_thickness, final_thickness, n_layers, expansion_ratio) = user_inputs.get_values();
 
         assert_eq!(final_thickness, VALID_FINAL_THICKNESS);
@@ -111,13 +107,11 @@ mod tests {
     
     #[test]
     fn can_create_user_inputs_with_a_single_layer() {
-        let result = UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), 1, VALID_EXPANSION_RATIO);
-
-        assert!(result.is_ok());
-        let Ok(user_inputs) = result
-        else {
-            panic!("Could not create the struct to store the user inputs with a final thickness");
+        let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), 1, VALID_EXPANSION_RATIO) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the struct to store the user inputs with one layer: {error}"),
         };
+        
         let (initial_thickness, final_thickness, n_layers, _) = user_inputs.get_values();
         
         assert_eq!(n_layers, 1);

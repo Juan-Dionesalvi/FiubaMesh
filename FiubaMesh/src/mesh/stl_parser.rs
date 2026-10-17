@@ -1,4 +1,4 @@
-use crate::mesh::{LoadReport, MeshError, OrientationCorrector, Point, RawStl, SurfaceMesh, Topology, Welder, load_report};
+use crate::mesh::{LoadReport, MeshError, OrientationCorrector, Point, RawStl, SurfaceMesh, Topology, Welder};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -12,7 +12,14 @@ impl StlParser {
     fn strip_keyword<'a>(line: &'a str, key_word: &str) -> Option<&'a str> {
         let head = line.get(..key_word.len())?;
         if head.eq_ignore_ascii_case(key_word) {
-            Some(&line[key_word.len()..])
+            let rest = &line[key_word.len()..];
+
+            if rest.is_empty() || rest.starts_with(char::is_whitespace) {
+                Some(rest)
+            } else {
+                None
+            }
+
         } else {
             None
         }
@@ -96,9 +103,7 @@ impl StlParser {
         Ok(())
     }
 
-    /// lee todo el archivo y lo guarda en una estructura RawStl
-    fn read_raw(path: &Path) -> Result<RawStl, MeshError> {
-        let reader = BufReader::new(File::open(path)?);
+    fn read_raw_from_reader<R: BufRead>(reader: R) -> Result<RawStl, MeshError> {
         let mut raw = RawStl::new();
         let mut name = String::new();
         let mut start_triangle: usize = 0;
@@ -113,7 +118,13 @@ impl StlParser {
         Ok(raw)
     }
 
-    pub fn load_stl(path: &Path, tolerance: Option<f64>) -> Result<(SurfaceMesh, Topology), MeshError> {
+    /// lee todo el archivo y lo guarda en una estructura RawStl
+    fn read_raw(path: &Path) -> Result<RawStl, MeshError> {
+        let reader = BufReader::new(File::open(path)?);
+        Self::read_raw_from_reader(reader)
+    }
+
+    pub fn load_stl(path: &Path, tolerance: Option<f64>) -> Result<(SurfaceMesh, Topology, LoadReport), MeshError> {
         let raw = Self::read_raw(path)?; 
         let mut load_report = LoadReport::new();
         let mut mesh;
@@ -123,6 +134,166 @@ impl StlParser {
         };
         let topology = Topology::new(&mesh);
         OrientationCorrector::correct_orientation(&mut mesh, &topology, &mut load_report);
-        Ok((mesh, topology))
+        Ok((mesh, topology, load_report))
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn test_strip_keyword_ignores_case_and_returns_the_rest() {
+        assert_eq!(StlParser::strip_keyword("vertex 1 2 3", "vertex"), Some(" 1 2 3"));
+        assert_eq!(StlParser::strip_keyword("VERTEX 1 2 3", "vertex"), Some(" 1 2 3"));
+        assert_eq!(StlParser::strip_keyword("solid", "solid"), Some(""));
+    }
+
+    #[test]
+    fn test_strip_keyword_requires_word_boundary() {
+        assert_eq!(StlParser::strip_keyword("solidarity", "solid"), None);
+        assert_eq!(StlParser::strip_keyword("vertex_normal", "vertex"), None);
+    }
+
+    #[test]
+    fn test_strip_keyword_returns_none_when_it_does_not_match() {
+        assert_eq!(StlParser::strip_keyword("endsolid x", "solid"), None);
+        assert_eq!(StlParser::strip_keyword("vert", "vertex"), None);
+        assert_eq!(StlParser::strip_keyword("", "vertex"), None);
+    }
+
+    #[test]
+    fn test_parse_finite_coords_accepts_valid_numbers() {
+        assert_eq!(
+            StlParser::parse_finite_coords(" 1 2 3"),
+            Some(Point::new(1.0, 2.0, 3.0))
+        );
+        assert_eq!(
+            StlParser::parse_finite_coords("1e-3 -2.5E2 0"),
+            Some(Point::new(1e-3, -250.0, 0.0))
+        );
+    }
+
+    #[test]
+    fn test_parse_finite_coords_rejects_malformed_or_non_finite_values() {
+        assert_eq!(StlParser::parse_finite_coords("1 2"), None);
+        assert_eq!(StlParser::parse_finite_coords("1 dos 3"), None);
+        assert_eq!(StlParser::parse_finite_coords("nan 0 0"), None);
+        assert_eq!(StlParser::parse_finite_coords("0 inf 0"), None);
+        assert_eq!(StlParser::parse_finite_coords("0 0 -infinity"), None);
+        assert_eq!(StlParser::parse_finite_coords("1e999 0 0"), None);
+    }
+
+    #[test]
+    fn test_parse_valid_ascii_stl_single_region() -> Result<(), MeshError> {
+        let stl_data = r#"
+            solid cube_face
+                facet normal 0 0 1
+                    outer loop
+                        vertex 0.0 0.0 0.0
+                        vertex 1.0 0.0 0.0
+                        vertex 0.0 1.0 0.0
+                    endloop
+                endfacet
+            endsolid cube_face
+        "#;
+
+        let raw = StlParser::read_raw_from_reader(Cursor::new(stl_data))?;
+
+        assert_eq!(raw.points.len(), 3);
+        assert_eq!(raw.regions.len(), 1);
+        assert_eq!(raw.regions[0].0, "cube_face");
+        assert_eq!(raw.regions[0].1, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn test_parse_multiple_regions() -> Result<(), MeshError> {
+        let stl_data = r#"
+            solid inlet
+                facet normal 1 0 0
+                    outer loop
+                        vertex 0.0 0.0 0.0
+                        vertex 0.0 1.0 0.0
+                        vertex 0.0 0.0 1.0
+                    endloop
+                endfacet
+            endsolid inlet
+            solid outlet
+                facet normal -1 0 0
+                    outer loop
+                        vertex 10.0 0.0 0.0
+                        vertex 10.0 1.0 0.0
+                        vertex 10.0 0.0 1.0
+                    endloop
+                endfacet
+            endsolid outlet
+        "#;
+
+        let raw = StlParser::read_raw_from_reader(Cursor::new(stl_data))?;
+
+        assert_eq!(raw.points.len(), 6);
+        assert_eq!(raw.regions.len(), 2);
+        assert_eq!(raw.regions[0], ("inlet".to_string(), 1));
+        assert_eq!(raw.regions[1], ("outlet".to_string(), 1));
+        Ok(())
+    }
+
+    #[test]
+    fn test_parse_unnamed_solid_assigns_default_region_name() -> Result<(), MeshError> {
+        let stl_data = r#"
+            solid
+                facet normal 0 0 1
+                    outer loop
+                        vertex 0.0 0.0 0.0
+                        vertex 1.0 0.0 0.0
+                        vertex 0.0 1.0 0.0
+                    endloop
+                endfacet
+            endsolid
+        "#;
+
+        let raw = StlParser::read_raw_from_reader(Cursor::new(stl_data))?;
+
+        assert_eq!(raw.regions.len(), 1);
+        assert_eq!(raw.regions[0].0, "region0");
+        Ok(())
+    }
+
+    #[test]
+    fn test_parse_fails_on_incomplete_triangle_vertex_count() {
+        let stl_data = r#"
+            solid broken
+                facet normal 0 0 1
+                    outer loop
+                        vertex 0.0 0.0 0.0
+                        vertex 1.0 0.0 0.0
+                    endloop
+                endfacet
+            endsolid broken
+        "#;
+
+        let result = StlParser::read_raw_from_reader(Cursor::new(stl_data));
+        assert!(matches!(result, Err(MeshError::ParseError(_))));
+    }
+
+    #[test]
+    fn test_parse_fails_on_invalid_vertex_coords() {
+        let stl_data = r#"
+            solid bad_coords
+                facet normal 0 0 1
+                    outer loop
+                        vertex 0.0 abc 0.0
+                        vertex 1.0 0.0 0.0
+                        vertex 0.0 1.0 0.0
+                    endloop
+                endfacet
+            endsolid bad_coords
+        "#;
+
+        let result = StlParser::read_raw_from_reader(Cursor::new(stl_data));
+        assert!(matches!(result, Err(MeshError::ParseError(_))));
     }
 }

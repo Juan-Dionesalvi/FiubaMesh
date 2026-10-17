@@ -106,60 +106,72 @@ mod functional_tests {
 
     #[test]
     fn test_distribution_saves_elements_properly() {
-        let dist = Distribution::new(vec![1.0, 0.0, -1.0, -1.0, -4.0, 3.0]).unwrap();
-
-        assert!(dist.len() == 6);
-        assert!(dist.n_nonfinite() == 0);
+        match Distribution::new(vec![1.0, 0.0, -1.0, -1.0, -4.0, 3.0]) {
+            Ok(dist) => {
+                assert!(dist.len() == 6);
+                assert!(dist.n_nonfinite() == 0);
+            },
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 
     #[test]
     fn test_distribution_calculates_avg_properly () {
-        let dist = Distribution::new(vec![1.0, 0.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.avg() == 1.0);
+        match Distribution::new(vec![1.0, 0.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.avg() == 1.0),
+            Err(_) => panic!("Error while instancing the distribution") 
+        };
     }
 
     #[test]
     fn test_distribution_calculates_median_properly () {
-        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.median() == 2.0);
+        match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.median() == 2.0),
+            Err(_) => panic!("Error while instancing the distribution") 
+        };
     }
 
     #[test]
     fn test_distribution_calculates_min_properly () {
-        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.min() == -1.0);
+        match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.min() == -1.0),
+            Err(_) => panic!("Error while instancing the distribution")
+        }
     }
 
     #[test]
     fn test_distribution_calculates_max_properly () {
-        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.max() == 4.0);
+        match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.max() == 4.0),
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 
     #[test]
     fn test_distribution_calculates_quantile_q_properly () {
-        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.quantile(80) == Ok(3.0));
+        match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.quantile(80) == Ok(3.0)),
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 
     #[test]
     fn test_distribution_calculates_fraction_below_x_properly () {
-        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.fraction_below(2.0) == 40);
+       match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.fraction_below(2.0) == 40), 
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 
     #[test]
     fn test_distribution_calculates_fraction_below_min_returns_0 () {
-        let dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-        let min = dist.min();
-
-        assert!(dist.fraction_below(min) == 0);
+        match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => {
+                let min = dist.min();
+                assert!(dist.fraction_below(min) == 0);
+            },
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 }
 
@@ -180,8 +192,9 @@ mod error_tests {
 
     #[test]
     fn test_invalid_quantile_q_fails() {
-        let dist = Distribution::new(vec![0.0]).unwrap();
-        
-        assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantileError { q: 101 }));
+        match Distribution::new(vec![0.0]) {
+            Ok(dist) => assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantileError { q: 101 })),
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 }

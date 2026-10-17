@@ -17,6 +17,7 @@ pub enum AnalysisError {
     InvalidBinError,
     /// Error generico para el usuario
     SystemFailureError,
+    
 }
 
 impl fmt::Display for AnalysisError {

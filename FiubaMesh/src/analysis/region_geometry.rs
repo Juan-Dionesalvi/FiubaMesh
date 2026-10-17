@@ -1,15 +1,13 @@
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
 use crate::{analysis::histogram::Histogram, mesh::{Point, Region, Topology}};
-use std::{f64::consts::PI, ops::Range};
+use std::{f64::{self, consts::PI}, ops::Range};
 
 pub struct RegionGeometry {
     pub name: String,
     pub area: f64,
     pub edge_length: Distribution,
-    // m, espesor local hacia adentro
     pub dihedral_deg: Histogram,
-    // desvío entre normales vecinas, ponderada por largo de arista
 }
 
 impl RegionGeometry {
@@ -81,10 +79,13 @@ impl RegionGeometry {
                     let n2 = Self::get_triangle_normal_vector(vertices, &t2);
                     
                     if n1.norm() * n2.norm() != 0.0 {
-                        degrees.push((n1.angle(&n2).unwrap() * 180.0 / PI) as usize);
+                        if let Some(angle) = n1.angle(&n2) {
+                            degrees.push((angle  * 180.0 / PI) as usize);
 
-                        let [p1, p2] = Self::get_edge_in_common(vertices, &t1, &t2);
-                        distances.push((p2 - p1).norm());
+                            let [p1, p2] = Self::get_edge_in_common(vertices, &t1, &t2);
+                            distances.push((p2 - p1).norm());
+                        }
+                        // ignoring None case because it shouldnt get accounted
                     }
                 }
             }

@@ -5,9 +5,7 @@ use crate::mesh::{SurfaceMesh, Topology, Region, Point};
 
 pub struct GeometryReport {
     pub bbox: BBox,
-    // metros
     pub regions: Vec<RegionGeometry>, 
-    // mismo orden que SurfaceMesh.regions
 }
 
 impl GeometryReport {

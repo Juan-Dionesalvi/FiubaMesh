@@ -70,4 +70,19 @@ mod tests {
         assert!(bbox.z_min == -3.0);
         assert!(bbox.z_max == 3.0);
     }
+
+    #[test]
+    fn test_bbox_returns_extrema_properly() {
+        let vertices = vec![Point::new(1.0, 0.0, 0.0),
+                                        Point::new(-1.0, 0.0, 0.0),
+                                        Point::new(0.0, 2.0, 0.0),
+                                        Point::new(0.0, -2.0, 0.0),
+                                        Point::new(0.0, 0.0, 3.0),
+                                        Point::new(0.0, 0.0, -3.0)];
+        let bbox = BBox::new(&vertices);
+
+        let [min, max] = bbox.get_extrema();
+        assert!(min == Point::new(-1.0, -2.0, -3.0));
+        assert!(max == Point::new(1.0, 2.0, 3.0));
+    }
 }

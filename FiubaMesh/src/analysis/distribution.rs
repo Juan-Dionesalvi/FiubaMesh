@@ -25,10 +25,10 @@ impl Distribution {
         }
 
         data.sort_by(|a, b| a.total_cmp(b));
+        let len = data.len();
         let avg= data.iter().sum::<f64>() / (data.len() as f64);
 
         let metrics = Distribution::get_metrics(data);
-        let len = metrics.len();
         
         Ok(Distribution { metrics, len, n_nonfinite, avg }) 
     }
@@ -101,71 +101,78 @@ impl Distribution {
 }
 
 #[cfg(test)]
-mod functional_tests {
+mod tests {
     use super::*;
 
     #[test]
     fn test_distribution_saves_elements_properly() {
-        let dist = Distribution::new(vec![1.0, 0.0, -1.0, -1.0, -4.0, 3.0]).unwrap();
-
-        assert!(dist.len() == 6);
-        assert!(dist.n_nonfinite() == 0);
+        match Distribution::new(vec![1.0, 0.0, -1.0, -1.0, -4.0, 3.0]) {
+            Ok(dist) => {
+                assert!(dist.len() == 6);
+                assert!(dist.n_nonfinite() == 0);
+            },
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 
     #[test]
     fn test_distribution_calculates_avg_properly () {
-        let mut dist = Distribution::new(vec![1.0, 0.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.avg() == 1.0);
+        match Distribution::new(vec![1.0, 0.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.avg() == 1.0),
+            Err(_) => panic!("Error while instancing the distribution") 
+        };
     }
 
     #[test]
     fn test_distribution_calculates_median_properly () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.median() == 2.0);
+        match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.median() == 2.0),
+            Err(_) => panic!("Error while instancing the distribution") 
+        };
     }
 
     #[test]
     fn test_distribution_calculates_min_properly () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.min() == -1.0);
+        match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.min() == -1.0),
+            Err(_) => panic!("Error while instancing the distribution")
+        }
     }
 
     #[test]
     fn test_distribution_calculates_max_properly () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.max() == 4.0);
+        match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.max() == 4.0),
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 
     #[test]
     fn test_distribution_calculates_quantile_q_properly () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.quantile(80) == Ok(3.0));
+        match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.quantile(80) == Ok(3.0)),
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 
     #[test]
     fn test_distribution_calculates_fraction_below_x_properly () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-
-        assert!(dist.fraction_below(2.0) == 40);
+       match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => assert!(dist.fraction_below(2.0) == 40), 
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 
     #[test]
     fn test_distribution_calculates_fraction_below_min_returns_0 () {
-        let mut dist = Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]).unwrap();
-        let min = dist.min();
-
-        assert!(dist.fraction_below(min) == 0);
+        match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
+            Ok(dist) => {
+                let min = dist.min();
+                assert!(dist.fraction_below(min) == 0);
+            },
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
-}
-
-#[cfg(test)]
-mod error_tests {
-    use super::*;
 
     #[test]
     fn test_cannot_create_a_distribution_out_of_a_vec_without_data() {
@@ -180,8 +187,9 @@ mod error_tests {
 
     #[test]
     fn test_invalid_quantile_q_fails() {
-        let mut dist = Distribution::new(vec![0.0]).unwrap();
-        
-        assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantileError { q: 101 }));
+        match Distribution::new(vec![0.0]) {
+            Ok(dist) => assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantileError { q: 101 })),
+            Err(_) => panic!("Error while instancing the distribution")
+        };
     }
 }

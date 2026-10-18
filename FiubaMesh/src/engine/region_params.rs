@@ -42,7 +42,7 @@ impl RegionParams {
         let wanted_cell_size = Self::K_SURFACE * final_layer_thickness;
         
         for region_name in geometry_report.get_region_names() {
-            let Some(Ok(small_edge)) = geometry_report
+            let Ok(small_edge) = geometry_report
                                             .get_quantile_edge_in_region(&region_name, Self::PERCENTAGE_OF_EDGES_LEFT_OUT_AT_MAX_LEVEL)
                                             .map(|result| result.inspect_err(|error| eprintln!("{error}")))
             else { 
@@ -58,7 +58,7 @@ impl RegionParams {
             
             let max_level = Self::get_max_level(base_cell_size, target_cell_size, &region_name);
             
-            let Some(Ok(long_edge)) = geometry_report
+            let Ok(long_edge) = geometry_report
                                     .get_quantile_edge_in_region(&region_name, Self::PERCENTAGE_OF_EDGES_COVERED_AT_MIN_LEVEL)
                                     .map(|result| result.inspect_err(|error| eprintln!("{error}")))
             else { 
@@ -129,7 +129,10 @@ mod tests {
         }
         
         let topology = Topology::new(&mesh);
-        Ok(GeometryReport::new(mesh, topology))
+        match GeometryReport::new(mesh, topology) {
+            Ok(report) => Ok(report),
+            Err(error) => panic!("Could not create the geometry report: {error}")
+        }  
     }
     
     #[test]

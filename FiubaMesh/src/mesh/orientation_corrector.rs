@@ -27,8 +27,8 @@ impl OrientationCorrector {
         let b = &mesh.vertices[triangle[1] as usize];
         let c = &mesh.vertices[triangle[2] as usize];
 
-        let ab = Point::new(b.x - a.x, b.y - a.y, b.z - a.z);
-        let ac = Point::new(c.x - a.x, c.y - a.y, c.z - a.z);
+        let ab = b - a;
+        let ac = c - a;
 
         ab.cross(&ac)
     }
@@ -165,7 +165,7 @@ impl OrientationCorrector {
 
 #[cfg(test)]
 mod tests {
-    use crate::mesh::{LoadReport, MeshError, Point, SurfaceMesh, Topology, load_report, orientation_corrector::OrientationCorrector};
+    use crate::mesh::{LoadReport, MeshError, Point, SurfaceMesh, Topology, orientation_corrector::OrientationCorrector};
 
     
     #[test]

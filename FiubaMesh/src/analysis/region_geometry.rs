@@ -1,7 +1,7 @@
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
 use crate::{analysis::histogram::Histogram, mesh::{Point, Region, Topology}};
-use std::{f64::{self, consts::PI}, ops::Range};
+use std::{f64::{self, consts::PI}, ops::Range, ptr::null};
 
 pub struct RegionGeometry {
     name: String,
@@ -68,6 +68,7 @@ impl RegionGeometry {
         let mut degrees = Vec::new();
         let mut distances = Vec::new();
         let neighbors = &topology.neighbors;
+        let mut null_angle_count = 0;
 
         for triangle in range.clone() {
             let t1 = triangles[triangle as usize];
@@ -78,14 +79,17 @@ impl RegionGeometry {
                     let n1 = Self::get_triangle_normal_vector(vertices, &t1);
                     let n2 = Self::get_triangle_normal_vector(vertices, &t2);
                     
-                    if n1.norm() * n2.norm() != 0.0 {
-                        if let Some(angle) = n1.angle(&n2) {
-                            degrees.push((angle  * 180.0 / PI) as usize);
+                    if let Some(angle) = n1.angle(&n2) {
+                        degrees.push((angle  * 180.0 / PI) as usize);
 
-                            let [p1, p2] = Self::get_edge_in_common(vertices, &t1, &t2);
-                            distances.push((p2 - p1).norm());
+                        let [p1, p2] = Self::get_edge_in_common(vertices, &t1, &t2);
+                        distances.push((p2 - p1).norm());
+                    } else {
+                        null_angle_count += 1;
+                        // if the operation fails more than 5% of times, fail
+                        if null_angle_count > range.len() / 20 {
+                            return Err(AnalysisError::DihedralDegreeAnalysisError);
                         }
-                        // ignoring None case because it shouldnt get accounted
                     }
                 }
             }

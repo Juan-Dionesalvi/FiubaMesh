@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::analysis::analysis_errors::AnalysisError::{DifferentSizeParametersError, InvalidBinError, NoRegionFoundError, SystemFailureError};
+use crate::analysis::analysis_errors::AnalysisError::{DifferentSizeParametersError, DihedralDegreeAnalysisError, InvalidBinError, NoRegionFoundError, SystemFailureError};
  
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnalysisError {
@@ -15,6 +15,8 @@ pub enum AnalysisError {
     DifferentSizeParametersError,
     /// It is impossible to create a histrogram with bin width 0
     InvalidBinError,
+    /// Lost to much information while analyzing the dihedral degree of the region
+    DihedralDegreeAnalysisError,
     /// Region name not found
     NoRegionFoundError { r_name: String },
     /// Generic error for the user
@@ -39,6 +41,9 @@ impl fmt::Display for AnalysisError {
             }
             InvalidBinError => {
                 write!(f, "It is impossible to create a histrogram with bin width 0")
+            }
+            DihedralDegreeAnalysisError => {
+                write!(f, "Lost to much information while analyzing the dihedral degree of the region")
             }
             NoRegionFoundError { r_name} => {
                 write!(f, "The system was unable to find the region {}", r_name)

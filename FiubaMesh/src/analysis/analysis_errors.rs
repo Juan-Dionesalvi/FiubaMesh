@@ -1,21 +1,23 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::analysis::analysis_errors::AnalysisError::{DifferentSizeParametersError, InvalidBinError, SystemFailureError};
+use crate::analysis::analysis_errors::AnalysisError::{DifferentSizeParametersError, InvalidBinError, NoRegionFoundError, SystemFailureError};
  
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnalysisError {
-    /// No se puede crear un GeometryReport sin regiones
+    /// It is impossible to create a GeometryReport without regions
     NoRegionsError,
-    /// No se puede hacer un análisis estadístico sin datos.
+    /// It is impossible to make a statistics analisis without data
     NoFiniteDataError,
-    /// El cuantil `q` debe ser un número entre 0 y 100 (inclusive).
+    /// The quantile `q` must be an integer ranging from 0 to 100 (inclusive).
     InvalidQuantileError { q: usize },
-    /// No se puede crear un histograma con claves con diferente tamaño de los valores
+    /// It is impossible to create a histogram with different amount of keys and values
     DifferentSizeParametersError,
-    /// No se puede crear un histograma con bin = 0
+    /// It is impossible to create a histrogram with bin width 0
     InvalidBinError,
-    /// Error generico para el usuario
+    /// Region name not found
+    NoRegionFoundError { r_name: String },
+    /// Generic error for the user
     SystemFailureError,
     
 }
@@ -24,22 +26,25 @@ impl fmt::Display for AnalysisError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             AnalysisError::NoRegionsError => {
-                write!(f, "No se puede hacer un GeometryReport sin regiones")
+                write!(f, "It is impossible to create a GeometryReport without regions")
             }
             AnalysisError::NoFiniteDataError => {
-                write!(f, "No se puede hacer una distribución sin datos válidos")
+                write!(f, "It is impossible to make a statistics analisis without data")
             }
             AnalysisError::InvalidQuantileError { q } => {
-                write!(f, "Cuantil inválido: {} (q debe ser un número entre 0 y 100)", q)
+                write!(f, "Invalid quantile: {} (q must be an integer ranging from 0 to 100)", q)
             }
             DifferentSizeParametersError => {
-                write!(f, "No se puede crear un histograma con diferente cantidad de claves y frecuencias")
+                write!(f, "It is impossible to create a histogram with different amount of keys and frequencies")
             }
             InvalidBinError => {
-                write!(f, "No se puede crear un histograma con bin igual a 0")
+                write!(f, "It is impossible to create a histrogram with bin width 0")
+            }
+            NoRegionFoundError { r_name} => {
+                write!(f, "The system was unable to find the region {}", r_name)
             }
             SystemFailureError => {
-                write!(f, "Hubo un error interno creando el geometry_report")
+                write!(f, "Internal error creating the GeometryReport")
             }
         }
     }

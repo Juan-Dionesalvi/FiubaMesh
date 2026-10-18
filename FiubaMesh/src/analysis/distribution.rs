@@ -25,10 +25,10 @@ impl Distribution {
         }
 
         data.sort_by(|a, b| a.total_cmp(b));
+        let len = data.len();
         let avg= data.iter().sum::<f64>() / (data.len() as f64);
 
         let metrics = Distribution::get_metrics(data);
-        let len = metrics.len();
         
         Ok(Distribution { metrics, len, n_nonfinite, avg }) 
     }
@@ -101,7 +101,7 @@ impl Distribution {
 }
 
 #[cfg(test)]
-mod functional_tests {
+mod tests {
     use super::*;
 
     #[test]
@@ -173,11 +173,6 @@ mod functional_tests {
             Err(_) => panic!("Error while instancing the distribution")
         };
     }
-}
-
-#[cfg(test)]
-mod error_tests {
-    use super::*;
 
     #[test]
     fn test_cannot_create_a_distribution_out_of_a_vec_without_data() {

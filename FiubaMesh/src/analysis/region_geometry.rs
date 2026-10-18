@@ -4,10 +4,10 @@ use crate::{analysis::histogram::Histogram, mesh::{Point, Region, Topology}};
 use std::{f64::{self, consts::PI}, ops::Range};
 
 pub struct RegionGeometry {
-    pub name: String,
-    pub area: f64,
-    pub edge_length: Distribution,
-    pub dihedral_deg: Histogram,
+    name: String,
+    area: f64,
+    edge_length: Distribution,
+    dihedral_deg: Histogram,
 }
 
 impl RegionGeometry {
@@ -113,6 +113,10 @@ impl RegionGeometry {
         &self.name
     }
 
+    pub fn get_area(&self) -> f64 {
+        self.area
+    }
+
 
     pub fn get_edge_count(&self) -> usize {
         self.edge_length.len()
@@ -159,3 +163,156 @@ impl RegionGeometry {
         self.dihedral_deg.get_frequency(degrees)
     }
 } 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mesh::SurfaceMesh;
+
+    const TOLERANCE: f64 = 1e-9;
+    
+    //unitary cube, 8 vertices, 12 triangles
+    fn unit_cube_data() -> (Vec<Point>, Vec<[u32; 3]>) {
+        let vertices = vec![
+            Point::new(0.0, 0.0, 0.0), // 0
+            Point::new(1.0, 0.0, 0.0), // 1
+            Point::new(1.0, 1.0, 0.0), // 2
+            Point::new(0.0, 1.0, 0.0), // 3
+            Point::new(0.0, 0.0, 1.0), // 4
+            Point::new(1.0, 0.0, 1.0), // 5
+            Point::new(1.0, 1.0, 1.0), // 6
+            Point::new(0.0, 1.0, 1.0), // 7
+        ];
+
+        let triangles = vec![
+            [0, 2, 1], [0, 3, 2], // (z = 0)
+            [4, 5, 6], [4, 6, 7], // (z = 1)
+            [0, 1, 5], [0, 5, 4], // (y = 0)
+            [3, 7, 6], [3, 6, 2], // (y = 1)
+            [0, 4, 7], [0, 7, 3], // (x = 0)
+            [1, 2, 6], [1, 6, 5], // (x = 1)
+        ];
+
+        (vertices, triangles)
+    }
+
+    fn unit_cube_geometry() -> RegionGeometry {
+        let (vertices, triangles) = unit_cube_data();
+
+        // La topología se construye desde un SurfaceMesh real
+        let mut mesh = SurfaceMesh::new();
+        for v in &vertices {
+            mesh.add_vertex(*v);
+        }
+        for t in &triangles {
+            mesh.add_triangle(*t).expect("Error produced adding a triangle");
+        }
+        let topology = Topology::new(&mesh).expect("Error porduced when creating the Topology");
+
+        let region = Region::new(&String::from("cube"), 0, triangles.len() as u32);
+
+        RegionGeometry::new(&vertices, &triangles, &region, &topology)
+            .expect("Error produced when creating the RegionGeometry")
+    }
+
+    #[test]
+    fn test_region_name_is_correct() {
+        let geom = unit_cube_geometry();
+        assert_eq!(geom.get_region_name(), "cube");
+    }
+
+    #[test]
+    fn test_cube_area() {
+        let geom = unit_cube_geometry();
+        assert!((geom.area - 6.0).abs() < TOLERANCE);
+    }
+
+    #[test]
+    fn test_cube_edge_count() {
+        let geom = unit_cube_geometry();
+        assert_eq!(geom.get_edge_count(), 18);
+        assert_eq!(geom.get_nonfinite_edge_count(), 0);
+    }
+
+    #[test]
+    fn test_cube_edge_length_stats() {
+        let geom = unit_cube_geometry();
+        let sqrt2 = 2.0_f64.sqrt();
+
+        assert!((geom.get_min_edge() - 1.0).abs() < TOLERANCE);
+        assert!((geom.get_max_edge() - sqrt2).abs() < TOLERANCE);
+
+        // 12 edges of distance 1 and 6 of distance sqrt(2)
+        let expected_avg = (12.0 + 6.0 * sqrt2) / 18.0;
+        assert!((geom.get_avg_edge() - expected_avg).abs() < TOLERANCE);
+
+        // Ordered: 12 ones and then 6 sqrt(2) -> median falls into 1
+        assert!((geom.get_median_edge() - 1.0).abs() < TOLERANCE);
+    }
+
+    #[test]
+    fn test_quantile_edge_returns_quantiles_properly() -> Result<(), AnalysisError>{
+        let geom = unit_cube_geometry();
+        let sqrt2 = 2.0_f64.sqrt();
+
+        // lower 66% of edges length is 1
+        assert!((geom.get_quantile_edge(25)? - 1.0).abs() < TOLERANCE);
+        assert!((geom.get_quantile_edge(50)? - 1.0).abs() < TOLERANCE);
+        assert!((geom.get_quantile_edge(66)? - 1.0).abs() < TOLERANCE);
+    
+        // upper 33% of edges length is sqrt2
+        assert!((geom.get_quantile_edge(71)? - sqrt2).abs() < TOLERANCE); 
+        // 71 because 67 doesnt exist due to 18 elements
+        assert!((geom.get_quantile_edge(90)? - sqrt2).abs() < TOLERANCE);
+        
+        Ok(())
+    }
+
+    #[test]
+    fn test_quantile_edge_out_of_range() {
+        let geom = unit_cube_geometry();
+        assert!(geom.get_quantile_edge(101).is_err());
+    }
+
+ #[test]
+    fn test_fraction_edge_returns_fraction_edge_properly() {
+        let geom = unit_cube_geometry();
+
+        // There are now edges shorter than 0.5
+        assert_eq!(geom.get_fraction_edge_below(0.5), 0);
+
+        // 1.2 between 1.0 y sqrt(2): only 12 edges of length 1
+        assert_eq!(geom.get_fraction_edge_below(1.2), 66);
+
+        // No edges with length over 2
+        assert_eq!(geom.get_fraction_edge_below(2.0), 100);
+    }
+
+    #[test]
+    fn test_cube_dihedral_bin_and_finite() {
+        let geom = unit_cube_geometry();
+        assert_eq!(geom.get_dihedral_bin(), 5);
+        assert_eq!(geom.get_nonfinite_dihedral_count(), 0);
+    }
+
+    #[test]
+    fn test_cube_dihedral_angles() {
+        let geom = unit_cube_geometry();
+
+        assert!(geom.get_dihedral_frequency(90) > 0.0);
+        assert!(geom.get_dihedral_frequency(0) > 0.0);
+
+        assert!(geom.get_dihedral_frequency(180) == 0.0);
+    }
+
+    #[test]
+    fn test_cube_dihedral_weights_by_edge_length() {
+        let geom = unit_cube_geometry();
+        let sqrt2 = 2.0_f64.sqrt();
+
+        // If histogram ponderates based on the edge length
+        // weight(90) = 12 * 1, weight(0) = 6 * sqrt(2)
+        assert!((geom.get_dihedral_frequency(90) - 12.0).abs() < TOLERANCE);
+        assert!((geom.get_dihedral_frequency(0) - (6.0 * sqrt2)).abs() < TOLERANCE);
+    }
+}

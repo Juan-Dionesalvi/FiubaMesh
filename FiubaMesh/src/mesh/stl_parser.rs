@@ -1,6 +1,6 @@
 use crate::mesh::{LoadReport, MeshError, OrientationCorrector, Point, RawStl, SurfaceMesh, Topology, Welder};
-use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::fs::{File};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 /// Esta estructura es utilizada para parsear el archivo.
@@ -103,7 +103,7 @@ impl StlParser {
         Ok(())
     }
 
-    fn read_raw_from_reader<R: BufRead>(reader: R) -> Result<RawStl, MeshError> {
+    fn read_ascii_stl<R: BufRead>(reader: R) -> Result<RawStl, MeshError> {
         let mut raw = RawStl::new();
         let mut name = String::new();
         let mut start_triangle: usize = 0;
@@ -118,10 +118,83 @@ impl StlParser {
         Ok(raw)
     }
 
+    fn parse_point_from_slice(buf: &[u8], offset: usize) -> Result<Point, MeshError> {
+        let slice = buf.get(offset..offset + 12).ok_or_else(|| {
+            MeshError::ParseError("Buffer incompleto: se esperaba leer 12 bytes".to_string())
+        })?;
+
+        let mut x_bytes = [0u8; 4];
+        let mut y_bytes = [0u8; 4];
+        let mut z_bytes = [0u8; 4];
+
+        x_bytes.copy_from_slice(&slice[0..4]);
+        y_bytes.copy_from_slice(&slice[4..8]);
+        z_bytes.copy_from_slice(&slice[8..12]);
+
+        let x = f32::from_le_bytes(x_bytes) as f64;
+        let y = f32::from_le_bytes(y_bytes) as f64;
+        let z = f32::from_le_bytes(z_bytes) as f64;
+
+        if x.is_finite() && y.is_finite() && z.is_finite() {
+            Ok(Point::new(x, y, z))
+        } else {
+            Err(MeshError::ParseError(
+                "Coordenada no finita (NaN o Infinito) detectada en STL binario".to_string(),
+            ))
+        }
+    }
+
+    fn read_binary_stl<R: Read>(reader: &mut R, num_triangles: usize) -> Result<RawStl, MeshError> {
+        let mut raw = RawStl::new();
+
+        let mut tri_buffer: [u8; 50] = [0; 50];
+
+        for _ in 0..num_triangles {
+            reader.read_exact(&mut tri_buffer)?;
+
+            let p1 = Self::parse_point_from_slice(&tri_buffer, 12)?;
+            let p2 = Self::parse_point_from_slice(&tri_buffer, 24)?;
+            let p3 = Self::parse_point_from_slice(&tri_buffer, 36)?;
+        
+            raw.points.push(p1);
+            raw.points.push(p2);
+            raw.points.push(p3);
+        }
+
+        raw.regions.push(("region0".to_string(), num_triangles));
+        Ok(raw)
+    }
+
+    fn read_raw_from_reader<R: Read + Seek>(reader: &mut R) -> Result<RawStl, MeshError> {
+        let total_file_len = reader.seek(SeekFrom::End(0))?;
+        
+        if total_file_len >= 84 {
+            reader.seek(SeekFrom::Start(0))?;
+
+            let mut header:[u8; 80] = [0; 80];
+            reader.read_exact(&mut header)?;
+        
+            let mut tri_count: [u8; 4] = [0; 4];
+            reader.read_exact(&mut tri_count)?;
+
+            let num_triangles = u32::from_le_bytes(tri_count) as usize;
+
+            let expected_file_len = 84 + (num_triangles as u64) * 50;
+            if total_file_len == expected_file_len {
+                return Self::read_binary_stl(reader, num_triangles);
+            }
+        }
+
+        reader.seek(SeekFrom::Start(0))?;
+        let buf_reader = BufReader::new(reader);
+        Self::read_ascii_stl(buf_reader)
+    }
+
     /// lee todo el archivo y lo guarda en una estructura RawStl
     fn read_raw(path: &Path) -> Result<RawStl, MeshError> {
-        let reader = BufReader::new(File::open(path)?);
-        Self::read_raw_from_reader(reader)
+        let mut file = File::open(path)?;
+
+        Self::read_raw_from_reader(&mut file)
     }
 
     pub fn load_stl(path: &Path, tolerance: Option<f64>) -> Result<(SurfaceMesh, Topology, LoadReport), MeshError> {
@@ -200,7 +273,9 @@ mod tests {
             endsolid cube_face
         "#;
 
-        let raw = StlParser::read_raw_from_reader(Cursor::new(stl_data))?;
+        let mut reader = Cursor::new(stl_data);
+
+        let raw = StlParser::read_raw_from_reader(&mut reader)?;
 
         assert_eq!(raw.points.len(), 3);
         assert_eq!(raw.regions.len(), 1);
@@ -232,7 +307,9 @@ mod tests {
             endsolid outlet
         "#;
 
-        let raw = StlParser::read_raw_from_reader(Cursor::new(stl_data))?;
+        let mut reader = Cursor::new(stl_data);
+
+        let raw = StlParser::read_raw_from_reader(&mut reader)?;
 
         assert_eq!(raw.points.len(), 6);
         assert_eq!(raw.regions.len(), 2);
@@ -255,7 +332,9 @@ mod tests {
             endsolid
         "#;
 
-        let raw = StlParser::read_raw_from_reader(Cursor::new(stl_data))?;
+        let mut reader = Cursor::new(stl_data);
+
+        let raw = StlParser::read_raw_from_reader(&mut reader)?;
 
         assert_eq!(raw.regions.len(), 1);
         assert_eq!(raw.regions[0].0, "region0");
@@ -275,7 +354,9 @@ mod tests {
             endsolid broken
         "#;
 
-        let result = StlParser::read_raw_from_reader(Cursor::new(stl_data));
+        let mut reader = Cursor::new(stl_data);
+
+        let result = StlParser::read_raw_from_reader(&mut reader);
         assert!(matches!(result, Err(MeshError::ParseError(_))));
     }
 
@@ -293,7 +374,89 @@ mod tests {
             endsolid bad_coords
         "#;
 
-        let result = StlParser::read_raw_from_reader(Cursor::new(stl_data));
+        let mut reader = Cursor::new(stl_data);
+
+        let result = StlParser::read_raw_from_reader(&mut reader);
         assert!(matches!(result, Err(MeshError::ParseError(_))));
+    }
+
+    fn create_binary_stl_bytes(triangles: &[[Point; 3]]) -> Vec<u8> {
+        let mut bytes = vec![0u8; 80];
+        let num_tris = triangles.len() as u32;
+        bytes.extend_from_slice(&num_tris.to_le_bytes()); 
+        
+        for tri in triangles {
+            bytes.extend_from_slice(&0.0f32.to_le_bytes());
+            bytes.extend_from_slice(&0.0f32.to_le_bytes());
+            bytes.extend_from_slice(&0.0f32.to_le_bytes());
+
+            for pt in tri {
+                bytes.extend_from_slice(&(pt.x as f32).to_le_bytes());
+                bytes.extend_from_slice(&(pt.y as f32).to_le_bytes());
+                bytes.extend_from_slice(&(pt.z as f32).to_le_bytes());
+            }
+
+            bytes.extend_from_slice(&0u16.to_le_bytes());
+        }
+
+        bytes 
+    }
+
+    #[test]
+    fn test_parse_binary_stl_single_triangle() -> Result<(), MeshError> {
+        let tri = [
+            Point::new(0.0, 0.0, 0.0),
+            Point::new(1.0, 0.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+        ];
+
+        let binary_bytes = create_binary_stl_bytes(&[tri]);
+        let mut reader = Cursor::new(binary_bytes);
+        let raw = StlParser::read_raw_from_reader(&mut reader)?;
+
+        assert_eq!(raw.points.len(), 3);
+        assert_eq!(raw.regions.len(), 1);
+        assert_eq!(raw.regions[0].0, "region0");
+        assert_eq!(raw.regions[0].1, 1);
+
+        assert_eq!(raw.points[0], Point::new(0.0, 0.0, 0.0));
+        assert_eq!(raw.points[1], Point::new(1.0, 0.0, 0.0));
+        assert_eq!(raw.points[2], Point::new(0.0, 1.0, 0.0));
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_parse_binary_stl_multiple_triangles() -> Result<(), MeshError> {
+        let tris = vec![
+            [
+                Point::new(0.0, 0.0, 0.0),
+                Point::new(1.0, 0.0, 0.0),
+                Point::new(0.0, 1.0, 0.0),
+            ],
+            [
+                Point::new(1.0, 0.0, 0.0),
+                Point::new(1.0, 1.0, 0.0),
+                Point::new(0.0, 1.0, 0.0),
+            ],
+        ];
+
+        let binary_bytes = create_binary_stl_bytes(&tris);
+        let mut reader= Cursor::new(binary_bytes);
+
+        let raw = StlParser::read_raw_from_reader(&mut reader)?;
+
+        assert_eq!(raw.points.len(), 6);
+        assert_eq!(raw.regions[0].1, 2);
+
+        assert_eq!(raw.points[0], Point::new(0.0, 0.0, 0.0));
+        assert_eq!(raw.points[1], Point::new(1.0, 0.0, 0.0));
+        assert_eq!(raw.points[2], Point::new(0.0, 1.0, 0.0));
+
+        assert_eq!(raw.points[3], Point::new(1.0, 0.0, 0.0));
+        assert_eq!(raw.points[4], Point::new(1.0, 1.0, 0.0));
+        assert_eq!(raw.points[5], Point::new(0.0, 1.0, 0.0));
+
+        Ok(())
     }
 }

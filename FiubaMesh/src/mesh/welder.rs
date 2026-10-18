@@ -99,12 +99,14 @@ impl Welder {
     /// Valida la tolerancia recibida y el STL crudo
     fn validate_inputs(raw: &RawStl, tolerance: f64) -> Result<(), MeshError> {
         if !(tolerance.is_finite() && tolerance > 0.0) {
-            return Err(MeshError::ParseError(format!("Tolerancia invalida")));
+            return Err(MeshError::ParseError(format!("Tolerancia de soldadura invalida")));
         }
 
         let declared_tris: usize = raw.regions.iter().map(|(_, n)| n).sum();
         if declared_tris * 3 != raw.points.len() {
-            return Err(MeshError::ParseError(format!("Inconsistencia")));
+            return Err(MeshError::ParseError(format!(
+                "Inconsistencia: los triángulos declarados ({}) no coinciden con los puntos ({})",
+                declared_tris, raw.points.len() / 3)));
         }
         Ok(())
     }

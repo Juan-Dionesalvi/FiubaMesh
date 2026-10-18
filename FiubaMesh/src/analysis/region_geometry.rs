@@ -35,9 +35,9 @@ impl RegionGeometry {
 
         for triangle in range.clone() {
             let t1 = triangles[triangle as usize];
-            for neighbor in neighbors[triangle as usize] {
-                if triangle < neighbor {
-                    let t2 = triangles[neighbor as usize];
+            for neighbor in neighbors[triangle as usize].iter() {
+                if triangle < *neighbor {
+                    let t2 = triangles[*neighbor as usize];
                     
                     let [p1, p2] = Self::get_edge_in_common(vertices, &t1, &t2);
 
@@ -72,9 +72,9 @@ impl RegionGeometry {
 
         for triangle in range.clone() {
             let t1 = triangles[triangle as usize];
-            for neighbor in neighbors[triangle as usize] {
-                if triangle < neighbor {
-                    let t2 = triangles[neighbor as usize];
+            for neighbor in neighbors[triangle as usize].iter() {
+                if triangle < *neighbor {
+                    let t2 = triangles[*neighbor as usize];
                     
                     let n1 = Self::get_triangle_normal_vector(vertices, &t1);
                     let n2 = Self::get_triangle_normal_vector(vertices, &t2);
@@ -211,7 +211,7 @@ mod tests {
         for t in &triangles {
             mesh.add_triangle(*t).expect("Error produced adding a triangle");
         }
-        let topology = Topology::new(&mesh).expect("Error porduced when creating the Topology");
+        let topology = Topology::new(&mesh);
 
         let region = Region::new(&String::from("cube"), 0, triangles.len() as u32);
 
@@ -320,3 +320,4 @@ mod tests {
         assert!((geom.get_dihedral_frequency(0) - (6.0 * sqrt2)).abs() < TOLERANCE);
     }
 }
+

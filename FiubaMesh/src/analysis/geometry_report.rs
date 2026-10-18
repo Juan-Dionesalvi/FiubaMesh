@@ -157,7 +157,7 @@ mod tests {
     //   "cube 2": triangles 6..12 (faces x = 1, y = 1, z = 1)
     fn unit_cube_report() -> GeometryReport {
         let mut mesh = unit_cube_mesh();
-        let topology = Topology::new(&mesh).expect("Error produced when creating the Topology");
+        let topology = Topology::new(&mesh);
 
         mesh.add_region(Region::new(&String::from(CUBE_1), 0, 6));
         mesh.add_region(Region::new(&String::from(CUBE_2), 6, 12));
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn test_report_without_regions_fails() {
         let mesh = unit_cube_mesh();
-        let topology = Topology::new(&mesh).expect("Error produced when creating the Topology");
+        let topology = Topology::new(&mesh);
 
         match GeometryReport::new(mesh, topology) {
             Err(AnalysisError::NoRegionsError) => assert!(true),

@@ -1,15 +1,20 @@
 pub mod mesh_error;
+pub mod orientation_corrector;
+pub mod point;
+pub mod raw_stl;
 pub mod region;
+pub mod stl_parser;
 pub mod surface_mesh;
 pub mod topology;
-pub mod stl_parser;
-pub mod hashable_vertex;
-pub mod point;
+pub mod welder;
+pub mod load_report;
 
 pub use mesh_error::MeshError;
+pub use point::Point;
+pub use raw_stl::RawStl;
 pub use region::Region;
 pub use surface_mesh::SurfaceMesh;
 pub use topology::Topology;
-pub use stl_parser::StlParser;
-pub use hashable_vertex::HashableVertex;
-pub use point::Point;
+pub use welder::Welder;
+pub use orientation_corrector::OrientationCorrector;
+pub use load_report::LoadReport;

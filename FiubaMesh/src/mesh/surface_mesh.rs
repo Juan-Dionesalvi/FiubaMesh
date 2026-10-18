@@ -2,6 +2,10 @@ use crate::mesh::{MeshError, Point};
 
 use super::region::Region;
 
+/// Esta estructura almacena la superficie leída del archivo .stl.
+/// En vertices guarda un vector de puntos. Cada punto es guardado una sola vez.
+/// En triangles se guardan los triángulos. Cada triangulo tiene un vector con los índices de la posición de los puntos que lo conforman en el vector de vertices.
+/// En regiones se guarda informacion de cada una de las regiones del archivo .stl. 
 #[derive(Debug)]
 pub struct SurfaceMesh {
     pub vertices: Vec<Point>,
@@ -18,12 +22,14 @@ impl SurfaceMesh {
         }
     }
 
+    /// Agrega un vértice a la estructura
     pub fn add_vertex(&mut self, point: Point) -> u32 {
         let index = self.vertices.len() as u32;
         self.vertices.push(point);
         index
     }
 
+    /// Valida que un triangulo no tenga indice a un vértice no existente y valida que no tenga 2 vértices iguales.
     fn validate_triangle(&self, triangle: &[u32; 3]) -> Result<(), MeshError> {
         let num_verts = self.vertices.len() as u32;
         if triangle[0] >= num_verts || triangle[1] >= num_verts || triangle[2] >= num_verts {
@@ -41,6 +47,7 @@ impl SurfaceMesh {
         Ok(())
     }
 
+    /// Agrega un triángulo a la estructura
     pub fn add_triangle(&mut self, triangle: [u32; 3]) -> Result<u32, MeshError> {
         self.validate_triangle(&triangle)?;
 
@@ -49,10 +56,12 @@ impl SurfaceMesh {
         Ok(idx)
     }
 
+    /// Agrega una nueva región a la estructura
     pub fn add_region(&mut self, region: Region) {
         self.regions.push(region);
     }
 
+    /// Devuelve la cantidad de triángulos
     pub fn num_triangles(&self) -> u32 {
         self.triangles.len() as u32
     }

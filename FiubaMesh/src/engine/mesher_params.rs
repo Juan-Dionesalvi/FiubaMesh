@@ -136,7 +136,7 @@ impl MesherParams {
         
         let max_length = bbox_length[0].max(bbox_length[1]).max(bbox_length[2]);
         
-        if max_length <= 0.0 {
+        if bbox_length.iter().any(|&length| length <= 0.0) {
             return Err(EngineError::EmptyBoundingBox.into());
         } else if total_thickness > Self::MAX_TOTAL_THICKNESS_PERCENTAGE * max_length {
             let max_total_thickness_percentage = Self::MAX_TOTAL_THICKNESS_PERCENTAGE;
@@ -177,6 +177,26 @@ mod tests {
         }  
     }
     
+    fn create_geometry_report_with_empty_bounding_box() -> Result<GeometryReport, MeshError> {
+        let mut mesh = SurfaceMesh::new();
+        
+        let point_a = mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        let point_b = mesh.add_vertex(Point::new(0.0, 0.0, 1.0));
+        let point_c = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
+        let point_d = mesh.add_vertex(Point::new(0.0, 1.0, 1.0));
+        
+        mesh.add_triangle([point_a, point_b, point_c])?;
+        mesh.add_triangle([point_b, point_a, point_d])?;
+        
+        mesh.add_region(Region::new(&"region".to_string(), 0, 2));
+        
+        let topology = Topology::new(&mesh);
+        match GeometryReport::new(mesh, topology) {
+            Ok(report) => Ok(report),
+            Err(error) => panic!("Could not create the geometry report: {error}")
+        }
+    }
+    
     #[test]
     fn mesher_params_get_succesfully_created() {
         let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
@@ -211,7 +231,7 @@ mod tests {
             Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
         };
 
-        let geometry_report = match create_geometry_report([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]) {
+        let geometry_report = match create_geometry_report_with_empty_bounding_box() {
             Ok(report) => report,
             Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
         };

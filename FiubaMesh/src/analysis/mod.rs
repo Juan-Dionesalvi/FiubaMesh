@@ -3,4 +3,4 @@ mod region_geometry;
 mod bbox;
 mod distribution;
 mod histogram;
-pub mod analysis_errors;
+mod analysis_errors;

@@ -33,7 +33,7 @@ impl Point {
         if denom == 0.0 {
             return None;
         }
-        // clamp para evitar NaN por errores de redondeo (ej: 1.0000000000000002)
+        // clamp to avoid NaN because of rounding errors (ej: 1.0000000000000002)
         let cos = (self.dot(other) / denom).clamp(-1.0, 1.0);
         Some(cos.acos())
     }
@@ -116,8 +116,11 @@ mod tests {
         let p1 = Point::new(1.0, 0.0, 0.0);
         let p2 = Point::new(1.0, 1.0, 0.0);
 
-        let angle = p1.angle(&p2).unwrap();
-        assert!(FRAC_PI_4 - TOLERANCE < angle  && angle < FRAC_PI_4 + TOLERANCE);
+        if let Some(angle) = p1.angle(&p2) {
+            assert!(FRAC_PI_4 - TOLERANCE < angle  && angle < FRAC_PI_4 + TOLERANCE);
+        } else {
+            panic!("Some was expected, but angle method returned None");
+        }
     }
 
     #[test]

@@ -50,7 +50,7 @@ impl MesherParams {
         
         let castellated_params = CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold)?;
         
-        let region_params = RegionParams::create_regions(final_layer_thickness, base_cell_size, n_layers as usize, geometry_report)?;
+        let region_params = RegionParams::create_regions_from_geometry_report(final_layer_thickness, base_cell_size, n_layers as usize, geometry_report)?;
 
         Ok(MesherParams {
             domain: Domain {
@@ -69,6 +69,12 @@ impl MesherParams {
     }
     
     fn check_base_cells(n_cells: [usize; 3]) -> Result<usize, EngineError> {
+        for amount_of_cells in n_cells {
+            if amount_of_cells < 1 {
+                return Err(EngineError::ZeroCellsRequired.into());
+            }
+        }
+        
         let base_cells: usize = n_cells.iter().product();
         if base_cells >= Self::MAX_GLOBAL_CELLS {
             return Err(EngineError::ExcesiveAmountOfCells.into());
@@ -130,7 +136,7 @@ impl MesherParams {
         
         let max_length = bbox_length[0].max(bbox_length[1]).max(bbox_length[2]);
         
-        if max_length <= 0.0 {
+        if bbox_length.iter().any(|&length| length <= 0.0) {
             return Err(EngineError::EmptyBoundingBox.into());
         } else if total_thickness > Self::MAX_TOTAL_THICKNESS_PERCENTAGE * max_length {
             let max_total_thickness_percentage = Self::MAX_TOTAL_THICKNESS_PERCENTAGE;
@@ -139,4 +145,114 @@ impl MesherParams {
         
         Ok((bbox_min, bbox_max, max_length))
     }
+}
+
+
+mod tests {
+    use super::*;
+    use crate::engine::user_inputs::UserInputs;
+    use crate::mesh::{Point, Region, SurfaceMesh, Topology, MeshError};
+    
+    const VALID_INITIAL_THICKNESS: f64 = 0.001;
+    const VALID_N_LAYERS: usize = 3;
+    const VALID_EXPANSION_RATIO: f64 = 1.2;
+        
+    fn create_geometry_report(min: [f64; 3], max: [f64; 3]) -> Result<GeometryReport, MeshError> {
+        let mut mesh = SurfaceMesh::new();
+        
+        let point_a = mesh.add_vertex(Point::new(min[0], min[1], min[2]));
+        let point_b = mesh.add_vertex(Point::new(max[0], min[1], min[2]));
+        let point_c = mesh.add_vertex(Point::new(min[0], max[1], max[2]));
+        let point_d = mesh.add_vertex(Point::new(max[0], max[1], max[2]));
+        
+        mesh.add_triangle([point_a, point_b, point_c])?;
+        mesh.add_triangle([point_b, point_a, point_d])?;
+        
+        mesh.add_region(Region::new(&"region".to_string(), 0, 2));
+        
+        let topology = Topology::new(&mesh);
+        match GeometryReport::new(mesh, topology) {
+            Ok(report) => Ok(report),
+            Err(error) => panic!("Could not create the geometry report: {error}")
+        }  
+    }
+    
+    fn create_geometry_report_with_empty_bounding_box() -> Result<GeometryReport, MeshError> {
+        let mut mesh = SurfaceMesh::new();
+        
+        let point_a = mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        let point_b = mesh.add_vertex(Point::new(0.0, 0.0, 1.0));
+        let point_c = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
+        let point_d = mesh.add_vertex(Point::new(0.0, 1.0, 1.0));
+        
+        mesh.add_triangle([point_a, point_b, point_c])?;
+        mesh.add_triangle([point_b, point_a, point_d])?;
+        
+        mesh.add_region(Region::new(&"region".to_string(), 0, 2));
+        
+        let topology = Topology::new(&mesh);
+        match GeometryReport::new(mesh, topology) {
+            Ok(report) => Ok(report),
+            Err(error) => panic!("Could not create the geometry report: {error}")
+        }
+    }
+    
+    #[test]
+    fn mesher_params_get_succesfully_created() {
+        let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the user inputs needed for the test: {error}")
+        };
+        
+        let geometry_report = match create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]) {
+            Ok(report) => report,
+            Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
+        };
+        
+        let mesher_params = match MesherParams::new(&user_inputs, &geometry_report) {
+            Ok(params) => params,
+            Err(error) => panic!("An error occurred when creating the struct mesher_params: {error}"),
+        };
+        
+        assert_eq!(mesher_params.domain.vertices.len(), 8);
+        
+        assert!(mesher_params.included_angle >= (180 - MesherParams::MAX_RESOLVE_FEATURE_ANGLE));
+        assert!(mesher_params.included_angle <= (180 - MesherParams::MIN_RESOLVE_FEATURE_ANGLE));
+
+        assert!(mesher_params.domain.n_cells[0] > 0);
+        assert!(mesher_params.domain.n_cells[1] > 0);
+        assert!(mesher_params.domain.n_cells[2] > 0);
+    }
+    
+    #[test]
+    fn can_not_create_with_an_empty_bounding_box() {
+        let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
+        };
+
+        let geometry_report = match create_geometry_report_with_empty_bounding_box() {
+            Ok(report) => report,
+            Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
+        };
+
+        let result = MesherParams::new(&user_inputs, &geometry_report);
+        assert!(matches!(result, Err(EngineError::EmptyBoundingBox)));
+    }
+    
+    #[test]
+    fn can_not_create_with_invalid_total_thickness() {
+        let user_inputs = match UserInputs::new(None, Some(0.2), 10, 1.5) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
+        };
+
+        let geometry_report = match create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]) {
+            Ok(report) => report,
+            Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
+        };
+
+        let result = MesherParams::new(&user_inputs, &geometry_report);
+        assert!(matches!(result, Err(EngineError::InvalidTotalThickness { .. })));
+    }      
 }

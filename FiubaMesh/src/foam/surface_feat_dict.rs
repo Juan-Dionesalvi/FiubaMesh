@@ -7,11 +7,11 @@ pub fn generar_surface_features_dict(params: &MesherParams,stl_file: &str) -> St
     let angle = params.included_angle;
     format!(
 r#"/*--------------------------------*- C++ -*----------------------------------*\
-  =========                 |
-  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
-   \\    /   O peration     | Website:  https://openfoam.org
-    \\  /    A nd           |
-     \\/     M anipulation  |
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  14                                    |
+|   \\  /    A nd           | Web:      www.OpenFOAM.org                      |
+|    \\/     M anipulation  |                                                 |
 \*---------------------------------------------------------------------------*/
 FoamFile
 {{
@@ -19,17 +19,20 @@ FoamFile
     format      ascii;
     class       dictionary;
     object      surfaceFeaturesDict;
-    }}
+}}
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
+surfaces
+(
+    "{}"
+    {{
+        extractionMethod    extractFromSurface;
+        includedAngle       {};
+    }}
+);
 
-{}
-{{
-    extractionMethod    extractFromSurface;
-    includedAngle       {};
-}}
-
-// ************************************************************************* //"#,
+// ************************************************************************* //
+"#,
         stl_file,
         angle
     )

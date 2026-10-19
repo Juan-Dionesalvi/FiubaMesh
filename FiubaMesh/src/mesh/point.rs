@@ -1,6 +1,6 @@
 use std::ops::{Add, Sub};
-use serde::{Serialize, Deserialize};
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Point {
     pub x: f64,
     pub y: f64,

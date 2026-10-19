@@ -11,16 +11,16 @@ pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path) -> Res
     let system_dir = out_dir.join("system");
     fs::create_dir_all(&system_dir)?;
 
-    let stl_filename = stl_file
-        .file_name()
-        .expect("El path del STL no tiene un nombre de archivo válido")
-        .to_str()
-        .expect("El nombre del archivo no es UTF-8 válido");
+    let stl_os_str = stl_file.file_name().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "La ruta del STL no contiene un archivo válido")
+    })?;
+
+    let stl_filename = stl_os_str.to_string_lossy();
 
     
     let block_mesh_text = generar_block_mesh_dict(params);
-    let surface_features_text = generar_surface_features_dict(params, stl_filename);
-    let snappy_text = generar_snappy_hex_mesh_dict(params,stl_filename);
+    let surface_features_text = generar_surface_features_dict(params, &stl_filename);
+    let snappy_text = generar_snappy_hex_mesh_dict(params,&stl_filename);
     let mesh_quality_text = generar_mesh_quality_dict();
 
     

@@ -1,4 +1,5 @@
 use crate::mesh::{MeshError, Point};
+
 use super::region::Region;
 
 /// Esta estructura almacena la superficie leída del archivo .stl.

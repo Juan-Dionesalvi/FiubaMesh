@@ -82,7 +82,7 @@ pub fn pedir_parametros() -> Result<(Option<f64>, Option<f64>, f64, usize), Gene
 
 fn get_user_inputs() -> Result<UserInputs, GenericError> {
     let (initial_layer_thickness, final_layer_thickness, expansion_ratio, n_layers) = pedir_parametros()?;
-    match UserInputs::new(initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) {
+    match UserInputs::new(final_layer_thickness, initial_layer_thickness, n_layers, expansion_ratio) {
         Ok(user_inputs) => return Ok(user_inputs),
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
     }

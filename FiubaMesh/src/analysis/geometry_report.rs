@@ -3,8 +3,6 @@ use super::region_geometry::RegionGeometry;
 use super::analysis_errors::AnalysisError;
 use crate::mesh::{SurfaceMesh, Topology, Region, Point};
 
-
-
 pub struct GeometryReport {
     pub bbox: BBox,
     pub regions: Vec<RegionGeometry>, 

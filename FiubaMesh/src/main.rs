@@ -1,7 +1,171 @@
 mod mesh;
 mod analysis;
 mod engine;
+mod generic_error;
 
-fn main() {
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+
+use crate::analysis::geometry_report::{GeometryReport};
+use crate::engine::mesher_params::MesherParams;
+use crate::mesh::stl_parser::{StlParser};
+use crate::mesh::{LoadReport, SurfaceMesh, Topology};
+use crate::engine::user_inputs::{UserInputs};
+use generic_error::GenericError;
+
+fn get_path_from_user_input() -> PathBuf {
+    print!("Ingrese la ruta del archivo STL del objeto a mallar: ");
+    let _ = io::stdout().flush();
+
+    let mut input = String::new();
+    io::stdin().read_line(&mut input).unwrap();
+
+    PathBuf::from(input.trim())
+}
+
+fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), GenericError> {
+    println!("Parsing stl");
+    match StlParser::load_stl(path, None) {
+        Ok(res) => return Ok(res),
+        Err(e) => return Err(GenericError::SystemFailureError(e.to_string()))
+    }
+} 
+
+fn create_geometry_report(surface_mesh: SurfaceMesh, topology: Topology) -> Result<GeometryReport, GenericError> {
+    println!("Creating geometry report");
+    match GeometryReport::new(surface_mesh, topology) {
+        Ok(report) => return Ok(report),
+        Err(e) => return Err(GenericError::SystemFailureError(e.to_string()))
+    }
+}
+
+fn read_line(mensaje: &str) -> Result<String, GenericError> {
+    print!("{}", mensaje);
+    io::stdout()
+        .flush()
+        .map_err(|_| GenericError::SystemFailureError("Error produced while flushin stdout".to_string()))?;
+
+    let mut input = String::new();
+    io::stdin()
+        .read_line(&mut input)
+        .map_err(|_| GenericError::SystemFailureError("Error produced while reading stdin".to_string()))?;
+
+    Ok(input.trim().to_string())
+}
+
+fn read<T: FromStr>(mensaje: &str) -> Result<T, GenericError> {
+    read_line(mensaje)?
+        .parse::<T>()
+        .map_err(|_| GenericError::SystemFailureError("Error produced casting users input".to_string()))
+}
+
+pub fn pedir_parametros() -> Result<(Option<f64>, Option<f64>, f64, usize), GenericError> {
+    let opcion = read_line("Especificar espesor (1 = espesor inicial, 2 = espesor final): ")?;
+
+    let (initial_layer_thickness, final_layer_thickness) = match opcion.as_str() {
+        "1" => (Some(read::<f64>("Espesor inicial: ")?), None),
+        "2" => (None, Some(read::<f64>("Espesor final: ")?)),
+        _ => return Err(GenericError::SystemFailureError("Invalid option, choose 1 or 2 next time".to_string())),
+    };
+
+    let expansion_ratio = read::<f64>("Expansion ratio: ")?;
+    let n_layers = read::<usize>("Número de capas: ")?;
+
+    Ok((
+        initial_layer_thickness,
+        final_layer_thickness,
+        expansion_ratio,
+        n_layers,
+    ))
+}
+
+fn get_user_inputs() -> Result<UserInputs, GenericError> {
+    let (initial_layer_thickness, final_layer_thickness, expansion_ratio, n_layers) = pedir_parametros()?;
+    match UserInputs::new(final_layer_thickness, initial_layer_thickness, n_layers, expansion_ratio) {
+        Ok(user_inputs) => return Ok(user_inputs),
+        Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
+    }
+}
+
+fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, GenericError> {
+    println!("Calculating mesher parameters");
+    match MesherParams::new(user_inputs, geometry_report) {
+        Ok(mesher_params) => return Ok(mesher_params),
+        Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
+    }
+}
+
+fn print_mesher_params(mesher_params: &MesherParams) {
+    println!();
+    println!("==================== PARAMETROS DEL MALLADOR ====================");
+
+    // ---------------- Dominio ----------------
+    println!();
+    println!("--- DOMINIO (blockMeshDict) ---");
+    println!("Vertices (en orden de blockMesh):");
+    for (i, v) in mesher_params.domain.vertices.iter().enumerate() {
+        println!("  {}: ({} {} {})", i, v[0], v[1], v[2]);
+    }
+    let [nx, ny, nz] = mesher_params.domain.n_cells;
+    println!("Celdas base (nx ny nz): ({} {} {})", nx, ny, nz);
+    println!("Total de celdas base: {}", nx * ny * nz);
+
+    // ---------------- Castellated ----------------
+    let (inside_point, max_local_cells, max_global_cells, resolve_feature_angle) =
+        mesher_params.castellated.get_values();
+
+    println!();
+    println!("--- CASTELLATED MESH (snappyHexMeshDict) ---");
+    println!(
+        "locationInMesh:      ({} {} {})",
+        inside_point[0], inside_point[1], inside_point[2]
+    );
+    println!("maxLocalCells:       {}", max_local_cells);
+    println!("maxGlobalCells:      {}", max_global_cells);
+    println!("resolveFeatureAngle: {}", resolve_feature_angle);
+
+    // ---------------- Snap ----------------
+    println!();
+    println!("--- SNAP ---");
+    println!("includedAngle:       {}", mesher_params.included_angle);
+
+    // ---------------- Capas ----------------
+    let (expansion_ratio, final_layer_thickness, min_thickness, layer_feature_angle) =
+        mesher_params.layers.get_values();
+
+    println!();
+    println!("--- CAPAS (addLayersControls) ---");
+    println!("expansionRatio:      {}", expansion_ratio);
+    println!("finalLayerThickness: {}", final_layer_thickness);
+    println!("minThickness:        {}", min_thickness);
+    println!("featureAngle:        {}", layer_feature_angle);
+
+    // ---------------- Regiones ----------------
+    println!();
+    println!("--- REGIONES ({} en total) ---", mesher_params.regions.len());
+    for region in &mesher_params.regions {
+        let (name, min_level, max_level, n_layers) = region.get_values();
+        println!("Region '{}':", name);
+        println!("  refinamiento (level):  ({} {})", min_level, max_level);
+        println!("  nSurfaceLayers:        {}", n_layers);
+    }
+
+    println!();
+    println!("==================================================================");
+}
+
+fn main() -> Result<(), GenericError> {
+    let path = get_path_from_user_input();
     
+    let (surface_mesh, topology, load_report) = parse_stl(&path)?;
+
+    let geometry_report = create_geometry_report(surface_mesh, topology)?;
+    
+    let user_inputs = get_user_inputs()?;
+
+    let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
+
+    print_mesher_params(&mesher_params);
+    Ok(())
 }

@@ -28,6 +28,7 @@ pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path) -> Res
     fs::write(system_dir.join("surfaceFeaturesDict"), surface_features_text)?;
     fs::write(system_dir.join("snappyHexMeshDict"), snappy_text)?;
     fs::write(system_dir.join("meshQualityDict"), mesh_quality_text)?;
+    fs::copy(stl_file,out_dir.join("constant").join("triSurface"))?;
 
     Ok(())
 }

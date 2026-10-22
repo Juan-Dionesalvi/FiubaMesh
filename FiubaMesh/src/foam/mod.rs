@@ -1,4 +1,5 @@
 pub mod writer;
+pub mod runner;
 mod block_mesh_dict;
 mod hex_mesh_dict;
 mod mesh_qual_dict;

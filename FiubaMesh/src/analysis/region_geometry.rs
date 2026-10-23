@@ -57,10 +57,7 @@ impl RegionGeometry {
 
         for &x in t2 {
             if t1.contains(&x) {
-                if n == 2 {
-                    eprintln!("n == 2 al acceder a res: t1 = {:?}, t2 = {:?}", t1, t2);
-                }
-                res[n] = x as usize; // sigue haciendo panic si n == 2
+                res[n] = x as usize;
                 n += 1;
             }
         }

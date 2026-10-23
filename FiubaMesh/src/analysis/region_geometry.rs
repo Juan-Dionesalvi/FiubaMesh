@@ -106,6 +106,7 @@ impl RegionGeometry {
     fn calculate_surface_curvature(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Result<Distribution, AnalysisError> {
         let mut raw_data:Vec<f64> = Vec::new();
         let neighbors = &topology.neighbors;
+        let mut invalid_neighbors_count = 0;
 
         for triangle in range.clone() {
             let t1 = triangles[triangle as usize];
@@ -122,6 +123,11 @@ impl RegionGeometry {
                 if let Some(neighbor_curvature) = Self::calculate_neighbor_curvature(c1, c2, n1, n2) {
                     curvature += neighbor_curvature;
                     valid_neighbors += 1;
+                } else {
+                    invalid_neighbors_count += 1;
+                    if invalid_neighbors_count > range.len() / 20 {
+                        return Err(AnalysisError::CurvatureAnalysisError);
+                    }
                 }
             }
             if valid_neighbors > 0 {
@@ -134,7 +140,7 @@ impl RegionGeometry {
 
     fn calculate_neighbor_curvature(centroid1: Point, centroid2: Point, normal1: Point, normal2: Point) -> Option<f64>{
         let centroid_distance = (centroid1 - centroid2).norm();
-        if centroid_distance <= 0.0 {
+        if centroid_distance == 0.0 {
             return None
         }
         if let Some(angle_rad) = normal1.angle(&normal2) {

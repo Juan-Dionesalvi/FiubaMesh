@@ -2,6 +2,8 @@ use std::fs::{self, File};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::io::Error;
+use std::thread;
+
 
 #[cfg(test)]
 const CMD_SHELL: &str = "echo";
@@ -35,6 +37,26 @@ fn ejecutar_comando_openfoam(comando: &str, dir_case: &Path, nombre_log: &str) -
     }
 }
 
+
+fn limpiar_carpetas_procesadores(dir_case: &Path) -> Result<(), std::io::Error> {
+    
+    for entrada in fs::read_dir(dir_case)? {
+        let entrada = entrada?;
+        let ruta = entrada.path();
+        
+        if ruta.is_dir() {
+            
+            if let Some(nombre) = ruta.file_name().and_then(|n| n.to_str()) {
+                
+                if nombre.starts_with("processor") {
+                    fs::remove_dir_all(&ruta)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn run_case(dir_case: &Path) -> Result<(), Error> {
     
     let polymesh_dir = dir_case.join("constant").join("polyMesh");
@@ -46,9 +68,16 @@ pub fn run_case(dir_case: &Path) -> Result<(), Error> {
     
     ejecutar_comando_openfoam("blockMesh", dir_case, "blockMesh.log")?;
 
-    
-    ejecutar_comando_openfoam("snappyHexMesh -overwrite", dir_case, "snappyHexMesh.log")?;
+    ejecutar_comando_openfoam("decomposePar", dir_case, "decomposePar.log")?;
 
+    let num_cores = thread::available_parallelism().unwrap().get();
+    let comando_snappy = format!("mpirun -np {} snappyHexMesh -overwrite -parallel", num_cores);
+    ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
+
+    
+    ejecutar_comando_openfoam("reconstructParMesh -constant", dir_case, "reconstructParMesh.log")?;
+
+    limpiar_carpetas_procesadores(dir_case)?;
     
     ejecutar_comando_openfoam("checkMesh", dir_case, "checkMesh.log")?;
 

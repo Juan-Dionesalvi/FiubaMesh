@@ -5,6 +5,7 @@ use super::block_mesh_dict::generar_block_mesh_dict;
 use super::surface_feat_dict::generar_surface_features_dict;
 use super::hex_mesh_dict::generar_snappy_hex_mesh_dict;
 use super::mesh_qual_dict::generar_mesh_quality_dict;
+use super::decompose_dict::generar_decompose_par_dict;
 
 pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path) -> Result<(), std::io::Error> {
     // OpenFOAM exige que los diccionarios estén en una carpeta llamada "system"
@@ -22,12 +23,15 @@ pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path) -> Res
     let surface_features_text = generar_surface_features_dict(params, &stl_filename);
     let snappy_text = generar_snappy_hex_mesh_dict(params,&stl_filename);
     let mesh_quality_text = generar_mesh_quality_dict();
+    let decompose_text = generar_decompose_par_dict();
+    
 
     
     fs::write(system_dir.join("blockMeshDict"), block_mesh_text)?;
     fs::write(system_dir.join("surfaceFeaturesDict"), surface_features_text)?;
     fs::write(system_dir.join("snappyHexMeshDict"), snappy_text)?;
     fs::write(system_dir.join("meshQualityDict"), mesh_quality_text)?;
+    fs::write(system_dir.join("decomposeParDict"), decompose_text)?;
     fs::copy(stl_file,out_dir.join("constant").join("triSurface"))?;
 
     Ok(())

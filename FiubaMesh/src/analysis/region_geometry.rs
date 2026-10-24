@@ -1,7 +1,10 @@
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
 use crate::{analysis::histogram::Histogram, mesh::{Point, Region, Topology}};
-use std::{f64::{self, consts::PI}, ops::Range, ptr::null};
+use std::{f64::{self, consts::PI}, ops::Range};
+
+use parry3d_f64::{math::Point as Parry3dPoint, query::{Ray, RayCast}, shape::TriMesh,};
+
 
 pub struct RegionGeometry {
     name: String,
@@ -9,6 +12,7 @@ pub struct RegionGeometry {
     edge_length: Distribution,
     dihedral_deg: Histogram,
     curvature: Distribution,
+    thickness: Distribution,
 }
 
 impl RegionGeometry {
@@ -18,7 +22,8 @@ impl RegionGeometry {
             area: Self::calculate_area(vertices, triangles, &region.tris),
             edge_length: Self::calculate_edge_length(vertices, triangles, &region.tris, topology)?,
             dihedral_deg: Self::calculate_dihedral_deg(vertices, triangles, &region.tris, topology)?,
-            curvature: Self::calculate_surface_curvature(vertices, triangles, &region.tris, topology)? 
+            curvature: Self::calculate_surface_curvature(vertices, triangles, &region.tris, topology)?, 
+            thickness: Self::calculate_thickness(vertices, triangles, &region.tris)?,
         })
     }
 
@@ -177,6 +182,63 @@ impl RegionGeometry {
         v_ab.cross(&v_ac)
     }
 
+    fn calculate_thickness(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Result<Distribution, AnalysisError> {
+        let start = range.start as usize;
+        let end = range.end as usize;
+        
+        let pv = Self::get_parry3d_vertices(vertices);
+        
+        let mesh = TriMesh::new(pv, triangles.to_vec());
+        let pv = mesh.vertices();
+    
+        let eps = Self::get_epsilon(pv);
+
+        let mut thickness = Vec::with_capacity(end - start);
+
+        for &[i, j, k] in &triangles[start..end] {
+            let a = pv[i as usize];
+            let b = pv[j as usize];
+            let c = pv[k as usize];
+
+            let Some(n) = (b - a).cross(&(c - a)).try_normalize(1e-300) else {
+                thickness.push(f64::NAN); // triángulo degenerado
+                continue;
+            };
+            let centroid = Parry3dPoint::from((a.coords + b.coords + c.coords) / 3.0);
+            let ray = Ray::new(centroid - n * eps, -n);
+
+            let t = match mesh.cast_local_ray(&ray, f64::MAX, false) {
+                Some(t) => t + eps,
+                None => f64::NAN,
+            };
+            thickness.push(t);
+        }
+
+        Distribution::new(thickness)
+    }
+
+    fn get_parry3d_vertices(vertices: &[Point]) -> Vec<Parry3dPoint<f64>> {
+        vertices.iter().map(|p| Parry3dPoint::new(p.x, p.y, p.z)).collect()
+    }
+
+    fn get_epsilon(pv: &[Parry3dPoint<f64>]) -> f64 {
+        let mut min = [f64::MAX; 3];
+        let mut max = [f64::MIN; 3];
+
+        for p in pv {
+            for k in 0..3 {
+                min[k] = min[k].min(p[k]);
+                max[k] = max[k].max(p[k]);
+            }
+        }
+
+        let diag = (0..3).map(|k| (max[k] - min[k]).powi(2)).sum::<f64>().sqrt();
+        let max_abs = (0..3).map(|k| min[k].abs().max(max[k].abs())).fold(0.0, f64::max);
+
+        1e-9 * diag.max(max_abs)
+    }
+
+
     pub fn get_region_name(&self) -> &str {
         &self.name
     }
@@ -231,6 +293,7 @@ impl RegionGeometry {
         self.dihedral_deg.get_frequency(degrees)
     }
 
+
     pub fn get_curvature_count(&self) -> usize {
         self.curvature.len()
     }
@@ -261,6 +324,39 @@ impl RegionGeometry {
 
     pub fn get_fraction_curvature_below(&self, x: f64) -> usize {
         self.curvature.fraction_below(x)
+    }
+
+
+    pub fn get_triangle_thickness_count(&self) -> usize {
+        self.thickness.len()
+    }
+
+    pub fn get_nonfinite_triangle_thickness_count(&self) -> usize {
+        self.thickness.n_nonfinite()
+    }
+
+    pub fn get_avg_thickness(&self) -> f64 {
+        self.thickness.avg()
+    }
+
+    pub fn get_median_thickness(&self) -> f64 {
+        self.thickness.median()
+    }
+
+    pub fn get_min_thickness(&self) -> f64 {
+        self.thickness.min()
+    }
+
+    pub fn get_max_thickness(&self) -> f64 {
+        self.thickness.max()
+    }
+
+    pub fn get_quantile_thickness(&self, q: usize) -> Result<f64, AnalysisError> {
+        self.thickness.quantile(q)
+    }
+
+    pub fn get_fraction_thickness_below(&self, x: f64) -> usize {
+        self.thickness.fraction_below(x)
     }
 } 
 
@@ -296,8 +392,32 @@ mod tests {
         (vertices, triangles)
     }
 
-    fn unit_cube_geometry() -> RegionGeometry {
-        let (vertices, triangles) = unit_cube_data();
+    //box with diferent length axis, x=1, y=2, z=3
+    fn box_data() -> (Vec<Point>, Vec<[u32; 3]>) {
+        let vertices = vec![
+            Point::new(0.0, 0.0, 0.0), // 0
+            Point::new(1.0, 0.0, 0.0), // 1
+            Point::new(1.0, 2.0, 0.0), // 2
+            Point::new(0.0, 2.0, 0.0), // 3
+            Point::new(0.0, 0.0, 3.0), // 4
+            Point::new(1.0, 0.0, 3.0), // 5
+            Point::new(1.0, 2.0, 3.0), // 6
+            Point::new(0.0, 2.0, 3.0), // 7
+        ];
+
+        let triangles = vec![
+            [0, 2, 1], [0, 3, 2], // (z = 0)
+            [4, 5, 6], [4, 6, 7], // (z = 1)
+            [0, 1, 5], [0, 5, 4], // (y = 0)
+            [3, 7, 6], [3, 6, 2], // (y = 1)
+            [0, 4, 7], [0, 7, 3], // (x = 0)
+            [1, 2, 6], [1, 6, 5], // (x = 1)
+        ];
+
+        (vertices, triangles)
+    }
+
+    fn geometry(vertices: Vec<Point>, triangles: Vec<[u32; 3]>) -> RegionGeometry {
 
         // La topología se construye desde un SurfaceMesh real
         let mut mesh = SurfaceMesh::new();
@@ -309,16 +429,26 @@ mod tests {
         }
         let topology = Topology::new(&mesh);
 
-        let region = Region::new(&String::from("cube"), 0, triangles.len() as u32);
+        let region = Region::new(&String::from("body"), 0, triangles.len() as u32);
 
         RegionGeometry::new(&vertices, &triangles, &region, &topology)
             .expect("Error produced when creating the RegionGeometry")
     }
 
+    fn unit_cube_geometry() -> RegionGeometry {
+        let (vertices, triangles) = unit_cube_data();
+        geometry(vertices, triangles)
+    }
+
+    fn box_geometry() -> RegionGeometry {
+        let (vertices, triangles) = box_data();
+        geometry(vertices, triangles)
+    }
+
     #[test]
     fn test_region_name_is_correct() {
         let geom = unit_cube_geometry();
-        assert_eq!(geom.get_region_name(), "cube");
+        assert_eq!(geom.get_region_name(), "body");
     }
 
     #[test]
@@ -374,7 +504,7 @@ mod tests {
         assert!(geom.get_quantile_edge(101).is_err());
     }
 
- #[test]
+    #[test]
     fn test_fraction_edge_returns_fraction_edge_properly() {
         let geom = unit_cube_geometry();
 
@@ -587,6 +717,70 @@ mod tests {
         assert_eq!(geom.get_fraction_curvature_below(100.0), 0);
         assert_eq!(geom.get_fraction_curvature_below(191.0), 100);
         Ok(())
+    }
+
+
+    fn test_cube_thickness_count() {
+        let geom = box_geometry();
+        assert_eq!(geom.get_triangle_thickness_count(), 12);
+        assert_eq!(geom.get_nonfinite_triangle_thickness_count(), 0);
+    }
+
+    #[test]
+    fn test_cube_thickness_stats() {
+        let geom = box_geometry();
+
+        assert!((geom.get_min_thickness() - 1.0).abs() < TOLERANCE);
+        assert!((geom.get_max_thickness() - 3.0).abs() < TOLERANCE);
+
+        // 4 thicknesss of distance 1, 2 and 3
+        let expected_avg = ((1.0 * 4.0) + (2.0 * 4.0) + (3.0 * 4.0)) / 12.0;
+        assert!((geom.get_avg_thickness() - expected_avg).abs() < TOLERANCE);
+
+        // Ordered: 4 times 1, 4 times 2, 4 times 3, median falls into 2
+        assert!((geom.get_median_thickness() - 2.0).abs() < TOLERANCE);
+    }
+
+    #[test]
+    fn test_quantile_thickness_returns_quantiles_properly() -> Result<(), AnalysisError>{
+        let geom = box_geometry();
+
+        // lower 33% of thicknesss length is 1
+        assert!((geom.get_quantile_thickness(0)? - 1.0).abs() < TOLERANCE);
+        assert!((geom.get_quantile_thickness(10)? - 1.0).abs() < TOLERANCE);
+        assert!((geom.get_quantile_thickness(30)? - 1.0).abs() < TOLERANCE);
+    
+        // middle 33% of thicknesss length is 2
+        assert!((geom.get_quantile_thickness(37)? - 2.0).abs() < TOLERANCE);
+        assert!((geom.get_quantile_thickness(50)? - 2.0).abs() < TOLERANCE);
+        assert!((geom.get_quantile_thickness(65)? - 2.0).abs() < TOLERANCE);
+
+        // upper 33% of thickness length is 3
+        assert!((geom.get_quantile_thickness(73)? - 3.0).abs() < TOLERANCE);
+        assert!((geom.get_quantile_thickness(85)? - 3.0).abs() < TOLERANCE);
+        assert!((geom.get_quantile_thickness(95)? - 3.0).abs() < TOLERANCE);
+        
+        Ok(())
+    }
+
+    #[test]
+    fn test_quantile_thickness_out_of_range() {
+        let geom = box_geometry();
+        assert!(geom.get_quantile_thickness(101).is_err());
+    }
+
+    #[test]
+    fn test_fraction_thickness_returns_fraction_thickness_properly() {
+        let geom = box_geometry();
+
+        // There are now thicknesss shorter than 0.5
+        assert_eq!(geom.get_fraction_thickness_below(0.5), 0);
+
+        // 1.2 between 1.0 y sqrt(2): only 12 thicknesss of length 1
+        assert_eq!(geom.get_fraction_thickness_below(2.5), 66);
+
+        // No thicknesss with length over 4
+        assert_eq!(geom.get_fraction_thickness_below(4.0), 100);
     }
 }
 

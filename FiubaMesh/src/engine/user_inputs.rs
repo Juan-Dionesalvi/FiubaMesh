@@ -12,7 +12,7 @@ pub struct UserInputs {
 
 
 impl UserInputs {
-    pub fn new(final_layer_thickness_given: Option<f64>, initial_layer_thickness_given: Option<f64>, n_layers: usize, expansion_ratio: f64) -> Result<UserInputs, EngineError> {
+    pub fn new(initial_layer_thickness_given: Option<f64>, final_layer_thickness_given: Option<f64>, n_layers: usize, expansion_ratio: f64) -> Result<UserInputs, EngineError> {
         let expansion_ratio = expansion_ratio.ensure_positive_finite("Expansion ratio")?;
         let final_layer_thickness_given = final_layer_thickness_given.ensure_positive_finite("Final layer thickness")?;
         let initial_layer_thickness_given = initial_layer_thickness_given.ensure_positive_finite("Initial layer thickness")?;
@@ -73,7 +73,7 @@ mod tests {
     
     #[test]
     fn user_inputs_gets_succesfully_created_with_initial_thickness() {
-        let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
+        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the struct to store the user inputs with an initial thickness: {error}"),
         };
@@ -90,7 +90,7 @@ mod tests {
     
     #[test]
     fn user_inputs_gets_succesfully_created_with_final_thickness() {
-        let user_inputs = match UserInputs::new(Some(VALID_FINAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
+        let user_inputs = match UserInputs::new(None, Some(VALID_FINAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the struct to store the user inputs with a final thickness: {error}"),
         };
@@ -107,7 +107,7 @@ mod tests {
     
     #[test]
     fn can_create_user_inputs_with_a_single_layer() {
-        let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), 1, VALID_EXPANSION_RATIO) {
+        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, 1, VALID_EXPANSION_RATIO) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the struct to store the user inputs with one layer: {error}"),
         };
@@ -120,7 +120,7 @@ mod tests {
     
     #[test]
     fn can_not_provide_both_initial_and_final_thickness() {
-        let result = UserInputs::new(Some(VALID_FINAL_THICKNESS), Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO);
+        let result = UserInputs::new(Some(VALID_INITIAL_THICKNESS), Some(VALID_FINAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO);
         
         assert!(matches!(result, Err(EngineError::InvalidLayerInputs)));
     } 
@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn n_layers_must_be_greater_than_one() {
-        let result = UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), 0, VALID_EXPANSION_RATIO);
+        let result = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, 0, VALID_EXPANSION_RATIO);
 
         assert!(matches!(result, Err(EngineError::InvalidAmountOfLayers)));
     }
@@ -144,7 +144,7 @@ mod tests {
         let invalid_ratios = [1.0, 0.95, 0.0, -1.2, f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
 
         for &ratio in &invalid_ratios {
-            let result = UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, ratio);
+            let result = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, ratio);
             assert!(result.is_err(), "This expansion ratio was supposed to raise an error: {ratio}");
         }
     }
@@ -154,7 +154,7 @@ mod tests {
         let invalid_thicknesses = [0.0, -0.5, f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
 
         for &thickness in &invalid_thicknesses {
-            let result = UserInputs::new(None, Some(thickness), VALID_N_LAYERS, VALID_EXPANSION_RATIO);
+            let result = UserInputs::new(Some(thickness), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO);
             assert!(result.is_err(), "This initial thickness was supposed to raise an error: {thickness}");
         }
     }
@@ -164,7 +164,7 @@ mod tests {
         let invalid_thicknesses = [0.0, -0.5, f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
 
         for &thickness in &invalid_thicknesses {
-            let result = UserInputs::new(Some(thickness), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO);
+            let result = UserInputs::new(None, Some(thickness), VALID_N_LAYERS, VALID_EXPANSION_RATIO);
             assert!(result.is_err(), "This initial thickness was supposed to raise an error: {thickness}");
         }
     }

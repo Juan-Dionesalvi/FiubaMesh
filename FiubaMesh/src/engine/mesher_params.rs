@@ -199,7 +199,7 @@ mod tests {
     
     #[test]
     fn mesher_params_get_succesfully_created() {
-        let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
+        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the user inputs needed for the test: {error}")
         };
@@ -226,7 +226,7 @@ mod tests {
     
     #[test]
     fn can_not_create_with_an_empty_bounding_box() {
-        let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
+        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
         };
@@ -242,7 +242,7 @@ mod tests {
     
     #[test]
     fn can_not_create_with_invalid_total_thickness() {
-        let user_inputs = match UserInputs::new(None, Some(0.2), 10, 1.5) {
+        let user_inputs = match UserInputs::new(Some(0.2), None, 10, 1.5) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
         };

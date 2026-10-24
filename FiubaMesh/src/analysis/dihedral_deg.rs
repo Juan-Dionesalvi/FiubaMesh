@@ -125,8 +125,8 @@ mod tests {
     #[test]
     fn test_cube_dihedral_bin_and_finite() {
         let report = unit_cube_report();
-        assert_eq!(report.get_dihedral_bin(), 5);
-        assert_eq!(report.get_nonfinite_dihedral_count(), 0);
+        assert_eq!(report.get_dihedral_deg().get_bin(), 5);
+        assert_eq!(report.get_dihedral_deg().get_nonfinite_count(), 0);
     }
 
     #[test]
@@ -135,9 +135,9 @@ mod tests {
         let sqrt2 = 2.0_f64.sqrt();
 
         // report: weight(90) = 12 * 1, weight(0) = 6 * sqrt(2)
-        assert!((report.get_dihedral_frequency(90) - 12.0).abs() < TOLERANCE);
-        assert!((report.get_dihedral_frequency(0) - 6.0 * sqrt2).abs() < TOLERANCE);
-        assert!(report.get_dihedral_frequency(180) == 0.0);
+        assert!((report.get_dihedral_deg().get_frequency(90) - 12.0).abs() < TOLERANCE);
+        assert!((report.get_dihedral_deg().get_frequency(0) - 6.0 * sqrt2).abs() < TOLERANCE);
+        assert!(report.get_dihedral_deg().get_frequency(180) == 0.0);
     }
 
 }

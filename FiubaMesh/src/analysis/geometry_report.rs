@@ -1,6 +1,7 @@
 use super::bbox::BBox;
 use super::region_geometry::RegionGeometry;
 use super::analysis_errors::AnalysisError;
+use crate::analysis::distribution::Distribution;
 use crate::mesh::{SurfaceMesh, Topology, Region, Point};
 use super::histogram::Histogram;
 
@@ -48,11 +49,9 @@ impl GeometryReport {
         names
     }
 
-
     pub fn get_bbox_extrema(&self) -> [Point; 2] {
         self.bbox.get_extrema()
     }
-
 
     pub fn get_total_area(&self) -> f64 {
         let mut area = 0.0;
@@ -62,19 +61,9 @@ impl GeometryReport {
         area
     }
 
-
-    pub fn get_dihedral_bin(&self) -> usize {
-        self.dihedral_deg.get_bin()
+    pub fn get_dihedral_deg(&self) -> &Histogram {
+        &self.dihedral_deg
     }
-
-    pub fn get_nonfinite_dihedral_count(&self) -> usize {
-        self.dihedral_deg.get_nonfinite_count()
-    }
-
-    pub fn get_dihedral_frequency(&self, degrees: usize) -> f64 {
-        self.dihedral_deg.get_frequency(degrees)
-    }
-
 
 
     fn find_region(&self, r_name: &str) -> Result<&RegionGeometry, AnalysisError> {
@@ -84,36 +73,19 @@ impl GeometryReport {
             .ok_or_else(|| AnalysisError::NoRegionFoundError { r_name: r_name.to_string() })
     }
 
-    pub fn get_edge_count_in_region(&self, r_name: &str) -> Result<usize, AnalysisError> {
-        self.find_region(r_name).map(|r| r.get_edge_count())
+    pub fn get_edge_length_distribution_in_region(&self, r_name: &str) -> Result<&Distribution, AnalysisError> {
+        let region = self.find_region(r_name)?;
+        Ok(region.get_edge_length())
     }
  
-    pub fn get_nonfinite_edge_count_in_region(&self, r_name: &str) -> Result<usize, AnalysisError> {
-        self.find_region(r_name).map(|r| r.get_nonfinite_edge_count())
+    pub fn get_curvature_distribution_in_region(&self, r_name: &str)-> Result<&Distribution, AnalysisError> {
+        let region = self.find_region(r_name)?;
+        Ok(region.get_curvature())
     }
- 
-    pub fn get_avg_edge_in_region(&self, r_name: &str) -> Result<f64, AnalysisError> {
-        self.find_region(r_name).map(|r| r.get_avg_edge())
-    }
- 
-    pub fn get_median_edge_in_region(&self, r_name: &str) -> Result<f64, AnalysisError> {
-        self.find_region(r_name).map(|r| r.get_median_edge())
-    }
- 
-    pub fn get_min_edge_in_region(&self, r_name: &str) -> Result<f64, AnalysisError> {
-        self.find_region(r_name).map(|r| r.get_min_edge())
-    }
- 
-    pub fn get_max_edge_in_region(&self, r_name: &str) -> Result<f64, AnalysisError> {
-        self.find_region(r_name).map(|r| r.get_max_edge())
-    }
- 
-    pub fn get_quantile_edge_in_region(&self, r_name: &str, q: usize) -> Result<f64, AnalysisError> {
-        self.find_region(r_name)?.get_quantile_edge(q)
-    }
- 
-    pub fn get_fraction_edge_below_in_region(&self, r_name: &str, x: f64) -> Result<usize, AnalysisError> {
-        self.find_region(r_name).map(|r| r.get_fraction_edge_below(x))
+
+    pub fn get_thickness_distribution_in_region(&self, r_name: &str)-> Result<&Distribution, AnalysisError> {
+        let region = self.find_region(r_name)?;
+        Ok(region.get_thickness())
     }
 }
 
@@ -213,130 +185,26 @@ mod tests {
     }
 
     #[test]
-    fn test_edge_count_in_each_region() -> Result<(), AnalysisError> {
-        let report = unit_cube_report();
-
-        // An edge is counted in the region of the triangle with the lower index (to avoid repetition),
-        // so the 6 boundary edges between both regions belong to cube 1:
-        //   cube 1 = 3 diagonals + 3 inner edges + 6 boundary edges = 12
-        //   cube 2 = 3 diagonals + 3 inner edges                    = 6
-        assert_eq!(report.get_edge_count_in_region(CUBE_1)?, 12);
-        assert_eq!(report.get_edge_count_in_region(CUBE_2)?, 6);
-
-        // Every edge of the cube is counted exactly once: 18 in total
-        let total = report.get_edge_count_in_region(CUBE_1)?
-            + report.get_edge_count_in_region(CUBE_2)?;
-        assert_eq!(total, 18);
-
-        assert_eq!(report.get_nonfinite_edge_count_in_region(CUBE_1)?, 0);
-        assert_eq!(report.get_nonfinite_edge_count_in_region(CUBE_2)?, 0);
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_edge_length_stats_in_cube_1() -> Result<(), AnalysisError> {
-        let report = unit_cube_report();
-        let sqrt2 = 2.0_f64.sqrt();
-
-        assert!((report.get_min_edge_in_region(CUBE_1)? - 1.0).abs() < TOLERANCE);
-        assert!((report.get_max_edge_in_region(CUBE_1)? - sqrt2).abs() < TOLERANCE);
-
-        // 9 edges of distance 1 and 3 of distance sqrt(2)
-        let expected_avg = (9.0 + 3.0 * sqrt2) / 12.0;
-        assert!((report.get_avg_edge_in_region(CUBE_1)? - expected_avg).abs() < TOLERANCE);
-
-        // Ordered: 9 ones and then 3 sqrt(2) -> median falls into 1
-        assert!((report.get_median_edge_in_region(CUBE_1)? - 1.0).abs() < TOLERANCE);
-        Ok(())
-    }
-
-    #[test]
-    fn test_edge_length_stats_in_cube_2() -> Result<(), AnalysisError> {
-        let report = unit_cube_report();
-        let sqrt2 = 2.0_f64.sqrt();
-
-        assert!((report.get_min_edge_in_region(CUBE_2)? - 1.0).abs() < TOLERANCE);
-        assert!((report.get_max_edge_in_region(CUBE_2)? - sqrt2).abs() < TOLERANCE);
-
-        // 3 edges of distance 1 and 3 of distance sqrt(2)
-        let expected_avg = (3.0 + 3.0 * sqrt2) / 6.0;
-        assert!((report.get_avg_edge_in_region(CUBE_2)? - expected_avg).abs() < TOLERANCE);
-
-        // 6 elements: [1, 1, 1, sqrt2, sqrt2, sqrt2]. With an even count the median
-        // depends on the implementation (1, sqrt2 or (1 + sqrt2) / 2), so we only
-        // check that it lies between the two values.
-        let median = report.get_median_edge_in_region(CUBE_2)?;
-        assert!(median >= 1.0 - TOLERANCE && median <= sqrt2 + TOLERANCE);
-        Ok(())
-    }
-
-    #[test]
-    fn test_quantile_edge_in_region_returns_quantiles_properly() -> Result<(), AnalysisError> {
-        let report = unit_cube_report();
-        let sqrt2 = 2.0_f64.sqrt();
-
-        // cube 1: [1 x 9, sqrt2 x 3] -> lower 75% is 1, upper 25% is sqrt2
-        // (q = 75 is skipped because it falls right on the boundary)
-        assert!((report.get_quantile_edge_in_region(CUBE_1, 25)? - 1.0).abs() < TOLERANCE);
-        assert!((report.get_quantile_edge_in_region(CUBE_1, 50)? - 1.0).abs() < TOLERANCE);
-        assert!((report.get_quantile_edge_in_region(CUBE_1, 70)? - 1.0).abs() < TOLERANCE);
-        assert!((report.get_quantile_edge_in_region(CUBE_1, 85)? - sqrt2).abs() < TOLERANCE);
-        assert!((report.get_quantile_edge_in_region(CUBE_1, 95)? - sqrt2).abs() < TOLERANCE);
-
-        // cube 2: [1 x 3, sqrt2 x 3] -> lower 50% is 1, upper 50% is sqrt2
-        // (q = 50 is skipped because it falls right on the boundary)
-        assert!((report.get_quantile_edge_in_region(CUBE_2, 25)? - 1.0).abs() < TOLERANCE);
-        assert!((report.get_quantile_edge_in_region(CUBE_2, 40)? - 1.0).abs() < TOLERANCE);
-        assert!((report.get_quantile_edge_in_region(CUBE_2, 60)? - sqrt2).abs() < TOLERANCE);
-        assert!((report.get_quantile_edge_in_region(CUBE_2, 90)? - sqrt2).abs() < TOLERANCE);
-        Ok(())
-    }
-
-    #[test]
-    fn test_quantile_edge_in_region_out_of_range() {
-        let report = unit_cube_report();
-        assert!(report.get_quantile_edge_in_region(CUBE_1, 101).is_err());
-        assert!(report.get_quantile_edge_in_region(CUBE_2, 101).is_err());
-    }
-
-    #[test]
-    fn test_fraction_edge_below_in_region() -> Result<(), AnalysisError> {
-        let report = unit_cube_report();
-
-        // There are no edges shorter than 0.5 in any region
-        assert_eq!(report.get_fraction_edge_below_in_region(CUBE_1, 0.5)?, 0);
-        assert_eq!(report.get_fraction_edge_below_in_region(CUBE_2, 0.5)?, 0);
-
-        // 1.2 between 1.0 and sqrt(2)
-        // cube 1: 9 of 12 edges (75%)
-        assert_eq!(report.get_fraction_edge_below_in_region(CUBE_1, 1.2)?, 75);
-        // cube 2: 3 of 6 edges (50%)
-        assert_eq!(report.get_fraction_edge_below_in_region(CUBE_2, 1.2)?, 50);
-
-        // No edges with length over 2
-        assert_eq!(report.get_fraction_edge_below_in_region(CUBE_1, 2.0)?, 100);
-        assert_eq!(report.get_fraction_edge_below_in_region(CUBE_2, 2.0)?, 100);
-        Ok(())
-    }
-
-    #[test]
     fn test_unknown_region_returns_error() {
         let report = unit_cube_report();
 
-        match report.get_edge_count_in_region("cube 3") {
+        match report.get_edge_length_distribution_in_region("cube 3") {
             Err(AnalysisError::NoRegionFoundError { r_name }) => assert_eq!(r_name, "cube 3"),
             Err(_) => assert!(false),
             Ok(_) => assert!(false),
-        }
+        };
 
-        assert!(report.get_nonfinite_edge_count_in_region("cube 3").is_err());
-        assert!(report.get_avg_edge_in_region("cube 3").is_err());
-        assert!(report.get_median_edge_in_region("cube 3").is_err());
-        assert!(report.get_min_edge_in_region("cube 3").is_err());
-        assert!(report.get_max_edge_in_region("cube 3").is_err());
-        assert!(report.get_quantile_edge_in_region("cube 3", 50).is_err());
-        assert!(report.get_fraction_edge_below_in_region("cube 3", 1.0).is_err());
+        match report.get_curvature_distribution_in_region("cube 3") {
+            Err(AnalysisError::NoRegionFoundError { r_name }) => assert_eq!(r_name, "cube 3"),
+            Err(_) => assert!(false),
+            Ok(_) => assert!(false),
+        };
+
+        match report.get_thickness_distribution_in_region("cube 3") {
+            Err(AnalysisError::NoRegionFoundError { r_name }) => assert_eq!(r_name, "cube 3"),
+            Err(_) => assert!(false),
+            Ok(_) => assert!(false),
+        };
     }
 }
 

@@ -240,19 +240,20 @@ mod tests {
         let region = Region::new(&"reguin".to_string(), 0, triangles.len() as u32);
 
         let geom = RegionGeometry::new(&vertices, &triangles, &region, &topology)?;
+        let curvature = geom.get_curvature();
         
         // centroide1 = (1/3, 1/3, 0)
         // centroide2 = (1/3, 0, 1/3)
         // distance = sqrt((0)^2 + (-1/3)^2 + (1/3)^2) = sqrt(2) / 3
         let expected_curvature = 90.0 / (2.0_f64.sqrt() / 3.0);
 
-        assert_eq!(geom.get_curvature_count(), 2);
-        assert_eq!(geom.get_nonfinite_curvature_count(), 0);
-        assert!((geom.get_avg_curvature() - expected_curvature).abs() < 1e-13);
-        assert_eq!(geom.get_min_curvature() - geom.get_max_curvature(), 0.0);
-        assert_eq!(geom.get_quantile_curvature(50).unwrap(), geom.get_median_curvature());
-        assert_eq!(geom.get_fraction_curvature_below(100.0), 0);
-        assert_eq!(geom.get_fraction_curvature_below(191.0), 100);
+        assert_eq!(curvature.len(), 2);
+        assert_eq!(curvature.n_nonfinite(), 0);
+        assert!((curvature.avg() - expected_curvature).abs() < 1e-13);
+        assert_eq!(curvature.min() - curvature.max(), 0.0);
+        assert_eq!(curvature.quantile(50).unwrap(), curvature.median());
+        assert_eq!(curvature.fraction_below(100.0), 0);
+        assert_eq!(curvature.fraction_below(191.0), 100);
         Ok(())
     }
 }

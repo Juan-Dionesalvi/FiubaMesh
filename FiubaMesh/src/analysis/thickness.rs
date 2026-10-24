@@ -124,43 +124,46 @@ mod tests {
     #[test]
     fn test_cube_thickness_count() {
         let geom = box_geometry();
-        assert_eq!(geom.get_triangle_thickness_count(), 12);
-        assert_eq!(geom.get_nonfinite_triangle_thickness_count(), 0);
+        let thickness = geom.get_thickness();
+        assert_eq!(thickness.len(), 12);
+        assert_eq!(thickness.n_nonfinite(), 0);
     }
 
     #[test]
     fn test_cube_thickness_stats() {
         let geom = box_geometry();
+        let thickness = geom.get_thickness();
 
-        assert!((geom.get_min_thickness() - 1.0).abs() < TOLERANCE);
-        assert!((geom.get_max_thickness() - 3.0).abs() < TOLERANCE);
+        assert!((thickness.min() - 1.0).abs() < TOLERANCE);
+        assert!((thickness.max() - 3.0).abs() < TOLERANCE);
 
         // 4 thicknesss of distance 1, 2 and 3
         let expected_avg = ((1.0 * 4.0) + (2.0 * 4.0) + (3.0 * 4.0)) / 12.0;
-        assert!((geom.get_avg_thickness() - expected_avg).abs() < TOLERANCE);
+        assert!((thickness.avg() - expected_avg).abs() < TOLERANCE);
 
         // Ordered: 4 times 1, 4 times 2, 4 times 3, median falls into 2
-        assert!((geom.get_median_thickness() - 2.0).abs() < TOLERANCE);
+        assert!((thickness.median() - 2.0).abs() < TOLERANCE);
     }
 
     #[test]
     fn test_quantile_thickness_returns_quantiles_properly() -> Result<(), AnalysisError>{
         let geom = box_geometry();
+        let thickness = geom.get_thickness();
 
         // lower 33% of thicknesss length is 1
-        assert!((geom.get_quantile_thickness(0)? - 1.0).abs() < TOLERANCE);
-        assert!((geom.get_quantile_thickness(10)? - 1.0).abs() < TOLERANCE);
-        assert!((geom.get_quantile_thickness(30)? - 1.0).abs() < TOLERANCE);
+        assert!((thickness.quantile(0)? - 1.0).abs() < TOLERANCE);
+        assert!((thickness.quantile(10)? - 1.0).abs() < TOLERANCE);
+        assert!((thickness.quantile(30)? - 1.0).abs() < TOLERANCE);
     
         // middle 33% of thicknesss length is 2
-        assert!((geom.get_quantile_thickness(37)? - 2.0).abs() < TOLERANCE);
-        assert!((geom.get_quantile_thickness(50)? - 2.0).abs() < TOLERANCE);
-        assert!((geom.get_quantile_thickness(65)? - 2.0).abs() < TOLERANCE);
+        assert!((thickness.quantile(37)? - 2.0).abs() < TOLERANCE);
+        assert!((thickness.quantile(50)? - 2.0).abs() < TOLERANCE);
+        assert!((thickness.quantile(65)? - 2.0).abs() < TOLERANCE);
 
         // upper 33% of thickness length is 3
-        assert!((geom.get_quantile_thickness(73)? - 3.0).abs() < TOLERANCE);
-        assert!((geom.get_quantile_thickness(85)? - 3.0).abs() < TOLERANCE);
-        assert!((geom.get_quantile_thickness(95)? - 3.0).abs() < TOLERANCE);
+        assert!((thickness.quantile(73)? - 3.0).abs() < TOLERANCE);
+        assert!((thickness.quantile(85)? - 3.0).abs() < TOLERANCE);
+        assert!((thickness.quantile(95)? - 3.0).abs() < TOLERANCE);
         
         Ok(())
     }
@@ -168,20 +171,22 @@ mod tests {
     #[test]
     fn test_quantile_thickness_out_of_range() {
         let geom = box_geometry();
-        assert!(geom.get_quantile_thickness(101).is_err());
+        let thickness = geom.get_thickness();
+        assert!(thickness.quantile(101).is_err());
     }
 
     #[test]
     fn test_fraction_thickness_returns_fraction_thickness_properly() {
         let geom = box_geometry();
+        let thickness = geom.get_thickness();
 
         // There are now thicknesss shorter than 0.5
-        assert_eq!(geom.get_fraction_thickness_below(0.5), 0);
+        assert_eq!(thickness.fraction_below(0.5), 0);
 
         // 1.2 between 1.0 y sqrt(2): only 12 thicknesss of length 1
-        assert_eq!(geom.get_fraction_thickness_below(2.5), 66);
+        assert_eq!(thickness.fraction_below(2.5), 66);
 
         // No thicknesss with length over 4
-        assert_eq!(geom.get_fraction_thickness_below(4.0), 100);
+        assert_eq!(thickness.fraction_below(4.0), 100);
     }
 }

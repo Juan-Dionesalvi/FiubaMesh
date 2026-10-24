@@ -34,103 +34,16 @@ impl RegionGeometry {
         self.area
     }
 
-
-    pub fn get_edge_count(&self) -> usize {
-        self.edge_length.len()
+    pub fn get_edge_length(&self) -> &Distribution {
+        &self.edge_length
     }
 
-    pub fn get_nonfinite_edge_count(&self) -> usize {
-        self.edge_length.n_nonfinite()
+    pub fn get_curvature(&self) -> &Distribution {
+        &self.curvature
     }
 
-    pub fn get_avg_edge(&self) -> f64 {
-        self.edge_length.avg()
-    }
-
-    pub fn get_median_edge(&self) -> f64 {
-        self.edge_length.median()
-    }
-
-    pub fn get_min_edge(&self) -> f64 {
-        self.edge_length.min()
-    }
-
-    pub fn get_max_edge(&self) -> f64 {
-        self.edge_length.max()
-    }
-
-    pub fn get_quantile_edge(&self, q: usize) -> Result<f64, AnalysisError> {
-        self.edge_length.quantile(q)
-    }
-
-    pub fn get_fraction_edge_below(&self, x: f64) -> usize {
-        self.edge_length.fraction_below(x)
-    }
-
-
-    pub fn get_curvature_count(&self) -> usize {
-        self.curvature.len()
-    }
-
-    pub fn get_nonfinite_curvature_count(&self) -> usize {
-        self.curvature.n_nonfinite()
-    }
-
-    pub fn get_avg_curvature(&self) -> f64 {
-        self.curvature.avg()
-    }
-
-    pub fn get_median_curvature(&self) -> f64 {
-        self.curvature.median()
-    }
-
-    pub fn get_min_curvature(&self) -> f64 {
-        self.curvature.min()
-    }
-
-    pub fn get_max_curvature(&self) -> f64 {
-        self.curvature.max()
-    }
-
-    pub fn get_quantile_curvature(&self, q: usize) -> Result<f64, AnalysisError> {
-        self.curvature.quantile(q)
-    }
-
-    pub fn get_fraction_curvature_below(&self, x: f64) -> usize {
-        self.curvature.fraction_below(x)
-    }
-
-
-    pub fn get_triangle_thickness_count(&self) -> usize {
-        self.thickness.len()
-    }
-
-    pub fn get_nonfinite_triangle_thickness_count(&self) -> usize {
-        self.thickness.n_nonfinite()
-    }
-
-    pub fn get_avg_thickness(&self) -> f64 {
-        self.thickness.avg()
-    }
-
-    pub fn get_median_thickness(&self) -> f64 {
-        self.thickness.median()
-    }
-
-    pub fn get_min_thickness(&self) -> f64 {
-        self.thickness.min()
-    }
-
-    pub fn get_max_thickness(&self) -> f64 {
-        self.thickness.max()
-    }
-
-    pub fn get_quantile_thickness(&self, q: usize) -> Result<f64, AnalysisError> {
-        self.thickness.quantile(q)
-    }
-
-    pub fn get_fraction_thickness_below(&self, x: f64) -> usize {
-        self.thickness.fraction_below(x)
+    pub fn get_thickness(&self) -> &Distribution {
+        &self.thickness
     }
 } 
 
@@ -196,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn test_cube_area() {
+    fn test_cube_area_is_calculated_correctly() {
         let geom = unit_cube_geometry();
         assert!((geom.area - 6.0).abs() < TOLERANCE);
     }

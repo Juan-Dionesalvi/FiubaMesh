@@ -1,12 +1,22 @@
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
-use crate::mesh::Point;
+use crate::{analysis::distribution, mesh::Point};
 use std::ops::Range;
 
 use parry3d_f64::{math::Point as Parry3dPoint, query::{Ray, RayCast}, shape::TriMesh,};
 
-
 pub fn calculate_thickness(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Result<Distribution, AnalysisError> {
+    distance_to_nearest_surface_along_normal(vertices, triangles, range, -1.0)
+}
+
+pub fn calculate_gap(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Option<Distribution>{
+    match distance_to_nearest_surface_along_normal(vertices, triangles, range, 1.0) {
+        Ok(distribution) => Some(distribution),
+        Err(_) => None
+    }
+}
+
+pub fn distance_to_nearest_surface_along_normal(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, sign: f64) -> Result<Distribution, AnalysisError> {
     let start = range.start as usize;
     let end = range.end as usize;
     
@@ -17,7 +27,7 @@ pub fn calculate_thickness(vertices: &[Point], triangles: &[[u32; 3]], range: &R
 
     let eps = get_epsilon(pv);
 
-    let mut thickness = Vec::with_capacity(end - start);
+    let mut result = Vec::with_capacity(end - start);
 
     for &[i, j, k] in &triangles[start..end] {
         let a = pv[i as usize];
@@ -25,20 +35,22 @@ pub fn calculate_thickness(vertices: &[Point], triangles: &[[u32; 3]], range: &R
         let c = pv[k as usize];
 
         let Some(n) = (b - a).cross(&(c - a)).try_normalize(1e-300) else {
-            thickness.push(f64::NAN); // triángulo degenerado
+            result.push(f64::NAN); // triángulo degenerado
             continue;
         };
+
+        let direction = n * sign;
         let centroid = Parry3dPoint::from((a.coords + b.coords + c.coords) / 3.0);
-        let ray = Ray::new(centroid - n * eps, -n);
+        let ray = Ray::new(centroid + direction * eps, direction);
 
         let t = match mesh.cast_local_ray(&ray, f64::MAX, false) {
             Some(t) => t + eps,
             None => f64::NAN,
         };
-        thickness.push(t);
+        result.push(t);
     }
 
-    Distribution::new(thickness)
+    Distribution::new(result)
 }
 
 fn get_parry3d_vertices(vertices: &[Point]) -> Vec<Parry3dPoint<f64>> {
@@ -188,5 +200,143 @@ mod tests {
 
         // No thicknesss with length over 4
         assert_eq!(thickness.fraction_below(4.0), 100);
+    }
+
+    /// two boxes like the ones from the function box_data() 
+    /// moved in x so they are separated by a distnace d
+    /// all triangles belong to the same region 
+    fn two_boxes_data(d: f64) -> (Vec<Point>, Vec<[u32; 3]>) {
+        let (vertices, triangles) = box_data();
+        let dx = 1.0 + d; // the box has length 1 in x
+
+        let mut v = vertices.clone();
+        v.extend(vertices.iter().map(|p| Point::new(p.x + dx, p.y, p.z)));
+
+        let mut t = triangles.clone();
+        t.extend(triangles.iter().map(|&[a, b, c]| [a + 8, b + 8, c + 8]));
+
+        (v, t)
+    }
+
+    fn two_boxes_geometry(d: f64) -> RegionGeometry{
+        let (vertices, triangles) = two_boxes_data(d);
+        geometry(vertices, triangles)
+    } 
+
+
+    #[test]
+    fn test_gap_single_box_has_no_gap() -> Result<(), AnalysisError> {
+        let geom = box_geometry();
+        let gap = geom.get_gap();
+
+        assert!(gap.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn test_two_boxes_gap_stats() {
+        let d = 0.5;
+        let geom = two_boxes_geometry(d);
+        let gap = geom.get_gap().expect("Two boxes should have a gap");
+        
+        assert!((gap.min() - d).abs() < TOLERANCE);
+        assert!((gap.max() - d).abs() < TOLERANCE);
+        assert!((gap.avg() - d).abs() < TOLERANCE);
+        assert!((gap.median() - d).abs() < TOLERANCE);
+    }
+
+    #[test]
+    fn test_two_boxes_gap_scales_with_distance() {
+        for &d in &[1e-6, 1e-3, 0.5, 10.0] {
+            let geom = two_boxes_geometry(d);
+            let gap = geom.get_gap().expect("Two boxes should have a gap");
+
+            assert!((gap.min() - d).abs() < TOLERANCE, "failed with d = {d}");
+            assert!((gap.max() - d).abs() < TOLERANCE, "failed with d = {d}");
+        }
+    }
+
+    #[test]
+    fn test_two_boxes_quantile_and_fraction_gap() -> Result<(), AnalysisError> {
+        let geom = two_boxes_geometry(0.5);
+        let gap = geom.get_gap().expect("Two boxes should have a gap");
+
+        assert!((gap.quantile(0)? - 0.5).abs() < TOLERANCE);
+        assert!((gap.quantile(50)? - 0.5).abs() < TOLERANCE);
+        assert!((gap.quantile(100)? - 0.5).abs() < TOLERANCE);
+
+        assert_eq!(gap.fraction_below(0.4), 0);
+        assert_eq!(gap.fraction_below(0.6), 100);
+
+        Ok(())
+    }
+
+    fn four_boxes_data(d1: f64, d2: f64, d3: f64) -> (Vec<Point>, Vec<[u32; 3]>) {
+        let (vertices, triangles) = box_data();
+
+        let offsets = [0.0, 1.0 + d1, 2.0 + d1 + d2, 3.0 + d1 + d2 + d3];
+
+        let mut v = Vec::new();
+        let mut t = Vec::new();
+        for (i, dx) in offsets.iter().enumerate() {
+            let base = (i * 8) as u32;
+            v.extend(vertices.iter().map(|p| Point::new(p.x + dx, p.y, p.z)));
+            t.extend(triangles.iter().map(|&[a, b, c]| [a + base, b + base, c + base]));
+        }
+
+        (v, t)
+    }
+
+    // gaps: 0.5 (box 1-2), 1.0 (box 2-3), 2.0 (box 3-4)
+    fn four_boxes_geometry() -> RegionGeometry {
+        let (vertices, triangles) = four_boxes_data(0.5, 1.0, 2.0);
+        geometry(vertices, triangles)
+    }
+
+    #[test]
+    fn test_four_boxes_gap_count() {
+        let geom = four_boxes_geometry();
+        let gap = geom.get_gap().expect("Four boxes should have a gap");
+
+        // 4 facing triangles for each of the 3 gaps, the other 36 see nothing
+        assert_eq!(gap.len(), 12);
+        assert_eq!(gap.n_nonfinite(), 36);
+    }
+
+    #[test]
+    fn test_four_boxes_gap_stats() {
+        let geom = four_boxes_geometry();
+        let gap = geom.get_gap().expect("Four boxes should have a gap");
+
+        assert!((gap.min() - 0.5).abs() < TOLERANCE);
+        assert!((gap.max() - 2.0).abs() < TOLERANCE);
+
+        let expected_avg = ((0.5 * 4.0) + (1.0 * 4.0) + (2.0 * 4.0)) / 12.0;
+        assert!((gap.avg() - expected_avg).abs() < TOLERANCE);
+
+        assert!((gap.median() - 1.0).abs() < TOLERANCE);
+    }
+
+     #[test]
+    fn test_four_boxes_quantile() -> Result<(), AnalysisError> {
+        let geom = four_boxes_geometry();
+        let gap = geom.get_gap().expect("Four boxes should have a gap");
+
+        assert!((gap.quantile(10)? - 0.5).abs() < TOLERANCE);
+        assert!((gap.quantile(50)? - 1.0).abs() < TOLERANCE);
+        assert!((gap.quantile(90)? - 2.0).abs() < TOLERANCE);
+        Ok(())
+    }
+
+    #[test]
+    fn test_four_boxes_quantile_and_fraction_gap() -> Result<(), AnalysisError> {
+        let geom = four_boxes_geometry();
+        let gap = geom.get_gap().expect("Four boxes should have a gap");
+        
+        assert_eq!(gap.fraction_below(0.25), 0);
+        assert_eq!(gap.fraction_below(0.75), 33);
+        assert_eq!(gap.fraction_below(1.5), 66);
+        assert_eq!(gap.fraction_below(2.5), 100);
+        Ok(())
     }
 }

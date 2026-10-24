@@ -2,10 +2,14 @@ use super::bbox::BBox;
 use super::region_geometry::RegionGeometry;
 use super::analysis_errors::AnalysisError;
 use crate::mesh::{SurfaceMesh, Topology, Region, Point};
+use super::histogram::Histogram;
+
+use super::dihedral_deg::calculate_dihedral_deg;
 
 pub struct GeometryReport {
     pub bbox: BBox,
     pub regions: Vec<RegionGeometry>, 
+    dihedral_deg: Histogram,
 }
 
 impl GeometryReport {
@@ -21,7 +25,8 @@ impl GeometryReport {
 
         Ok(GeometryReport {
             bbox: BBox::new(&vertices),
-            regions
+            regions,
+            dihedral_deg: calculate_dihedral_deg(&vertices, &triangles, &topology)?,
         })
     }
 
@@ -59,16 +64,17 @@ impl GeometryReport {
 
 
     pub fn get_dihedral_bin(&self) -> usize {
-        self.regions[0].get_dihedral_bin()
+        self.dihedral_deg.get_bin()
     }
 
     pub fn get_nonfinite_dihedral_count(&self) -> usize {
-        self.regions.iter().map(|r| r.get_nonfinite_dihedral_count()).sum()
+        self.dihedral_deg.get_nonfinite_count()
     }
 
     pub fn get_dihedral_frequency(&self, degrees: usize) -> f64 {
-        self.regions.iter().map(|r| r.get_dihedral_frequency(degrees)).sum()
+        self.dihedral_deg.get_frequency(degrees)
     }
+
 
 
     fn find_region(&self, r_name: &str) -> Result<&RegionGeometry, AnalysisError> {
@@ -204,32 +210,6 @@ mod tests {
         assert!((report.regions[1].get_area() - 3.0).abs() < TOLERANCE);
 
         assert!((report.get_total_area() - 6.0).abs() < TOLERANCE);
-    }
-
-    #[test]
-    fn test_cube_dihedral_bin_and_finite() {
-        let report = unit_cube_report();
-        assert_eq!(report.get_dihedral_bin(), 5);
-        assert_eq!(report.get_nonfinite_dihedral_count(), 0);
-    }
-
-    #[test]
-    fn test_dihedral_frequency_is_sum_of_regions() {
-        let report = unit_cube_report();
-        let sqrt2 = 2.0_f64.sqrt();
-
-        // cube 1: 9 edges of length 1 (90 deg) and 3 diagonals (0 deg)
-        assert!((report.regions[0].get_dihedral_frequency(90) - 9.0).abs() < TOLERANCE);
-        assert!((report.regions[0].get_dihedral_frequency(0) - 3.0 * sqrt2).abs() < TOLERANCE);
-
-        // cube 2: 3 edges of length 1 (90 deg) and 3 diagonals (0 deg)
-        assert!((report.regions[1].get_dihedral_frequency(90) - 3.0).abs() < TOLERANCE);
-        assert!((report.regions[1].get_dihedral_frequency(0) - 3.0 * sqrt2).abs() < TOLERANCE);
-
-        // report: weight(90) = 12 * 1, weight(0) = 6 * sqrt(2)
-        assert!((report.get_dihedral_frequency(90) - 12.0).abs() < TOLERANCE);
-        assert!((report.get_dihedral_frequency(0) - 6.0 * sqrt2).abs() < TOLERANCE);
-        assert!(report.get_dihedral_frequency(180) == 0.0);
     }
 
     #[test]

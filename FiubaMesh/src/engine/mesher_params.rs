@@ -20,7 +20,7 @@ pub struct MesherParams {
 impl MesherParams {
     // Determines the free space between the STL and each face of the domain
     // as a multiple of the longest dimension of the STL.
-    const DOMAIN_MARGIN_FACTOR: f64 = 1.0;
+    const DOMAIN_MARGIN_FACTOR: f64 = 0.5;
             
     // Determines the amount of cells along the longest domain of the STL
     const BASE_N_CELLS: f64 = 50.0;
@@ -31,20 +31,118 @@ impl MesherParams {
     const MIN_RESOLVE_FEATURE_ANGLE: usize = 20;
     const MAX_RESOLVE_FEATURE_ANGLE: usize = 60;
         
-    const MAX_GLOBAL_CELLS: usize = 2_000_000;
+    const MAX_GLOBAL_CELLS: usize = 4_000_000;
+    
+    const STL_AREA: f64 = 0.03524719544;
+    const STL_VOLUME: f64 = 0.0009265894;
+    const CELLS_BETWEEN_LEVELS: f64 = 2.0;
     
     pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, EngineError> {
         let (initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) = user_inputs.get_values();
         
         let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers as f64, initial_layer_thickness);
     
-        let (bbox_min, bbox_max, max_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
-          
+        let (bbox_min, bbox_max, bbox_lengths, max_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
+        
+        println!("bbox_lengths: ({} {} {})", bbox_lengths[0], bbox_lengths[1], bbox_lengths[2]);
+        
+        let (domain_min, domain_max) = Self::build_domain(bbox_min, bbox_max, max_length);
+        
+        
+        let refined_cell_size = final_layer_thickness * 2.0;
+        
+        
         let margin = Self::DOMAIN_MARGIN_FACTOR * max_length;
         
-        let (base_cell_size, domain_min, domain_max, n_cells) = Self::build_domain(bbox_min, bbox_max, max_length, margin);
+        for refinement_level in 1..8 {
+            println!("===========================================================");
+            
+            println!("Refinement level: {}", refinement_level);
+            
+            let base_cell_size: f64 = refined_cell_size * 2.0_f64.powf(refinement_level as f64);
+            
+            let mut domain_min = [0.0; 3];
+            let mut domain_max = [0.0; 3];
+            let mut n_cells: [usize; 3] = [0,0,0];
+            let mut valid = true;
+            
+            for i in 0..3 {
+                let center = 0.5 * (bbox_min[i] + bbox_max[i]);
+                let wanted_length = (bbox_max[i] - bbox_min[i]) + 2.0 * margin;
+                
+                // The substraction prevents an extra cell if the division is exact
+                // and the floating point gives a result like 60.00000000000001
+                n_cells[i] = (wanted_length / base_cell_size - 1e-9).ceil() as usize;
+                
+                if n_cells[i] <= 6 {
+                    valid = false;
+                    break;
+                }
+                
+                let length = n_cells[i] as f64 * base_cell_size;
+                
+                domain_min[i] = center - length / 2.0;
+                domain_max[i] = center + length / 2.0;
+            }
+            
+            if !valid {
+                continue;
+            }
+            
+            let domain_volume = (domain_max[0] - domain_min[0]) * 
+                                (domain_max[1] - domain_min[1]) * 
+                                (domain_max[2] - domain_min[2]);
+            
+            let total_cells = (domain_volume - Self::STL_VOLUME) / (base_cell_size.powf(3.0)) 
+                            + (Self::CELLS_BETWEEN_LEVELS + n_layers as f64)
+                            * (Self::STL_AREA / refined_cell_size.powf(2.0)); 
+            
+            if total_cells > Self::MAX_GLOBAL_CELLS as f64 {
+                continue;
+            }
+            
+            println!("Total estimated cells(1): {}", total_cells);
+            
+// -------------------------------------------------------------------------------
+            
+            let base_cells: usize = n_cells.iter().product();
+            let surface_cells = Self::STL_AREA / refined_cell_size.powf(2.0);
+            let layer_cells = surface_cells * n_layers as f64;
+            let transition_cells = surface_cells * (4.0/3.0) * Self::CELLS_BETWEEN_LEVELS;
+            let total_cells = base_cells as f64 + layer_cells + transition_cells;
+            
+            println!("Total estimated cells(2): {}", total_cells);
+            
+            if total_cells > Self::MAX_GLOBAL_CELLS as f64 {
+                continue;
+            }
+            
+// -------------------------------------------------------------------------------
+            
+            let vertices = Self::get_vertices_in_block_mesh_order(domain_min, domain_max);
+            println!("Vertices: ");
+            for (i, v) in vertices.iter().enumerate() {
+                println!("  {}: ({} {} {})", i, v[0], v[1], v[2]);
+            }
+            
+            println!("Cells per axis: ({} {} {})", n_cells[0], n_cells[1], n_cells[2]);
+            
+            let mut inside_point = [0.0; 3];
+            for i in 0..3 {
+                inside_point[i] = domain_min[i] + (1.0 + 1.0 / 3.0) * base_cell_size;
+            }
+            println!("Inside_point: ({} {} {})", inside_point[0], inside_point[1], inside_point[2]);
+            
+        }
         
-        Self::check_base_cells(n_cells)?;
+        
+        
+        
+        
+        
+        let base_cell_size = 2.0;
+        let n_cells: [usize; 3] = [1,1,2];
+        //Self::check_base_cells(n_cells)?;
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
@@ -82,27 +180,21 @@ impl MesherParams {
         Ok(base_cells)
     }
     
-    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], max_length: f64, margin: f64) -> (f64, [f64; 3], [f64; 3], [usize; 3]) {
+    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], max_length: f64) -> ([f64; 3], [f64; 3]) {
+        let margin = Self::DOMAIN_MARGIN_FACTOR * max_length;
+        
         let mut domain_min = [0.0; 3];
         let mut domain_max = [0.0; 3];
-        let mut n_cells = [0 as usize; 3];
-        
-        let base_cell_size = (max_length + 2.0 * margin) / Self::BASE_N_CELLS;
         
         for i in 0..3 {
             let center = 0.5 * (bbox_min[i] + bbox_max[i]);
-            let wanted_length = (bbox_max[i] - bbox_min[i]) + 2.0 * margin;
+            let length = (bbox_max[i] - bbox_min[i]) + 2.0 * margin;
             
-            // The substraction prevents an extra cell if the division is exact
-            // and the floating point gives a result like 60.00000000000001
-            n_cells[i] = (wanted_length / base_cell_size - 1e-9).ceil() as usize;
-            
-            let length = n_cells[i] as f64 * base_cell_size;
             domain_min[i] = center - length / 2.0;
             domain_max[i] = center + length / 2.0;
         }
         
-        (base_cell_size, domain_min, domain_max, n_cells)
+        (domain_min, domain_max)
     }
 
     fn get_vertices_in_block_mesh_order(min: [f64;3], max: [f64; 3]) -> [[f64; 3]; 8] {
@@ -126,24 +218,24 @@ impl MesherParams {
         initial_layer_thickness * (expansion_ratio.powf(n_layers) - 1.0) / (expansion_ratio - 1.0)
     }
 
-    fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Result<([f64; 3], [f64; 3], f64), EngineError> {        
+    fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Result<([f64; 3], [f64; 3], [f64; 3], f64), EngineError> {        
         let bbox_min = [geometry_report.bbox.x_min, geometry_report.bbox.y_min, geometry_report.bbox.z_min];
         let bbox_max = [geometry_report.bbox.x_max, geometry_report.bbox.y_max, geometry_report.bbox.z_max];
         
-        let bbox_length = [bbox_max[0] - bbox_min[0],
+        let bbox_lengths = [bbox_max[0] - bbox_min[0],
                             bbox_max[1] - bbox_min[1],
                             bbox_max[2] - bbox_min[2]];
         
-        let max_length = bbox_length[0].max(bbox_length[1]).max(bbox_length[2]);
+        let max_length = bbox_lengths[0].max(bbox_lengths[1]).max(bbox_lengths[2]);
         
-        if bbox_length.iter().any(|&length| length <= 0.0) {
+        if bbox_lengths.iter().any(|&length| length <= 0.0) {
             return Err(EngineError::EmptyBoundingBox.into());
         } else if total_thickness > Self::MAX_TOTAL_THICKNESS_PERCENTAGE * max_length {
             let max_total_thickness_percentage = Self::MAX_TOTAL_THICKNESS_PERCENTAGE;
             return Err(EngineError::InvalidTotalThickness{ max_total_thickness_percentage });
         }
         
-        Ok((bbox_min, bbox_max, max_length))
+        Ok((bbox_min, bbox_max, bbox_lengths, max_length))
     }
 }
 

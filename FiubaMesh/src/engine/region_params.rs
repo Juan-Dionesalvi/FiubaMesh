@@ -65,9 +65,8 @@ impl RegionParams {
             
             // Subtracts the argument to max_level, returning zero in case of an underflow
             let min_bound = max_level.saturating_sub(Self::MAX_SEPARATION_TO_MAX_LEVEL);
-            let max_bound = max_level.saturating_sub(Self::MIN_SEPARATION_TO_MAX_LEVEL);
             
-            min_level = min_level.clamp(min_bound, max_bound);
+            min_level = min_level.clamp(min_bound, max_level);
             min_level = min_level.max(0);
             
             region_params.push(Self::new(region_name.clone(), min_level, max_level, n_layers));

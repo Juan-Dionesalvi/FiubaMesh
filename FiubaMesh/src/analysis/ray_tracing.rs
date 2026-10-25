@@ -1,12 +1,15 @@
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
-use crate::{analysis::distribution, mesh::Point};
+use crate::mesh::Point;
 use std::ops::Range;
 
 use parry3d_f64::{math::Point as Parry3dPoint, query::{Ray, RayCast}, shape::TriMesh,};
 
-pub fn calculate_thickness(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Result<Distribution, AnalysisError> {
-    distance_to_nearest_surface_along_normal(vertices, triangles, range, -1.0)
+pub fn calculate_thickness(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Option<Distribution> {
+    match distance_to_nearest_surface_along_normal(vertices, triangles, range, -1.0) {
+        Ok(distribution) => Some(distribution),
+        Err(_) => None
+    }
 }
 
 pub fn calculate_gap(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Option<Distribution>{
@@ -136,7 +139,10 @@ mod tests {
     #[test]
     fn test_cube_thickness_count() {
         let geom = box_geometry();
-        let thickness = geom.get_thickness();
+        let thickness = match geom.get_thickness() {
+            Some(dist) => dist,
+            None => panic!("The geometry has no thickness"), 
+        };
         assert_eq!(thickness.len(), 12);
         assert_eq!(thickness.n_nonfinite(), 0);
     }
@@ -144,7 +150,10 @@ mod tests {
     #[test]
     fn test_cube_thickness_stats() {
         let geom = box_geometry();
-        let thickness = geom.get_thickness();
+        let thickness = match geom.get_thickness() {
+            Some(dist) => dist,
+            None => panic!("The geometry has no thickness"), 
+        };
 
         assert!((thickness.min() - 1.0).abs() < TOLERANCE);
         assert!((thickness.max() - 3.0).abs() < TOLERANCE);
@@ -160,7 +169,10 @@ mod tests {
     #[test]
     fn test_quantile_thickness_returns_quantiles_properly() -> Result<(), AnalysisError>{
         let geom = box_geometry();
-        let thickness = geom.get_thickness();
+        let thickness = match geom.get_thickness() {
+            Some(dist) => dist,
+            None => panic!("The geometry has no thickness"), 
+        };
 
         // lower 33% of thicknesss length is 1
         assert!((thickness.quantile(0)? - 1.0).abs() < TOLERANCE);
@@ -183,14 +195,20 @@ mod tests {
     #[test]
     fn test_quantile_thickness_out_of_range() {
         let geom = box_geometry();
-        let thickness = geom.get_thickness();
+        let thickness = match geom.get_thickness() {
+            Some(dist) => dist,
+            None => panic!("The geometry has no thickness"), 
+        };
         assert!(thickness.quantile(101).is_err());
     }
 
     #[test]
     fn test_fraction_thickness_returns_fraction_thickness_properly() {
         let geom = box_geometry();
-        let thickness = geom.get_thickness();
+        let thickness = match geom.get_thickness() {
+            Some(dist) => dist,
+            None => panic!("The geometry has no thickness"), 
+        };
 
         // There are now thicknesss shorter than 0.5
         assert_eq!(thickness.fraction_below(0.5), 0);
@@ -200,6 +218,32 @@ mod tests {
 
         // No thicknesss with length over 4
         assert_eq!(thickness.fraction_below(4.0), 100);
+    }
+
+    fn square_data() -> (Vec<Point>, Vec<[u32; 3]>) {
+        let vertices = vec![
+            Point::new(0.0, 0.0, 0.0), // 0
+            Point::new(1.0, 0.0, 0.0), // 1
+            Point::new(1.0, 2.0, 0.0), // 2
+            Point::new(0.0, 2.0, 0.0), // 3
+        ];
+
+        let triangles = vec![
+            [0, 2, 1], [0, 3, 2], // (z = 0)
+        ];
+
+        (vertices, triangles)
+    }
+
+    fn no_thickness_geometry() -> RegionGeometry {
+        let (vertices, triangles) = square_data();
+        geometry(vertices, triangles)
+    }
+
+    #[test]
+    fn test_geometry_with_no_thickness_has_no_thickness() {
+        let geom = no_thickness_geometry();
+        assert!(geom.get_thickness().is_none());
     }
 
     /// two boxes like the ones from the function box_data() 

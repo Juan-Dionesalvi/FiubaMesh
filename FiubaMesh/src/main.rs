@@ -181,15 +181,17 @@ fn main() -> Result<(), GenericError> {
 
     let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
 
-    print_mesher_params(&mesher_params);
+    //print_mesher_params(&mesher_params);
 
     let out_dir = PathBuf::from("./case_openfoam");
-    let _ = write_case(&mesher_params, &path, &out_dir);
+    write_case(&mesher_params, &path, &out_dir)
+    .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
     
     if preguntar_masheado() {
         println!("Iniciando OpenFOAM...");
-        let _= run_case(&out_dir);
+        run_case(&out_dir)
+        .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
     } else {
         println!("Ejecución cancelada.Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
     }

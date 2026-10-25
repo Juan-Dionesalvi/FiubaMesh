@@ -57,6 +57,7 @@ fn limpiar_carpetas_procesadores(dir_case: &Path) -> Result<(), std::io::Error> 
     Ok(())
 }
 
+
 #[cfg(test)]
 pub fn verificar_entorno_openfoam() -> Result<(), std::io::Error> {
     Ok(())
@@ -64,6 +65,8 @@ pub fn verificar_entorno_openfoam() -> Result<(), std::io::Error> {
 
 #[cfg(not(test))]
 pub fn verificar_entorno_openfoam() -> Result<(), std::io::Error> {
+
+    
     let instruccion = "source /opt/openfoam14/etc/bashrc && echo $WM_PROJECT_VERSION";
     
     

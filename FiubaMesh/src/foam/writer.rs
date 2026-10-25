@@ -32,7 +32,10 @@ pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path) -> Res
     fs::write(system_dir.join("snappyHexMeshDict"), snappy_text)?;
     fs::write(system_dir.join("meshQualityDict"), mesh_quality_text)?;
     fs::write(system_dir.join("decomposeParDict"), decompose_text)?;
-    fs::copy(stl_file,out_dir.join("constant").join("triSurface"))?;
+    let trisurface_dir = out_dir.join("constant").join("triSurface");
+    fs::create_dir_all(&trisurface_dir)?;
+    let archivo_destino = trisurface_dir.join(stl_file.file_name().unwrap());
+    fs::copy(stl_file, archivo_destino)?;
 
     Ok(())
 }

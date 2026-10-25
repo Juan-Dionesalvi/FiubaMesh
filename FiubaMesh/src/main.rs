@@ -181,7 +181,7 @@ fn main() -> Result<(), GenericError> {
 
     let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
 
-    print_mesher_params(&mesher_params);
+    //print_mesher_params(&mesher_params);
 
     let out_dir = PathBuf::from("./case_openfoam");
     write_case(&mesher_params, &path, &out_dir)

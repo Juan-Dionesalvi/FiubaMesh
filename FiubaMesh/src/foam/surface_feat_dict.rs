@@ -25,11 +25,10 @@ FoamFile
 surfaces
 (
     "{}"
-    {{
-        extractionMethod    extractFromSurface;
-        includedAngle       {};
-    }}
 );
+
+// 2. Parámetros globales de extracción
+includedAngle       {};
 
 // ************************************************************************* //
 "#,

@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 use crate::engine::mesher_params::MesherParams;
+use crate::foam::control_dict::generar_control_dict;
 use super::block_mesh_dict::generar_block_mesh_dict;
 use super::surface_feat_dict::generar_surface_features_dict;
 use super::hex_mesh_dict::generar_snappy_hex_mesh_dict;
@@ -24,9 +25,10 @@ pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path) -> Res
     let snappy_text = generar_snappy_hex_mesh_dict(params,&stl_filename);
     let mesh_quality_text = generar_mesh_quality_dict();
     let decompose_text = generar_decompose_par_dict();
+    let control_dict_content = generar_control_dict();
     
 
-    
+    fs::write(system_dir.join("controlDict"), control_dict_content)?;
     fs::write(system_dir.join("blockMeshDict"), block_mesh_text)?;
     fs::write(system_dir.join("surfaceFeaturesDict"), surface_features_text)?;
     fs::write(system_dir.join("snappyHexMeshDict"), snappy_text)?;

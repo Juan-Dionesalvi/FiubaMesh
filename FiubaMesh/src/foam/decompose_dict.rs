@@ -1,6 +1,7 @@
 use std::thread;
 
 pub fn generar_decompose_par_dict() -> String {
+    
     let num_cores = thread::available_parallelism().unwrap().get();
     format!(
 r#"/*--------------------------------*- C++ -*----------------------------------*\

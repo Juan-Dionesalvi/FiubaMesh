@@ -60,6 +60,7 @@ geometry
     {}
     {{
         type triSurfaceMesh;
+        file "{}";
         name {};
     }}
 }}
@@ -149,7 +150,7 @@ mergeTolerance 1e-6;
 // ************************************************************************* //
 "#,
         // geometry
-        stl_filename, stl_name,
+        stl_filename,stl_filename, stl_name,
         // castellatedMeshControls
         max_local, max_global, emesh_filename, stl_name, regiones, resolve_angle,
         loc[0], loc[1], loc[2],

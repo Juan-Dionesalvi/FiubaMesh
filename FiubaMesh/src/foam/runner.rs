@@ -22,12 +22,15 @@ fn ejecutar_comando_openfoam(comando: &str, dir_case: &Path, nombre_log: &str) -
     
     let instruccion_bash = format!("source /opt/openfoam14/etc/bashrc && {}", comando);
 
+    let stdout_log = log_file.try_clone()?;
+    let stderr_log = log_file;
+
     let status = Command::new(CMD_SHELL)
         .arg("-c")
         .arg(&instruccion_bash)
         .current_dir(dir_case) // dir de donde openFoam agarra el case
-        .stdout(Stdio::from(log_file.try_clone()?)) 
-        .stderr(Stdio::from(log_file))              
+        .stdout(Stdio::from(stdout_log)) 
+        .stderr(Stdio::from(stderr_log))              
         .status()?;
 
     if status.success() {
@@ -106,10 +109,13 @@ pub fn run_case(dir_case: &Path) -> Result<(), Error> {
     
     ejecutar_comando_openfoam("blockMesh", dir_case, "blockMesh.log")?;
 
-    ejecutar_comando_openfoam("decomposePar", dir_case, "decomposePar.log")?;
+    ejecutar_comando_openfoam("surfaceFeatures", dir_case, "surfaceFeature.log")?;
 
-    let num_cores = thread::available_parallelism().unwrap().get();
-    let comando_snappy = format!("mpirun -np {} snappyHexMesh -overwrite -parallel", num_cores);
+    ejecutar_comando_openfoam("decomposePar -force", dir_case, "decomposePar.log")?;
+    //thread::available_parallelism().unwrap().get()
+    let num_cores = thread::available_parallelism().unwrap().get();//--use-hwthread-cpus -mca orte_base_help_aggregate 0
+    let comando_snappy = format!("mpirun -np {} --use-hwthread-cpus -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
+    //let comando_snappy = "snappyHexMesh -overwrite";
     ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
 
     
@@ -201,4 +207,50 @@ mod tests {
         
         fs::remove_dir_all(dir_prueba).unwrap();
     }
+#[test]
+#[ignore] // Usar #[ignore] para que no corra en 'cargo test' normal, sino al hacer 'cargo test -- --ignored'
+fn test_integracion_multithread_real() {
+    use std::fs;
+    use std::path::PathBuf;
+    use super::run_case;
+
+    let dir_prueba = PathBuf::from("./test_caso_paralelo");
+    
+    // 1. Crear directorios base de OpenFOAM
+    fs::create_dir_all(dir_prueba.join("system")).unwrap();
+    fs::create_dir_all(dir_prueba.join("constant/triSurface")).unwrap();
+
+    // 2. Crear un STL ficticio (un cubo mínimo en formato ASCII)
+    let stl_falso = r#"solid cube
+      facet normal 0 0 -1
+        outer loop
+          vertex 0 0 0
+          vertex 1 0 0
+          vertex 1 1 0
+        endloop
+      endfacet
+    endsolid cube"#;
+    fs::write(dir_prueba.join("constant/triSurface/cube.stl"), stl_falso).unwrap();
+
+    // 3. Escribir un decomposeParDict forzado a 2 hilos
+    let decompose_dict = r#"
+    FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; }
+    numberOfSubdomains 8;
+    method scotch;
+    "#;
+    fs::write(dir_prueba.join("system/decomposeParDict"), decompose_dict).unwrap();
+
+    
+
+    // 5. Invocar al runner real
+    let resultado = run_case(&dir_prueba);
+    assert!(resultado.is_ok());
+
+    // 6. Verificar que el log de snappy contenga "nProcs : 2"
+    let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).unwrap();
+    assert!(log_content.contains("nProcs : 8"));
+
+    // Limpieza
+    fs::remove_dir_all(dir_prueba).unwrap();
+}
 }

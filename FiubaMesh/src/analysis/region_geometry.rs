@@ -1,5 +1,8 @@
+use parry3d_f64::na::DimDiff;
+
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
+use crate::analysis::thickness::calculate_gap;
 use crate::mesh::{Point, Region, Topology};
 
 use super::region_area::calculate_area;
@@ -13,6 +16,7 @@ pub struct RegionGeometry {
     edge_length: Distribution,
     curvature: Distribution,
     thickness: Distribution,
+    gap: Option<Distribution>,
 }
 
 impl RegionGeometry {
@@ -23,6 +27,7 @@ impl RegionGeometry {
             edge_length: calculate_edge_length(vertices, triangles, &region.tris, topology)?,
             curvature: calculate_surface_curvature(vertices, triangles, &region.tris, topology)?, 
             thickness: calculate_thickness(vertices, triangles, &region.tris)?,
+            gap: calculate_gap(vertices, triangles, &region.tris),
         })
     }
 
@@ -44,6 +49,10 @@ impl RegionGeometry {
 
     pub fn get_thickness(&self) -> &Distribution {
         &self.thickness
+    }
+
+    pub fn get_gap(&self) -> Option<&Distribution> {
+        self.gap.as_ref()
     }
 } 
 

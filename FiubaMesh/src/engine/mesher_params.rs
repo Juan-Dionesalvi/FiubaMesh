@@ -42,20 +42,26 @@ impl MesherParams {
         
         let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers as f64, initial_layer_thickness);
     
-        let (bbox_min, bbox_max, bbox_lengths, max_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
+        let (bbox_min, bbox_max, bbox_length, max_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
         
-        println!("bbox_lengths: ({} {} {})", bbox_lengths[0], bbox_lengths[1], bbox_lengths[2]);
+        println!("bbox_length: ({} {} {})", bbox_length[0], bbox_length[1], bbox_length[2]);
         
         let (domain_min, domain_max) = Self::build_domain(bbox_min, bbox_max, max_length);
         
         
-        let refined_cell_size = final_layer_thickness * 2.0;
+        let refined_cell_size = final_layer_thickness * 2.25;
+               
+        println!("\nRefined cell size: {}", refined_cell_size);
+        println!("Total thickness: {}", total_thickness);
+        println!("Min thickness: {}\n", initial_layer_thickness * 0.1);
         
-        
+        println!("Altura_celda_refinada = {} * altura_ultima_capa", refined_cell_size / final_layer_thickness);
+        println!("Refined_cell_size = {} * total_thickness \n", refined_cell_size / total_thickness);
+            
         let margin = Self::DOMAIN_MARGIN_FACTOR * max_length;
         
         for refinement_level in 1..8 {
-            println!("===========================================================");
+            println!("\n===========================================================\n");
             
             println!("Refinement level: {}", refinement_level);
             
@@ -65,6 +71,12 @@ impl MesherParams {
             let mut domain_max = [0.0; 3];
             let mut n_cells: [usize; 3] = [0,0,0];
             let mut valid = true;
+            
+            for length in bbox_length {
+                if (length / base_cell_size) < 20.0  {
+                    println!("=== TOO FEW CELLS IN THE BOUNDING BOX: {} ===", (length / base_cell_size) as usize);
+                }
+            }
             
             for i in 0..3 {
                 let center = 0.5 * (bbox_min[i] + bbox_max[i]);
@@ -76,6 +88,7 @@ impl MesherParams {
                 
                 if n_cells[i] <= 6 {
                     valid = false;
+                    println!("=== NOT ENOUGH CELLS ===");
                     break;
                 }
                 
@@ -93,29 +106,29 @@ impl MesherParams {
                                 (domain_max[1] - domain_min[1]) * 
                                 (domain_max[2] - domain_min[2]);
             
-            let total_cells = (domain_volume - Self::STL_VOLUME) / (base_cell_size.powf(3.0)) 
+            let total_cells1 = (domain_volume - Self::STL_VOLUME) / (base_cell_size.powf(3.0)) 
                             + (Self::CELLS_BETWEEN_LEVELS + n_layers as f64)
                             * (Self::STL_AREA / refined_cell_size.powf(2.0)); 
             
-            if total_cells > Self::MAX_GLOBAL_CELLS as f64 {
-                continue;
-            }
-            
-            println!("Total estimated cells(1): {}", total_cells);
-            
 // -------------------------------------------------------------------------------
-            
+
             let base_cells: usize = n_cells.iter().product();
             let surface_cells = Self::STL_AREA / refined_cell_size.powf(2.0);
             let layer_cells = surface_cells * n_layers as f64;
             let transition_cells = surface_cells * (4.0/3.0) * Self::CELLS_BETWEEN_LEVELS;
             let total_cells = base_cells as f64 + layer_cells + transition_cells;
             
-            println!("Total estimated cells(2): {}", total_cells);
+            
+            if total_cells1 > Self::MAX_GLOBAL_CELLS as f64 {
+                println!("=== TOO MANY CELLS REQUIRED(1): {} ===", total_cells);
+            }
             
             if total_cells > Self::MAX_GLOBAL_CELLS as f64 {
-                continue;
+                println!("=== TOO MANY CELLS REQUIRED(2): {} ===", total_cells);
             }
+            
+            println!("Total estimated cells(1): {}", total_cells1);
+            println!("Total estimated cells(2): {}\n", total_cells);
             
 // -------------------------------------------------------------------------------
             

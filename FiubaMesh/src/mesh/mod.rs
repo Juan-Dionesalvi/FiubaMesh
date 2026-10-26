@@ -8,6 +8,7 @@ pub mod surface_mesh;
 pub mod topology;
 pub mod welder;
 pub mod load_report;
+pub mod stl_writer;
 
 pub use mesh_error::MeshError;
 pub use point::Point;
@@ -18,3 +19,4 @@ pub use topology::Topology;
 pub use welder::Welder;
 pub use orientation_corrector::OrientationCorrector;
 pub use load_report::LoadReport;
+pub use stl_writer::StlWriter;

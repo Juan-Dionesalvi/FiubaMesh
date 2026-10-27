@@ -10,10 +10,16 @@ pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -
     
     let mut regiones = String::new();
     let mut regiones_capas = String::new();
-    
+    let mut regiones_geometry = String::new();
 
     for region in &params.regions {
         let (name, min_level, max_level, n_layers) = region.get_values();
+
+        regiones_geometry.push_str(&format!(
+            "            {} {{ name {}; }}\n",
+            name, name
+        ));
+
         //Regiones
         regiones.push_str(&format!(
             "            {} {{ level ({} {}); }}\n",
@@ -62,6 +68,9 @@ geometry
         type triSurfaceMesh;
         file "{}";
         name {};
+        regions
+        {{
+{}        }}
     }}
 }}
 
@@ -69,15 +78,15 @@ castellatedMeshControls
 {{
     maxLocalCells {};
     maxGlobalCells {};
-    minRefinementCells 10;
+    minRefinementCells 0;
     maxLoadUnbalance 0.10;
-    nCellsBetweenLevels 3;
+    nCellsBetweenLevels 2;
 
     features
     (
         {{
             file "{}";
-            level 1;
+            level 3;
         }}
     );
 
@@ -85,7 +94,7 @@ castellatedMeshControls
     {{
         {}
         {{
-            level (2 2);
+            level (3 3);
             regions
             {{
 {}            }}
@@ -99,19 +108,19 @@ castellatedMeshControls
     }}
 
     locationInMesh ({} {} {});
-    allowFreeStandingZoneFaces true;
+    allowFreeStandingZoneFaces false;
 }}
 
 snapControls
 {{
     nSmoothPatch 3;
     tolerance 2.0;
-    nSolveIter 30;
-    nRelaxIter 5;
+    nSolveIter 300;
+    nRelaxIter 9;
     nFeatureSnapIter 10;
-    implicitFeatureSnap false;
+    implicitFeatureSnap true;
     explicitFeatureSnap true;
-    multiRegionFeatureSnap false;
+    multiRegionFeatureSnap true;
 }}
 
 addLayersControls
@@ -128,11 +137,11 @@ addLayersControls
     nGrow 0;
 
     featureAngle {};
-    slipFeatureAngle 30;
-    nRelaxIter 3;
-    nSmoothSurfaceNormals 1;
-    nSmoothNormals 3;
-    nSmoothThickness 10;
+    slipFeatureAngle 15;
+    nRelaxIter 9;
+    nSmoothSurfaceNormals 3;
+    nSmoothNormals 5;
+    nSmoothThickness 9;
     maxFaceThicknessRatio 0.5;
     maxThicknessToMedialRatio 0.3;
     minMedianAxisAngle 90;
@@ -142,15 +151,36 @@ addLayersControls
 
 meshQualityControls
 {{
-    #include "meshQualityDict"
+    maxNonOrtho 65;
+    maxBoundarySkewness 20;
+    maxInternalSkewness 4;
+    maxConcave 80;
+    minVol 1e-30;
+    minTetQuality -1;
+    minTwist 0.01;
+    minDeterminant 0.001;
+    minFaceWeight 0.05;
+    minVolRatio 0.01;
+    nSmoothScale 4;
+    errorReduction 0.75;
+
+    relaxed
+    {{
+        maxNonOrtho 75;
+    }}
 }}
 
 mergeTolerance 1e-6;
 
+writeFlags
+(
+    layerFields
+);
+
 // ************************************************************************* //
 "#,
         // geometry
-        stl_filename,stl_filename, stl_name,
+        stl_filename,stl_filename, stl_name,regiones_geometry,
         // castellatedMeshControls
         max_local, max_global, emesh_filename, stl_name, regiones, resolve_angle,
         loc[0], loc[1], loc[2],

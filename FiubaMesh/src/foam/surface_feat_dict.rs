@@ -29,6 +29,11 @@ surfaces
 
 // 2. Parámetros globales de extracción
 includedAngle       {};
+trimFeatures
+{{
+    // Remove features with fewer than the specified number of edges
+    minElem         10;
+    }}
 
 // ************************************************************************* //
 "#,

@@ -159,12 +159,12 @@ fn print_mesher_params(mesher_params: &MesherParams) {
     println!("==================================================================");
 }
 
-fn preguntar_masheado() -> bool {
+fn preguntar_mallado() -> Result<bool,GenericError> {
     loop {
-        let respuesta = read_line("¿Desea ejecutar OpenFOAM para generar la malla? (y/n): ").unwrap();
+        let respuesta = read_line("¿Desea ejecutar OpenFOAM para generar la malla? (y/n): ")?;
         match respuesta.to_lowercase().as_str() {
-            "y" => return true,
-            "n" => return false,
+            "y" => return Ok(true),
+            "n" => return Ok(false),
             _ => println!("Respuesta inválida. Por favor, ingrese 'y' o 'n'."),
         }
     }
@@ -188,7 +188,7 @@ fn main() -> Result<(), GenericError> {
     .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
     
-    if preguntar_masheado() {
+    if preguntar_mallado()? {
         println!("Iniciando OpenFOAM...");
         run_case(&out_dir)
         .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;

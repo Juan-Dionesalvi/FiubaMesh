@@ -36,7 +36,9 @@ pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path) -> Res
     fs::write(system_dir.join("decomposeParDict"), decompose_text)?;
     let trisurface_dir = out_dir.join("constant").join("triSurface");
     fs::create_dir_all(&trisurface_dir)?;
-    let archivo_destino = trisurface_dir.join(stl_file.file_name().unwrap());
+    let archivo_destino = trisurface_dir.join(stl_file.file_name().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "La ruta del STL no contiene un archivo válido")
+    })?);
     fs::copy(stl_file, archivo_destino)?;
 
     Ok(())

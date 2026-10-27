@@ -1,8 +1,8 @@
-use std::thread;
+extern crate num_cpus;
 
 pub fn generar_decompose_par_dict() -> String {
     
-    let num_cores = thread::available_parallelism().unwrap().get();
+    let num_cores = num_cpus::get_physical();
     format!(
 r#"/*--------------------------------*- C++ -*----------------------------------*\
 | =========                 |                                                 |

@@ -2,7 +2,8 @@ use std::fs::{self, File};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::io::Error;
-use std::thread;
+//use std::time::Instant;
+extern crate num_cpus;
 
 
 #[cfg(test)]
@@ -106,26 +107,30 @@ pub fn run_case(dir_case: &Path) -> Result<(), Error> {
         fs::remove_dir_all(&polymesh_dir)?;
     }
 
-    
+    //let inicio_timer = Instant::now(); 
     ejecutar_comando_openfoam("blockMesh", dir_case, "blockMesh.log")?;
 
     ejecutar_comando_openfoam("surfaceFeatures", dir_case, "surfaceFeature.log")?;
 
     ejecutar_comando_openfoam("decomposePar -force", dir_case, "decomposePar.log")?;
-    //thread::available_parallelism().unwrap().get()
-    let num_cores = thread::available_parallelism().unwrap().get();//--use-hwthread-cpus -mca orte_base_help_aggregate 0
-    let comando_snappy = format!("mpirun -np {} --use-hwthread-cpus -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
+    
+    let num_cores = num_cpus::get_physical();
+    //let inicio_snappy = Instant::now(); 
+    let comando_snappy = format!("mpirun -np {} -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
     //let comando_snappy = "snappyHexMesh -overwrite";
     ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
 
-    
+    //let duracion_snappy = inicio_snappy.elapsed();
     ejecutar_comando_openfoam("reconstructPar -constant", dir_case, "reconstructPar.log")?;
 
     limpiar_carpetas_procesadores(dir_case)?;
     
     ejecutar_comando_openfoam("checkMesh", dir_case, "checkMesh.log")?;
+    //let duracion_total = inicio_timer.elapsed();
 
     println!("Mallado finalizado exitosamente. Logs guardados.");
+    //println!("✅ snappyHexMesh terminó en {:.2} segundos.", duracion_snappy.as_secs_f64());
+    //println!("✅ Tiempo total de ejecución: {:.2} segundos.", duracion_total.as_secs_f64());
     Ok(())
 }
 
@@ -140,7 +145,7 @@ mod tests {
     #[test]
     fn test_ejecutar_comando_crea_el_log() {
         let dir_prueba = PathBuf::from("./test_comando_runner");
-        fs::create_dir_all(&dir_prueba).unwrap();
+        fs::create_dir_all(&dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
 
         
         let resultado = ejecutar_comando_openfoam("blockMesh", &dir_prueba, "blockMesh.log");
@@ -148,7 +153,7 @@ mod tests {
         assert!(resultado.is_ok());
         assert!(dir_prueba.join("blockMesh.log").exists());
 
-        fs::remove_dir_all(dir_prueba).unwrap();
+        fs::remove_dir_all(dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
     }
 
     #[test]
@@ -157,7 +162,7 @@ mod tests {
         let polymesh_dir = dir_prueba.join("constant").join("polyMesh");
         
         
-        fs::create_dir_all(&polymesh_dir).unwrap();
+        fs::create_dir_all(&polymesh_dir).expect("Fallo el test test_run_case_limpia_polymesh_y_crea_logs");
         assert!(polymesh_dir.exists());
 
         
@@ -173,23 +178,23 @@ mod tests {
         assert!(dir_prueba.join("snappyHexMesh.log").exists());
         assert!(dir_prueba.join("checkMesh.log").exists());
 
-        fs::remove_dir_all(dir_prueba).unwrap();
+        fs::remove_dir_all(dir_prueba).expect("Fallo el test test_run_case_limpia_polymesh_y_crea_logs");
     }
 
     #[test]
     fn test_limpiar_carpetas_procesadores_borra_solo_lo_correcto() {
         let dir_prueba = PathBuf::from("./test_limpieza_procesadores");
-        fs::create_dir_all(&dir_prueba).unwrap();
+        fs::create_dir_all(&dir_prueba).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
         
-        fs::create_dir_all(dir_prueba.join("processor0")).unwrap();
-        fs::create_dir_all(dir_prueba.join("processor1")).unwrap();
-        fs::create_dir_all(dir_prueba.join("processor2")).unwrap();
+        fs::create_dir_all(dir_prueba.join("processor0")).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::create_dir_all(dir_prueba.join("processor1")).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::create_dir_all(dir_prueba.join("processor2")).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
         
-        fs::create_dir_all(dir_prueba.join("constant")).unwrap();
-        fs::create_dir_all(dir_prueba.join("system")).unwrap();
-        fs::write(dir_prueba.join("snappyHexMesh.log"), "log falso").unwrap();
+        fs::create_dir_all(dir_prueba.join("constant")).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::create_dir_all(dir_prueba.join("system")).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::write(dir_prueba.join("snappyHexMesh.log"), "log falso").expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
         
         let resultado = limpiar_carpetas_procesadores(&dir_prueba);
@@ -205,7 +210,7 @@ mod tests {
         assert!(dir_prueba.join("snappyHexMesh.log").exists());
 
         
-        fs::remove_dir_all(dir_prueba).unwrap();
+        fs::remove_dir_all(dir_prueba).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
     }
 #[test]
 #[ignore] // Usar #[ignore] para que no corra en 'cargo test' normal, sino al hacer 'cargo test -- --ignored'
@@ -217,8 +222,8 @@ fn test_integracion_multithread_real() {
     let dir_prueba = PathBuf::from("./test_caso_paralelo");
     
     // 1. Crear directorios base de OpenFOAM
-    fs::create_dir_all(dir_prueba.join("system")).unwrap();
-    fs::create_dir_all(dir_prueba.join("constant/triSurface")).unwrap();
+    fs::create_dir_all(dir_prueba.join("system")).expect("Fallo el test test_integracion_multithread_real");
+    fs::create_dir_all(dir_prueba.join("constant/triSurface")).expect("Fallo el test test_integracion_multithread_real");
 
     // 2. Crear un STL ficticio (un cubo mínimo en formato ASCII)
     let stl_falso = r#"solid cube
@@ -230,7 +235,7 @@ fn test_integracion_multithread_real() {
         endloop
       endfacet
     endsolid cube"#;
-    fs::write(dir_prueba.join("constant/triSurface/cube.stl"), stl_falso).unwrap();
+    fs::write(dir_prueba.join("constant/triSurface/cube.stl"), stl_falso).expect("Fallo el test test_integracion_multithread_real");
 
     // 3. Escribir un decomposeParDict forzado a 2 hilos
     let decompose_dict = r#"
@@ -238,7 +243,7 @@ fn test_integracion_multithread_real() {
     numberOfSubdomains 8;
     method scotch;
     "#;
-    fs::write(dir_prueba.join("system/decomposeParDict"), decompose_dict).unwrap();
+    fs::write(dir_prueba.join("system/decomposeParDict"), decompose_dict).expect("Fallo el test test_integracion_multithread_real");
 
     
 
@@ -247,10 +252,10 @@ fn test_integracion_multithread_real() {
     assert!(resultado.is_ok());
 
     // 6. Verificar que el log de snappy contenga "nProcs : 2"
-    let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).unwrap();
+    let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).expect("Fallo el test: No se pudo leer el archivo snappyHexMesh.log");
     assert!(log_content.contains("nProcs : 8"));
 
     // Limpieza
-    fs::remove_dir_all(dir_prueba).unwrap();
+    fs::remove_dir_all(dir_prueba).expect("Fallo el test test_integracion_multithread_real");
 }
 }

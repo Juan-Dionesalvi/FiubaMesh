@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 parry3d-f64 = "0.17.6"
+num_cpus = "1.0"

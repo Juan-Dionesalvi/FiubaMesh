@@ -36,7 +36,7 @@ fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), Generic
     }
 } 
 
-fn create_geometry_report(surface_mesh: SurfaceMesh, topology: Topology) -> Result<GeometryReport, GenericError> {
+fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: Topology) -> Result<GeometryReport, GenericError> {
     println!("Creating geometry report");
     match GeometryReport::new(surface_mesh, topology) {
         Ok(report) => return Ok(report),
@@ -175,16 +175,16 @@ fn main() -> Result<(), GenericError> {
     
     let (surface_mesh, topology, load_report) = parse_stl(&path)?;
 
-    let geometry_report = create_geometry_report(surface_mesh, topology)?;
+    let geometry_report = create_geometry_report(&surface_mesh, topology)?;
     
     let user_inputs = get_user_inputs()?;
 
     let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
 
-    //print_mesher_params(&mesher_params);
+    print_mesher_params(&mesher_params);
 
     let out_dir = PathBuf::from("./case_openfoam");
-    write_case(&mesher_params, &path, &out_dir)
+    write_case(&mesher_params, &path, &out_dir, &surface_mesh)
     .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
     
@@ -193,7 +193,7 @@ fn main() -> Result<(), GenericError> {
         run_case(&out_dir)
         .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
     } else {
-        println!("Ejecución cancelada.Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
+        println!("Ejecución cancelada. Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
     }
     Ok(())
 }

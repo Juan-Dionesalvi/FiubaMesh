@@ -2,13 +2,16 @@ use std::fs;
 use std::path::Path;
 use crate::engine::mesher_params::MesherParams;
 use crate::foam::control_dict::generar_control_dict;
+use crate::mesh::SurfaceMesh;
 use super::block_mesh_dict::generar_block_mesh_dict;
 use super::surface_feat_dict::generar_surface_features_dict;
 use super::hex_mesh_dict::generar_snappy_hex_mesh_dict;
 use super::mesh_qual_dict::generar_mesh_quality_dict;
 use super::decompose_dict::generar_decompose_par_dict;
 
-pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path) -> Result<(), std::io::Error> {
+use crate::mesh::{StlWriter};
+
+pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path, mesh: &SurfaceMesh) -> Result<(), std::io::Error> {
     // OpenFOAM exige que los diccionarios estén en una carpeta llamada "system"
     let system_dir = out_dir.join("system");
     fs::create_dir_all(&system_dir)?;
@@ -39,7 +42,13 @@ pub fn write_case(params: &MesherParams, stl_file: &Path, out_dir: &Path) -> Res
     let archivo_destino = trisurface_dir.join(stl_file.file_name().ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "La ruta del STL no contiene un archivo válido")
     })?);
-    fs::copy(stl_file, archivo_destino)?;
+
+    let destino_str = archivo_destino.to_str().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "Ruta de archivo no válida para UTF-8")
+    })?;
+
+    StlWriter::create_stl_ascii(mesh, destino_str)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
 
     Ok(())
 }

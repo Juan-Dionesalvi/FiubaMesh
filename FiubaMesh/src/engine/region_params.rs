@@ -42,10 +42,13 @@ impl RegionParams {
         let wanted_cell_size = Self::K_SURFACE * final_layer_thickness;
         
         for region_name in geometry_report.get_region_names() {
-            let small_edge = match geometry_report.get_quantile_edge_in_region(&region_name, Self::PERCENTAGE_OF_EDGES_LEFT_OUT_AT_MAX_LEVEL) {
-                Ok(edge) => edge,
-                Err(error) => panic!("Could not get the quantile edge in region: {error}"),
-            };
+            let small_edge = geometry_report
+                .get_edge_length_distribution_in_region(&region_name)
+                .unwrap_or_else(|error| {
+                    panic!("Could not get the edge length distribution in region: {error}")
+                })
+                .quantile(Self::PERCENTAGE_OF_EDGES_LEFT_OUT_AT_MAX_LEVEL)
+                .unwrap_or_else(|error| panic!("Could not get the quantile edge in region: {error}"));
             
             // Se quiere que el mayor nivel de refinamiento logre adaptarse a las aristas del stl y a su vez tenga una transicion suave con las celdas base
             // Si el tamaño de las celdas base es menor al de las aristas mas cortas del stl, no tiene sentido refinar más porque no va a dar ninguna ventaja geométrica a la hora de mallar
@@ -56,11 +59,14 @@ impl RegionParams {
             
             let max_level = Self::get_max_level(base_cell_size, target_cell_size, &region_name);
             
-            let long_edge = match geometry_report.get_quantile_edge_in_region(&region_name, Self::PERCENTAGE_OF_EDGES_COVERED_AT_MIN_LEVEL) {
-                Ok(edge) => edge,
-                Err(error) => panic!("Could not get the quantile edge in region: {error}"),
-            };
-            
+            let long_edge = geometry_report
+                .get_edge_length_distribution_in_region(&region_name)
+                .unwrap_or_else(|error| {
+                    panic!("Could not get the edge length distribution in region: {error}")
+                })
+                .quantile(Self::PERCENTAGE_OF_EDGES_COVERED_AT_MIN_LEVEL)
+                .unwrap_or_else(|error| panic!("Could not get the quantile edge in region: {error}"));
+
             let mut min_level = Self::level_for_size(base_cell_size, long_edge);
             
             // Subtracts the argument to max_level, returning zero in case of an underflow

@@ -40,6 +40,21 @@ impl Topology {
         edge_map
     }
 
+    fn tris_are_diferent(tri1: &usize, tri2: &usize, mesh: &SurfaceMesh) -> bool {
+        let mut tria1 = mesh.triangles[*tri1];
+        let mut tria2 = mesh.triangles[*tri2];
+        tria1.sort();
+        tria2.sort();
+        if tria1[0] == tria2[0] {
+            if tria1[1] == tria2[1] {
+                if tria1[2] == tria2[2] {
+                    return false;
+                }
+            }   
+        }
+        true
+    }
+
     /// Crea un vector de vectores donde cada vector son los vecinos de el triángulo en ese índice.
     fn connect_neighbors(
         mesh: &SurfaceMesh,
@@ -50,7 +65,7 @@ impl Topology {
         for (_, tri_refs) in edge_map {
             for tri in tri_refs.iter() {
                 for another_tri in tri_refs.iter() {
-                    if tri != another_tri {
+                    if tri != another_tri && Self::tris_are_diferent(tri, another_tri, mesh){
                         neighbors[*tri].push(*another_tri as u32);
                     }
                 }

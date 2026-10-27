@@ -177,7 +177,6 @@ mod tests {
     #[test]
     fn test_cannot_create_a_distribution_out_of_a_vec_without_data() {
         assert_eq!(Distribution::new(Vec::new()), Err(AnalysisError::NoFiniteDataError));
-
     }
 
     #[test]
@@ -189,6 +188,30 @@ mod tests {
     fn test_invalid_quantile_q_fails() {
         match Distribution::new(vec![0.0]) {
             Ok(dist) => assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantileError { q: 101 })),
+            Err(_) => panic!("Error while instancing the distribution")
+        };
+    }
+
+    #[test]
+    fn test_stats_when_distribution_is_made_out_of_a_massive_data_vector() {
+        let mut v: Vec<f64> = Vec::new();
+        for i in 0..10000 {
+            v.push(i as f64);
+        }
+        
+        match Distribution::new(v) {
+            Ok(dist) => {
+                assert!(dist.len() == 10000);
+                assert!(dist.n_nonfinite() == 0);
+                assert!(dist.avg() == 4999.5);
+                assert!(dist.median() == 4999.0);
+                assert!(dist.min() == 0.0);
+                assert!(dist.max() == 9999.0);
+                assert!(dist.quantile(10).unwrap() == 999.0);
+                assert!(dist.quantile(25).unwrap() == 2499.0);
+                assert!(dist.quantile(70).unwrap() == 6999.0);
+                assert!(dist.fraction_below(7900.0) == 79);
+            },
             Err(_) => panic!("Error while instancing the distribution")
         };
     }

@@ -1,6 +1,7 @@
 use crate::mesh::{MeshError, Region, SurfaceMesh, Point};
 use std::fs::File;
 use std::io::{BufWriter, Write};
+use std::path::Path;
 pub struct StlWriter;
 
 impl StlWriter {
@@ -48,7 +49,7 @@ impl StlWriter {
         Ok(())
     }
 
-    pub fn create_stl_ascii(mesh: &SurfaceMesh, path: &str) -> Result<(), MeshError> {
+    pub fn create_stl_ascii<P: AsRef<Path>>(mesh: &SurfaceMesh, path: P) -> Result<(), MeshError> {
         let file = File::create(path)?;
         let mut writer = BufWriter::new(file);
         Self::write_stl_ascii(mesh, &mut writer)?;

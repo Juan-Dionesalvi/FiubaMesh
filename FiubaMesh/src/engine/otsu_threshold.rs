@@ -13,10 +13,10 @@ pub fn get_otsu_threshold(geometry_report: &GeometryReport) -> usize {
     let mut max_variance: f64 = 0.0;
     let mut best_bin_position: usize = 0;
     
-    let bin_width = geometry_report.get_dihedral_bin();
+    let bin_width = geometry_report.get_dihedral_deg().get_bin();
     
     for position in 0..(180 / bin_width) {
-        let frequency = geometry_report.get_dihedral_frequency(position * bin_width);
+        let frequency = geometry_report.get_dihedral_deg().get_frequency(position * bin_width);
         
         inferior_group_weight += frequency;
         if inferior_group_weight == 0.0 { continue; }
@@ -40,10 +40,10 @@ fn get_bin_center_in_degrees(position: usize, bin_width: usize) -> f64 {
 
 fn get_total_weighted_sum(geometry_report: &GeometryReport) -> f64 {
     let mut total_sum = 0.0;
-    let bin_width = geometry_report.get_dihedral_bin();
+    let bin_width = geometry_report.get_dihedral_deg().get_bin();
     
     for position in 0..(180 / bin_width) {
-        total_sum += get_bin_center_in_degrees(position, bin_width) * geometry_report.get_dihedral_frequency(position * bin_width);
+        total_sum += get_bin_center_in_degrees(position, bin_width) * geometry_report.get_dihedral_deg().get_frequency(position * bin_width);
     }
     
     total_sum
@@ -61,10 +61,10 @@ fn get_variance_between_groups(inferior_group_weight: f64, inferior_group_weight
 
 fn get_total_sum(geometry_report: &GeometryReport) -> f64 {
     let mut total_sum: f64 = 0.0;
-    let dihedral_bin_degrees = geometry_report.get_dihedral_bin();
+    let dihedral_bin_degrees = geometry_report.get_dihedral_deg().get_bin();
     
     for position in 0..(180/dihedral_bin_degrees) {
-        total_sum += geometry_report.get_dihedral_frequency(position * dihedral_bin_degrees);
+        total_sum += geometry_report.get_dihedral_deg().get_frequency(position * dihedral_bin_degrees);
     }
     
     total_sum
@@ -126,8 +126,8 @@ mod tests {
             Err(error) => panic!("The test could not be executed because of an error: {error}"),
         };
         
-        assert!((geometry_report.get_dihedral_frequency(0) - 2.0).abs() < EPSILON);
-        assert!((geometry_report.get_dihedral_frequency(90) - 7.0).abs() < EPSILON);
+        assert!((geometry_report.get_dihedral_deg().get_frequency(0) - 2.0).abs() < EPSILON);
+        assert!((geometry_report.get_dihedral_deg().get_frequency(90) - 7.0).abs() < EPSILON);
     }
     
     #[test]
@@ -154,7 +154,7 @@ mod tests {
         
         let threshold = get_otsu_threshold(&geometry_report);
         
-        assert_eq!(threshold % geometry_report.get_dihedral_bin(), 0);
+        assert_eq!(threshold % geometry_report.get_dihedral_deg().get_bin(), 0);
         assert!(threshold > 0);
         assert!(threshold <= 180);
     }

@@ -16,6 +16,10 @@ impl CastellatedParams {
     
     const MAX_RESOLVE_FEATURE_ANGLE: usize = 180;
     
+    // Returns a struct with the castellated mesh controls
+    // Both the domain and bounding box coordinates have to be finite
+    // The base cell size and max amount of cells have to be positive 
+    // The resolve feature angle can not go past 180 degrees
     pub fn new(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3], max_global_cells: usize, resolve_feature_angle: usize) -> Result<CastellatedParams, EngineError> {
         Self::check_valid_arguments(domain_min, base_cell_size, bbox_min, max_global_cells, resolve_feature_angle)?;
         
@@ -34,6 +38,7 @@ impl CastellatedParams {
         })
     }
     
+    // Ensures the arguments for the struct are valid
     fn check_valid_arguments(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3], max_global_cells: usize, resolve_feature_angle: usize) -> Result<f64, EngineError> {
         base_cell_size.ensure_positive_finite("Base cell size")?;
                 
@@ -50,15 +55,14 @@ impl CastellatedParams {
         }
         
         if resolve_feature_angle > Self::MAX_RESOLVE_FEATURE_ANGLE {
-            return Err(EngineError::InvalidResolveFeatureAngle.into());
+            return Err(EngineError::InvalidFeatureAngle.into());
         }
         
         Ok(base_cell_size)
     }
     
-    // Se necesita obtener un punto dentro de la malla, que no coincida con la cara de una celda
-    // Se toma el punto de la esquina "inferior" del dominio y se le suma 3/4 del tamaño de la celda base
-    // En ese punto es imposible que al refinar quede en la cara de una celda.
+    // Calculates a point inside the mesh that does not end up in a cell face at any refinement level nor fits inside the bounding box
+    // This is the minimum point at the domain plus the base cell size multiplied by 4/3
     fn get_inside_point(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3]) -> Option<[f64; 3]> {
         let mut inside_point = [0.0; 3];
         let mut valid_point = false;
@@ -167,6 +171,6 @@ mod tests {
 
         let invalid_angle = CastellatedParams::new(VALID_DOMAIN_MIN, VALID_BASE_CELL_SIZE, VALID_BBOX_MIN, VALID_MAX_GLOBAL_CELLS, 181);
         
-        assert!(matches!(invalid_angle, Err(EngineError::InvalidResolveFeatureAngle)));
+        assert!(matches!(invalid_angle, Err(EngineError::InvalidFeatureAngle)));
     }
 }

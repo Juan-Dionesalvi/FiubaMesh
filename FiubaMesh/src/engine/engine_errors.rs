@@ -7,13 +7,12 @@ pub enum EngineError {
     InvalidTotalThickness { max_total_thickness_percentage: f64 },
     ExcesiveAmountOfCells,
     SmallDomainMargin,
-    CouldNotGetQuantile,
     NonPositiveFiniteFloat(String),
     NonFiniteFloat(String),
     InvalidAmountOfLayers,
     InvalidExpansionRatio,
     InvalidLayerInputs,
-    InvalidResolveFeatureAngle,
+    InvalidFeatureAngle,
     InvalidAmountOfCells,
     ZeroCellsRequired,
 }
@@ -33,9 +32,6 @@ impl fmt::Display for EngineError {
             EngineError::SmallDomainMargin => {
                 write!(f, "The domain margin is too small to place a point outside the geometry")
             }
-            EngineError::CouldNotGetQuantile => {
-                write!(f, "An error ocurred when trying to obtain a quantile")
-            }
             EngineError::NonPositiveFiniteFloat(float_name) => {
                 write!(f, "{} must be a positive finite float", float_name)
             }
@@ -51,8 +47,8 @@ impl fmt::Display for EngineError {
             EngineError::InvalidLayerInputs => {
                 write!(f, "Either the initial or final layer thickness must be specified")
             }
-            EngineError::InvalidResolveFeatureAngle => {
-                write!(f, "The resolve feature angle must be between 0 and 180 degrees")
+            EngineError::InvalidFeatureAngle => {
+                write!(f, "The feature angle must be between 0 and 180 degrees")
             }
             EngineError::InvalidAmountOfCells => {
                 write!(f, "The amount of cells must be greater than 1")

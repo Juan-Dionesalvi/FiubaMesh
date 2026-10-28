@@ -12,6 +12,11 @@ pub struct UserInputs {
 
 
 impl UserInputs {
+    
+    // Creates a struct to store the user inputs for the program, having the option to specify either the initial or final layer thickness
+    // There must be at least one layer
+    // The expansion ratio must be bigger than 1.0 
+    // The thickness provided must be positive
     pub fn new(initial_layer_thickness_given: Option<f64>, final_layer_thickness_given: Option<f64>, n_layers: usize, expansion_ratio: f64) -> Result<UserInputs, EngineError> {
         let expansion_ratio = expansion_ratio.ensure_positive_finite("Expansion ratio")?;
         let final_layer_thickness_given = final_layer_thickness_given.ensure_positive_finite("Final layer thickness")?;
@@ -46,10 +51,12 @@ impl UserInputs {
         })
     }
     
+    // Calculates the initial layer thickness based on the parameters given
     fn get_initial_layer_thickness(final_layer_thickness: f64, expansion_ratio: f64, n_layers: f64) -> f64 {
         final_layer_thickness / (expansion_ratio.powf(n_layers - 1.0))
     }
     
+    // Calculates the final layer thickness based on the parameters given
     fn get_final_layer_thickness(initial_layer_thickness: f64, expansion_ratio: f64, n_layers: f64) -> f64 {
         initial_layer_thickness * expansion_ratio.powf(n_layers - 1.0)
     }

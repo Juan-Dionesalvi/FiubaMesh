@@ -1,18 +1,20 @@
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
+use crate::analysis::ray_tracing::calculate_gap;
 use crate::mesh::{Point, Region, Topology};
 
 use super::region_area::calculate_area;
 use super::edge_length::calculate_edge_length;
 use super::surface_curvature::calculate_surface_curvature;
-use super::thickness::calculate_thickness;
+use super::ray_tracing::calculate_thickness;
 
 pub struct RegionGeometry {
     name: String,
     area: f64,
     edge_length: Distribution,
     curvature: Distribution,
-    thickness: Distribution,
+    thickness: Option<Distribution>,
+    gap: Option<Distribution>,
 }
 
 impl RegionGeometry {
@@ -22,7 +24,8 @@ impl RegionGeometry {
             area: calculate_area(vertices, triangles, &region.tris),
             edge_length: calculate_edge_length(vertices, triangles, &region.tris, topology)?,
             curvature: calculate_surface_curvature(vertices, triangles, &region.tris, topology)?, 
-            thickness: calculate_thickness(vertices, triangles, &region.tris)?,
+            thickness: calculate_thickness(vertices, triangles, &region.tris),
+            gap: calculate_gap(vertices, triangles, &region.tris),
         })
     }
 
@@ -42,8 +45,12 @@ impl RegionGeometry {
         &self.curvature
     }
 
-    pub fn get_thickness(&self) -> &Distribution {
-        &self.thickness
+    pub fn get_thickness(&self) -> Option<&Distribution> {
+        self.thickness.as_ref()
+    }
+
+    pub fn get_gap(&self) -> Option<&Distribution> {
+        self.gap.as_ref()
     }
 } 
 

@@ -13,3 +13,7 @@ FiubaMesh/helice.stl
 
 # MSVC Windows builds of rustc generate these, which store debugging information
 *.pdb
+
+FiubaMesh/docs/bvh.png
+FiubaMesh/docs/geometry_report.md
+case_openfoam/

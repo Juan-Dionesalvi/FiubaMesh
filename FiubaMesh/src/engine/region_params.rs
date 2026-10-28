@@ -43,10 +43,12 @@ impl RegionParams {
     
     pub const CELLS_BETWEEN_LEVELS: f64 = 2.0;
     
+    // Creates a new struct with the parameters for the stl regions
     pub fn new(name: String, min_level: usize, max_level: usize, n_layers: usize) -> RegionParams {
         RegionParams { name, min_level, max_level, n_layers }
     }
     
+    // Returns a vector with the parameters for each region found in the geometry report, based on the sizes of cells produced by the domain and refinement levels available
     pub fn create_regions_from_geometry_report(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {        
         let final_layer_thickness = final_layer_thickness.ensure_positive_finite("Final layer thickness")?;
         let total_thickness = total_thickness.ensure_positive_finite("Total thickness")?;
@@ -91,7 +93,9 @@ impl RegionParams {
         max_refinement_level
     }
     
-    // If it can not get a quantile, it does not use it 
+    // Returns a Hash Map with the name of each region and their ideal cell size
+    // is_refined = true -> Determines the cell size based on the parts of the region that require a higher refinement
+    // is_refined = false -> Determines the cell size based on the parts of the region that require a lower refinement
     pub fn get_cell_size_per_region(final_layer_thickness: f64, total_thickness: f64, geometry_report: &GeometryReport, is_refined: bool) -> HashMap<String, f64> {
         let mut cell_size_per_region: HashMap<String, f64> = HashMap::new();
         
@@ -114,9 +118,6 @@ impl RegionParams {
                 continue;
             }
             
-            //println!("Max_final_layer_ratio: {}\nMax_total_thickness_ratio: {}", final_layer_thickness * Self::MAX_FINAL_LAYER_THICKNESS_RATIO, total_thickness * Self::MAX_TOTAL_THICKNESS_RATIO);
-            
-            // It should not be smaller than the last layer
             desired_cell_size = desired_cell_size.clamp(final_layer_thickness, final_layer_thickness * Self::MAX_FINAL_LAYER_THICKNESS_RATIO);
         
             // Clamping around this range to ensure that the layers don´t collapse on themselves when extruded
@@ -128,6 +129,7 @@ impl RegionParams {
         cell_size_per_region
     }
     
+    // Returns the ideal cell size to accommodate either the more complex or simpler parts of the region based on the characteristics provided by the geometry report
     fn get_cell_size_from_geometry(geometry_report: &GeometryReport, region_name: &str, is_refined: bool) -> (f64, bool) {
         let mut desired_cell_size: f64 = 0.0;
         let mut updated = false;
@@ -158,6 +160,8 @@ impl RegionParams {
         (desired_cell_size, updated)
     }    
     
+    // Returns the lowest value between 'desired_cell_size' and value
+    // If 'updated' is false, it simply returns value and 'updated' as true
     fn update_cell_size_with_min(mut desired_cell_size: f64, mut updated: bool, value: f64) -> (f64, bool) {
         if updated { 
             desired_cell_size = desired_cell_size.min(value);
@@ -168,7 +172,8 @@ impl RegionParams {
         (desired_cell_size, updated)
     }
     
-    
+    // Returns the quantile wanted from the distribution received, enclosed in an Option
+    // If it can not get the quantile, returns None
     fn get_quantile(distribution_received: Result<&Distribution, AnalysisError>, quantile: usize) -> Option<f64> {
         return match distribution_received {
                 Ok(distribution) => {
@@ -181,7 +186,8 @@ impl RegionParams {
                 Err(_) => None,
         };
     }
-
+    
+    // Same as get_quantile but takes into consideration that the thickness and gap distributions can be None
     fn get_quantile_for_thickness_or_gap(distribution_received: Result<Option<&Distribution>, AnalysisError>, quantile: usize) -> Option<f64> {
         return match distribution_received {
                 Ok(distribution) => {

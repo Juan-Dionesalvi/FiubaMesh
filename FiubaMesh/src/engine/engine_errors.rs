@@ -4,7 +4,7 @@ use std::fmt;
 #[derive(Debug)]
 pub enum EngineError {
     EmptyBoundingBox,
-    InvalidTotalThickness { max_total_thickness_percentage: f64 },
+    InvalidTotalThickness(f64),
     ExcesiveAmountOfCells,
     SmallDomainMargin,
     NonPositiveFiniteFloat(String),
@@ -23,8 +23,8 @@ impl fmt::Display for EngineError {
             EngineError::EmptyBoundingBox => {
                 write!(f, "The bounding box of the STL is empty")
             }
-            EngineError::InvalidTotalThickness { max_total_thickness_percentage } => {
-                write!(f, "The total thickness resulting from the user inputs is too big.\nThe total thickness should not be more than {:.0}% of the STL size", max_total_thickness_percentage * 100.0)
+            EngineError::InvalidTotalThickness(max_total_thickness_percentage) => {
+                write!(f, "The total thickness resulting from the user inputs is too big.\nThe total thickness should not be bigger than {:.0}% of the smallest axis of the bounding box", max_total_thickness_percentage * 100.0)
             }
             EngineError::ExcesiveAmountOfCells => {
                 write!(f, "The base mesh exceedes the maximum amount of cells allowed")

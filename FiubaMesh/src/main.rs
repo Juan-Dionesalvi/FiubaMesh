@@ -2,6 +2,8 @@ mod mesh;
 mod analysis;
 mod engine;
 mod generic_error;
+mod foam;
+
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -9,6 +11,8 @@ use std::str::FromStr;
 
 use crate::analysis::geometry_report::{GeometryReport};
 use crate::engine::mesher_params::MesherParams;
+use crate::foam::writer::write_case;
+use crate::foam::runner::run_case;
 use crate::mesh::stl_parser::{StlParser};
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::engine::user_inputs::{UserInputs};
@@ -32,7 +36,7 @@ fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), Generic
     }
 } 
 
-fn create_geometry_report(surface_mesh: SurfaceMesh, topology: Topology) -> Result<GeometryReport, GenericError> {
+fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: Topology) -> Result<GeometryReport, GenericError> {
     println!("Creating geometry report");
     match GeometryReport::new(surface_mesh, topology) {
         Ok(report) => return Ok(report),
@@ -155,17 +159,41 @@ fn print_mesher_params(mesher_params: &MesherParams) {
     println!("==================================================================");
 }
 
+fn preguntar_mallado() -> Result<bool,GenericError> {
+    loop {
+        let respuesta = read_line("¿Desea ejecutar OpenFOAM para generar la malla? (y/n): ")?;
+        match respuesta.to_lowercase().as_str() {
+            "y" => return Ok(true),
+            "n" => return Ok(false),
+            _ => println!("Respuesta inválida. Por favor, ingrese 'y' o 'n'."),
+        }
+    }
+}
+
 fn main() -> Result<(), GenericError> {
     let path = get_path_from_user_input();
     
     let (surface_mesh, topology, load_report) = parse_stl(&path)?;
 
-    let geometry_report = create_geometry_report(surface_mesh, topology)?;
+    let geometry_report = create_geometry_report(&surface_mesh, topology)?;
     
     let user_inputs = get_user_inputs()?;
 
     let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
 
     print_mesher_params(&mesher_params);
+
+    let out_dir = PathBuf::from("./case_openfoam");
+    write_case(&mesher_params, &path, &out_dir, &surface_mesh)
+    .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
+
+    
+    if preguntar_mallado()? {
+        println!("Iniciando OpenFOAM...");
+        run_case(&out_dir)
+        .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
+    } else {
+        println!("Ejecución cancelada. Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
+    }
     Ok(())
 }

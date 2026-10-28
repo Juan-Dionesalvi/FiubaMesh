@@ -14,20 +14,20 @@ pub struct GeometryReport {
 }
 
 impl GeometryReport {
-    pub fn new(surface_mesh: SurfaceMesh, topology: Topology) -> Result<GeometryReport, AnalysisError> {
-        let vertices = surface_mesh.vertices;
-        let triangles = surface_mesh.triangles;
-        let stl_regions = surface_mesh.regions;
+    pub fn new(surface_mesh: &SurfaceMesh, topology: Topology) -> Result<GeometryReport, AnalysisError> {
+        let vertices = &surface_mesh.vertices;
+        let triangles = &surface_mesh.triangles;
+        let stl_regions = &surface_mesh.regions;
         if stl_regions.len() == 0 {
             return Err(AnalysisError::NoRegionsError);
         }
 
-        let regions = Self::create_regions(&vertices, &triangles, &stl_regions, &topology)?;
+        let regions = Self::create_regions(vertices, triangles, stl_regions, &topology)?;
 
         Ok(GeometryReport {
             bbox: BBox::new(&vertices),
             regions,
-            dihedral_deg: calculate_dihedral_deg(&vertices, &triangles, &topology)?,
+            dihedral_deg: calculate_dihedral_deg(vertices, triangles, &topology)?,
         })
     }
 
@@ -146,7 +146,7 @@ mod tests {
         mesh.add_region(Region::new(&String::from(CUBE_1), 0, 6));
         mesh.add_region(Region::new(&String::from(CUBE_2), 6, 12));
 
-        GeometryReport::new(mesh, topology)
+        GeometryReport::new(&mesh, topology)
             .expect("Error produced when creating the GeometryReport")
     }
 
@@ -164,7 +164,7 @@ mod tests {
         let mesh = unit_cube_mesh();
         let topology = Topology::new(&mesh);
 
-        match GeometryReport::new(mesh, topology) {
+        match GeometryReport::new(&mesh, topology) {
             Err(AnalysisError::NoRegionsError) => assert!(true),
             Err(_) => assert!(false),
             Ok(_) => assert!(false),

@@ -83,10 +83,16 @@ impl GeometryReport {
         Ok(region.get_curvature())
     }
 
-    pub fn get_thickness_distribution_in_region(&self, r_name: &str)-> Result<&Distribution, AnalysisError> {
+    pub fn get_thickness_distribution_in_region(&self, r_name: &str)-> Result<Option<&Distribution>, AnalysisError> {
         let region = self.find_region(r_name)?;
         Ok(region.get_thickness())
     }
+
+    pub fn get_gap_distribution_in_region(&self, r_name: &str) -> Result<Option<&Distribution>, AnalysisError> {
+        let region = self.find_region(r_name)?;
+        Ok(region.get_gap())
+    }
+
 }
 
 

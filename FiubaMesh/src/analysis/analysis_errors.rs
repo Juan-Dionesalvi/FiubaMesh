@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::analysis::analysis_errors::AnalysisError::{DifferentSizeParametersError, DihedralDegreeAnalysisError, InvalidBinError, NoRegionFoundError, SystemFailureError};
+use crate::analysis::analysis_errors::AnalysisError::{CurvatureAnalysisError, DifferentSizeParametersError, DihedralDegreeAnalysisError, InvalidBinError, NoRegionFoundError, SystemFailureError};
  
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnalysisError {
@@ -21,7 +21,8 @@ pub enum AnalysisError {
     NoRegionFoundError { r_name: String },
     /// Generic error for the user
     SystemFailureError,
-    
+    /// Lost to much information while analyzing the curvature of the region
+    CurvatureAnalysisError,
 }
 
 impl fmt::Display for AnalysisError {
@@ -50,6 +51,9 @@ impl fmt::Display for AnalysisError {
             }
             SystemFailureError => {
                 write!(f, "Internal error creating the GeometryReport")
+            }
+            CurvatureAnalysisError => {
+                write!(f, "Lost to much information while analyzing the curvature of the region")
             }
         }
     }

@@ -1,4 +1,5 @@
 
+use std::collections::HashMap;
 use crate::engine::otsu_threshold::get_otsu_threshold;
 use crate::UserInputs;
 use crate::engine::domain::Domain;
@@ -6,7 +7,6 @@ use crate::engine::castellated_params::CastellatedParams;
 use crate::engine::layer_params::LayerParams;
 use crate::engine::region_params::RegionParams;
 use crate::engine::engine_errors::EngineError;
-
 use crate::analysis::geometry_report::GeometryReport;
 
 
@@ -14,6 +14,7 @@ use crate::analysis::geometry_report::GeometryReport;
 pub struct MesherParams {
     pub domain: Domain,
     pub included_angle: usize,
+    pub features_level: usize,
     pub castellated: CastellatedParams,
     pub layers: LayerParams,
     pub regions: Vec<RegionParams>,
@@ -54,9 +55,9 @@ impl MesherParams {
     
         let (bbox_min, bbox_max, bbox_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
         
-        let refined_cell_size = RegionParams::get_refined_cell_size(final_layer_thickness, total_thickness, n_layers, geometry_report);
+        let refined_cell_size = Self::get_refined_cell_size(final_layer_thickness, total_thickness, n_layers, Self::MAX_GLOBAL_CELLS, geometry_report);
         
-        let (domain_min, domain_max, n_cells, base_cell_size) = Self::build_domain(bbox_min, bbox_max, bbox_length, refined_cell_size, n_layers);
+        let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, bbox_length, refined_cell_size, n_layers);
         
         Self::check_base_cells(n_cells)?;
         
@@ -64,8 +65,8 @@ impl MesherParams {
         
         let castellated_params = CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold)?;
         
-        let region_params = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, n_layers as usize, geometry_report)?;
-
+        let region_params = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers as usize, geometry_report)?;
+        
         Ok(MesherParams {
             domain: Domain {
                 vertices: Self::get_vertices_in_block_mesh_order(domain_min, domain_max),
@@ -73,6 +74,8 @@ impl MesherParams {
             },
             
             included_angle: (180 - threshold) as usize,
+            
+            features_level: max_refinement_level,
             
             castellated: castellated_params,
             
@@ -82,16 +85,39 @@ impl MesherParams {
         })
     }
     
+    fn get_refined_cell_size(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, geometry_report: &GeometryReport) -> f64 {
+        let refined_cell_size_per_region = RegionParams::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, true);
+        
+        let min_cell_size_allowed = Self::get_min_cell_size_allowed(n_layers, max_cells);
+        
+        min_cell_size_allowed.max(Self::get_min_cell_size_in_regions(refined_cell_size_per_region))   
+    }
     
+    fn get_min_cell_size_allowed(n_layers: usize, max_cells: usize) -> f64 {
+        (Self::STL_AREA * (RegionParams::CELLS_BETWEEN_LEVELS + n_layers as f64) / (max_cells as f64) * 0.85).sqrt()
+    }
+        
+    fn get_min_cell_size_in_regions(cell_size_per_region: HashMap<String, f64>) -> f64 {
+        let mut min_cell_size: f64 = 0.0;
+        
+        for (_, cell_size) in cell_size_per_region {
+            if min_cell_size == 0.0 { min_cell_size = cell_size; }
+            
+            min_cell_size = min_cell_size.min(cell_size);
+        }
+        
+        min_cell_size
+    }
 
     
-    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], bbox_length: [f64; 3], refined_cell_size: f64, n_layers: usize) -> ([f64; 3], [f64; 3], [usize;3], f64) {
+    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], bbox_length: [f64; 3], refined_cell_size: f64, n_layers: usize) -> ([f64; 3], [f64; 3], [usize;3], f64, usize) {
         let mut optimal_domain_min = [0.0; 3];
         let mut optimal_domain_max = [0.0; 3];
         let mut optimal_n_cells: [usize; 3] = [0, 0, 0];
         let mut optimal_base_cell_size = 0.0;
         let mut optimal_score = 0.0;
         let mut optimal_total_cells = 0.0;
+        let mut optimal_refinement_level: usize = Self::MIN_REFINEMENT;
         
         for refinement_level in Self::MIN_REFINEMENT..Self::MAX_REFINEMENT {    
             let base_cell_size: f64 = refined_cell_size * 2.0_f64.powf(refinement_level as f64);
@@ -128,10 +154,11 @@ impl MesherParams {
                 optimal_base_cell_size = base_cell_size;
                 optimal_total_cells = total_cells;
                 optimal_score = score;
+                optimal_refinement_level = refinement_level;
             }
         }
         
-        (optimal_domain_min, optimal_domain_max, optimal_n_cells, optimal_base_cell_size)
+        (optimal_domain_min, optimal_domain_max, optimal_n_cells, optimal_base_cell_size, optimal_refinement_level)
     }
     
     

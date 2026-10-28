@@ -15,15 +15,10 @@ pub struct RegionParams {
 
 
 impl RegionParams {
-    // Determines the relation between the size of the surface cells and the final layer.
-    // A value of k closer to 1 means a smoother transition but more cells.
-    const K_SURFACE: f64 = 2.0;
-        
     // A level higher than this would produce a mesh that is too big.
     const MAX_ALLOWED_LEVEL: usize = 8;
         
     const MAX_SEPARATION_TO_MAX_LEVEL: usize = 3;
-    const MIN_SEPARATION_TO_MAX_LEVEL: usize = 1;
     
     const SMALL_QUANTILE: usize = 5;
     const HIGH_QUANTILE: usize = 95;
@@ -44,6 +39,9 @@ impl RegionParams {
     
     const STL_AREA: f64 = 0.03524719544;
     
+    const FINAL_LAYER_RATIO_AT_REFINED_LEVEL: f64 = 2.0;
+    const FINAL_LAYER_RATIO_AT_UNREFINED_LEVEL: f64 = 2.25;
+    
     
     pub const CELLS_BETWEEN_LEVELS: f64 = 2.0;
     
@@ -51,8 +49,9 @@ impl RegionParams {
         RegionParams { name, min_level, max_level, n_layers }
     }
     
-    pub fn create_regions_from_geometry_report(final_layer_thickness: f64, base_cell_size: f64, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {        
+    pub fn create_regions_from_geometry_report(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {        
         let final_layer_thickness = final_layer_thickness.ensure_positive_finite("Final layer thickness")?;
+        let base_cell_size = base_cell_size.ensure_positive_finite("Base cell size")?;
         
         if n_layers < 1 {
             return Err(EngineError::InvalidAmountOfLayers.into());
@@ -60,43 +59,12 @@ impl RegionParams {
         
         let mut region_params = Vec::new();
         
-        
-        
-        
-        
-        
-        
-        
-        
-        let wanted_cell_size = Self::K_SURFACE * final_layer_thickness;
+        let refined_cell_sizes = Self::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, true);
+        let unrefined_cell_sizes = Self::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, false);
         
         for region_name in geometry_report.get_region_names() {
-            let small_edge = geometry_report
-                .get_edge_length_distribution_in_region(&region_name)
-                .unwrap_or_else(|error| {
-                    panic!("Could not get the edge length distribution in region: {error}")
-                })
-                .quantile(Self::PERCENTAGE_OF_EDGES_LEFT_OUT_AT_MAX_LEVEL)
-                .unwrap_or_else(|error| panic!("Could not get the quantile edge in region: {error}"));
-            
-            // Se quiere que el mayor nivel de refinamiento logre adaptarse a las aristas del stl y a su vez tenga una transicion suave con las celdas base
-            // Si el tamaño de las celdas base es menor al de las aristas mas cortas del stl, no tiene sentido refinar más porque no va a dar ninguna ventaja geométrica a la hora de mallar
-            if small_edge > wanted_cell_size {
-                println!("The triangles are bigger than the desired cell size, a further level of refinement would yield no advantages.");
-            }
-            let target_cell_size = wanted_cell_size.max(small_edge);
-            
-            let max_level = Self::get_max_level(base_cell_size, target_cell_size, &region_name);
-            
-            let long_edge = geometry_report
-                .get_edge_length_distribution_in_region(&region_name)
-                .unwrap_or_else(|error| {
-                    panic!("Could not get the edge length distribution in region: {error}")
-                })
-                .quantile(Self::PERCENTAGE_OF_EDGES_COVERED_AT_MIN_LEVEL)
-                .unwrap_or_else(|error| panic!("Could not get the quantile edge in region: {error}"));
-
-            let mut min_level = Self::level_for_size(base_cell_size, long_edge);
+            let mut min_level = Self::get_level_for_cell_size(base_cell_size, max_refinement_level, refined_cell_sizes[&region_name]);
+            let max_level = Self::get_level_for_cell_size(base_cell_size, max_refinement_level, unrefined_cell_sizes[&region_name]);
             
             // Subtracts the argument to max_level, returning zero in case of an underflow
             let min_bound = max_level.saturating_sub(Self::MAX_SEPARATION_TO_MAX_LEVEL);
@@ -105,50 +73,35 @@ impl RegionParams {
             min_level = min_level.max(0);
             
             region_params.push(Self::new(region_name.clone(), min_level, max_level, n_layers));
-        }   
-            
+        }
+        
         Ok(region_params)
     }
     
     
-    
-    pub fn get_refined_cell_size(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, geometry_report: &GeometryReport) -> f64 {
-        let refined_cell_size_per_region = Self::get_region_cell_sizes(geometry_report, final_layer_thickness, total_thickness);
-        
-        let min_cell_size_allowed = Self::get_min_cell_size_allowed(n_layers);
-        
-        min_cell_size_allowed.max(Self::get_min_cell_size_in_regions(refined_cell_size_per_region))   
-    }
-    
-    
-    
-    fn get_min_cell_size_allowed(n_layers: usize, max_cells: usize) -> f64 {
-        (Self::STL_AREA * (Self::CELLS_BETWEEN_LEVELS + n_layers as f64) / (max_cells as f64) * 0.85).sqrt()
-    }
-        
-    fn get_min_cell_size_in_regions(cell_size_per_region: HashMap<String, f64>) -> f64 {
-        let mut min_cell_size: f64 = 0.0;
-        
-        for (_, cell_size) in cell_size_per_region {
-            if min_cell_size == 0.0 { min_cell_size = cell_size; }
+    fn get_level_for_cell_size(base_cell_size: f64, max_refinement_level: usize, cell_size: f64) -> usize {
+        for level in 0..max_refinement_level {
+            let cell_size_at_level = base_cell_size / 2.0_f64.powf(level as f64);
             
-            min_cell_size = min_cell_size.min(cell_size);
+            if cell_size_at_level < cell_size {
+                return level;
+            }
         }
         
-        min_cell_size
+        max_refinement_level
     }
     
     
     // If it can not get a quantile, it does not use it 
-    fn get_region_cell_sizes(geometry_report: &GeometryReport, final_layer_thickness: f64, total_thickness: f64) -> HashMap<String, f64> {
+    pub fn get_cell_size_per_region(final_layer_thickness: f64, total_thickness: f64, geometry_report: &GeometryReport, is_refined: bool) -> HashMap<String, f64> {
         let mut cell_size_per_region: HashMap<String, f64> = HashMap::new();
         
         for region_name in geometry_report.get_region_names() {
-            let (mut desired_cell_size, updated) = Self::get_cell_size_from_geometry(geometry_report, &region_name);
+            let (mut desired_cell_size, updated) = Self::get_cell_size_from_geometry(geometry_report, &region_name, is_refined);
             
             if !updated {
                 // Default value if no quantiles could be accesed
-                cell_size_per_region.insert(region_name, final_layer_thickness * 2.0);
+                cell_size_per_region.insert(region_name, final_layer_thickness * Self::FINAL_LAYER_RATIO_AT_REFINED_LEVEL);
                 continue;
             }
             
@@ -164,23 +117,29 @@ impl RegionParams {
         cell_size_per_region
     }
     
-    fn get_cell_size_from_geometry(geometry_report: &GeometryReport, region_name: &str) -> (f64, bool) {
+    fn get_cell_size_from_geometry(geometry_report: &GeometryReport, region_name: &str, is_refined: bool) -> (f64, bool) {
         let mut desired_cell_size: f64 = 0.0;
         let mut updated = false;
         
-        if let Some(curvature) = Self::get_quantile(geometry_report.get_curvature_distribution_in_region(&region_name), Self::HIGH_QUANTILE) {
+        let (thickness_gap_edge_quantile, curvature_quantile) = if is_refined { 
+            (Self::HIGH_QUANTILE, Self::SMALL_QUANTILE) 
+        } else { 
+            (Self::SMALL_QUANTILE, Self::HIGH_QUANTILE) 
+        };
+        
+        if let Some(curvature) = Self::get_quantile(geometry_report.get_curvature_distribution_in_region(&region_name), curvature_quantile) {
             (desired_cell_size, updated) = Self::update_cell_size_with_min(desired_cell_size, updated, 90.0 / curvature * Self::CELLS_PER_90_DEGREES);
         }
         
-        if let Some(thickness) = Self::get_quantile(geometry_report.get_thickness_distribution_in_region(&region_name), Self::SMALL_QUANTILE) {
+        if let Some(thickness) = Self::get_quantile(geometry_report.get_thickness_distribution_in_region(&region_name), thickness_gap_edge_quantile) {
             (desired_cell_size, updated) = Self::update_cell_size_with_min(desired_cell_size, updated, thickness / Self::CELLS_TO_RESOLVE_THICKNESS);    
         }
         
-        if let Some(gap) = Self::get_quantile(geometry_report.get_gap_distribution_in_region(&region_name), Self::SMALL_QUANTILE) {
+        if let Some(gap) = Self::get_quantile(geometry_report.get_gap_distribution_in_region(&region_name), thickness_gap_edge_quantile) {
             (desired_cell_size, updated) = Self::update_cell_size_with_min(desired_cell_size, updated, gap / Self::CELLS_TO_RESOLVE_GAPS);    
         }
         
-        if let Some(edge_length) = Self::get_quantile(geometry_report.get_edge_length_distribution_in_region(&region_name), Self::SMALL_QUANTILE) {
+        if let Some(edge_length) = Self::get_quantile(geometry_report.get_edge_length_distribution_in_region(&region_name), thickness_gap_edge_quantile) {
             desired_cell_size = desired_cell_size.max(edge_length);
             updated = false;
         }
@@ -212,24 +171,7 @@ impl RegionParams {
         };
     }
 
-    
-    
-    
-    
-    fn get_max_level(base_cell_size: f64, target_cell_size: f64, region_name: &str) -> usize {
-        let wanted_max_level = Self::level_for_size(base_cell_size, target_cell_size);
-        if wanted_max_level > Self::MAX_ALLOWED_LEVEL {
-            println!("The layers are too thin for the geometry at region '{}', the required level would be {}.", region_name, wanted_max_level);
-            println!("Applying maximum allowed level at region ({}).", Self::MAX_ALLOWED_LEVEL);
-        }
-        
-        wanted_max_level.min(Self::MAX_ALLOWED_LEVEL)
-    }
-    
-    fn level_for_size(base_cell_size: f64, target_size: f64) -> usize {
-        (base_cell_size / target_size).log2().ceil().max(0.0) as usize
-    }
-    
+
     pub fn get_values(&self) -> (&str, usize, usize, usize) {
         (&self.name, self.min_level, self.max_level, self.n_layers)
     }

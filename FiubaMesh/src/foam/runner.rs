@@ -116,7 +116,7 @@ pub fn run_case(dir_case: &Path) -> Result<(), Error> {
     
     let num_cores = num_cpus::get_physical();
     //let inicio_snappy = Instant::now(); 
-    let comando_snappy = format!("mpirun -np {} -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
+    let comando_snappy = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
     //let comando_snappy = "snappyHexMesh -overwrite";
     ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
 

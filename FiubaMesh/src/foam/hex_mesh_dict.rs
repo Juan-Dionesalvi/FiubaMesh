@@ -49,6 +49,7 @@ pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -
     let final_thick = params.layers.get_final_layer_thickness();
     let min_thick = params.layers.get_min_thickness();
     let layer_angle = params.layers.get_feature_angle();
+    let slip_feature_angle = params.layers.get_slip_feature_angle();
     
 
     
@@ -125,7 +126,7 @@ castellatedMeshControls
 
 snapControls
 {{
-    nSmoothPatch 7;
+    nSmoothPatch 5;
     tolerance 2.0;
     nSolveIter 300;
     nRelaxIter 9;
@@ -149,7 +150,7 @@ addLayersControls
     nGrow 0;
 
     featureAngle {};
-    slipFeatureAngle 15;
+    slipFeatureAngle {};
     nRelaxIter 9;
     nSmoothSurfaceNormals 3;
     nSmoothNormals 5;
@@ -197,6 +198,6 @@ writeFlags
         max_local, max_global, emesh_filename, features_level, stl_name, refinement_surfaces_min_level, refinement_surfaces_max_level, regiones, resolve_angle,
         loc[0], loc[1], loc[2],
         // addLayersControls
-        regiones_capas, exp_ratio, final_thick, min_thick, layer_angle
+        regiones_capas, exp_ratio, final_thick, min_thick, layer_angle, slip_feature_angle
     )
 }

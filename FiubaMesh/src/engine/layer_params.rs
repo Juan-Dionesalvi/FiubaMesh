@@ -8,6 +8,7 @@ pub struct LayerParams {
     final_layer_thickness: f64,
     min_thickness: f64,
     feature_angle: usize,
+    slip_feature_angle: usize,
 }
 
 
@@ -39,6 +40,7 @@ impl LayerParams {
                 final_layer_thickness,
                 min_thickness,
                 feature_angle,
+                slip_feature_angle: feature_angle / 2,
         })
     }
 
@@ -56,6 +58,10 @@ impl LayerParams {
     
     pub fn get_feature_angle(&self) -> usize {
         self.feature_angle
+    }
+    
+    pub fn get_slip_feature_angle(&self) -> usize {
+        self.slip_feature_angle
     }
 }
 
@@ -80,11 +86,13 @@ mod tests {
         let expansion = layer_params.get_expansion_ratio();
         let final_thickness = layer_params.get_final_layer_thickness();
         let min_thickness = layer_params.get_min_thickness();
-        let angle = layer_params.get_feature_angle();
+        let feature_angle = layer_params.get_feature_angle();
+        let slip_feature_angle = layer_params.get_slip_feature_angle();
 
         assert_eq!(expansion, EXPANSION_RATIO);
         assert_eq!(final_thickness, FINAL_LAYER_THICKNESS);
-        assert_eq!(angle, FEATURE_ANGLE);
+        assert_eq!(feature_angle, FEATURE_ANGLE);
+        assert_eq!(slip_feature_angle, FEATURE_ANGLE / 2);
         
         assert!(min_thickness.ensure_positive_finite("").is_ok());
     }

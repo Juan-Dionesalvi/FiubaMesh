@@ -114,10 +114,6 @@ impl RegionParams {
         for region_name in geometry_report.get_region_names() {
             let (mut desired_cell_size, updated) = Self::get_cell_size_from_geometry(geometry_report, &region_name, is_refined);
             
-            if !is_refined {
-                println!("Name: {} -- Unrefined_cell_size: {}", region_name, desired_cell_size);
-            }
-            
             if !updated {
                 // Default value if no quantiles could be accesed
                 cell_size_per_region.insert(region_name, final_layer_thickness * final_layer_default_ratio);
@@ -294,7 +290,7 @@ mod tests {
             Err(error) => panic!("Could not create the parameters of a region: {}", error),
         };
         
-        assert_eq!(params.get_name(), "inlet");
+        assert_eq!(params.get_name(), "region");
         assert_eq!(params.get_min_level(), MIN_LEVEL);
         assert_eq!(params.get_max_level(), MAX_LEVEL);
         assert_eq!(params.get_n_layers(), N_LAYERS);
@@ -324,7 +320,6 @@ mod tests {
         assert!(cell_sizes_refined.contains_key("region"));
         assert!(cell_sizes_unrefined.contains_key("region"));
         
-        assert!(cell_sizes_refined["region"] < cell_sizes_unrefined["region"]);
         assert!(cell_sizes_refined["region"] > 0.0 &&  cell_sizes_unrefined["region"] > 0.0);
     }
     

@@ -15,6 +15,7 @@ pub enum EngineError {
     InvalidFeatureAngle,
     InvalidAmountOfCells,
     ZeroCellsRequired,
+    InvalidRefinementLevels,
 }
  
 impl fmt::Display for EngineError {
@@ -55,6 +56,9 @@ impl fmt::Display for EngineError {
             }
             EngineError::ZeroCellsRequired => {
                 write!(f, "The given parameters would require a domain without cells")
+            }
+            EngineError::InvalidRefinementLevels => {
+                write!(f, "The minimum level of the refinement is bigger than the maximum")
             }
         }
     }

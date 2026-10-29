@@ -13,7 +13,10 @@ pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -
     let mut regiones_geometry = String::new();
 
     for region in &params.regions {
-        let (name, min_level, max_level, n_layers) = region.get_values();
+        let name = region.get_name();
+        let min_level = region.get_min_level();
+        let max_level = region.get_max_level();
+        let n_layers = region.get_n_layers();
 
         regiones_geometry.push_str(&format!(
             "            {} {{ name {}; }}\n",
@@ -33,10 +36,19 @@ pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -
         ));
     }
 
-    let (loc,max_local,max_global,resolve_angle)=params.castellated.get_values();
+    let loc = params.castellated.get_inside_point();
+    let max_local = params.castellated.get_max_local_cells();
+    let max_global = params.castellated.get_max_global_cells();
+    let resolve_angle = params.castellated.get_resolve_feature_angle();
+    let features_level = params.castellated.get_features_level();
+    let refinement_surfaces_min_level = params.castellated.get_refinement_surfaces_min_level();
+    let refinement_surfaces_max_level = params.castellated.get_refinement_surfaces_max_level();
     
     
-    let (exp_ratio, final_thick, min_thick, layer_angle) = params.layers.get_values();
+    let exp_ratio = params.layers.get_expansion_ratio();
+    let final_thick = params.layers.get_final_layer_thickness();
+    let min_thick = params.layers.get_min_thickness();
+    let layer_angle = params.layers.get_feature_angle();
     
 
     
@@ -86,7 +98,7 @@ castellatedMeshControls
     (
         {{
             file "{}";
-            level 3;
+            level {};
         }}
     );
 
@@ -94,7 +106,7 @@ castellatedMeshControls
     {{
         {}
         {{
-            level (3 3);
+            level ({} {});
             regions
             {{
 {}            }}
@@ -113,7 +125,7 @@ castellatedMeshControls
 
 snapControls
 {{
-    nSmoothPatch 3;
+    nSmoothPatch 7;
     tolerance 2.0;
     nSolveIter 300;
     nRelaxIter 9;
@@ -141,7 +153,7 @@ addLayersControls
     nRelaxIter 9;
     nSmoothSurfaceNormals 3;
     nSmoothNormals 5;
-    nSmoothThickness 9;
+    nSmoothThickness 10;
     maxFaceThicknessRatio 0.5;
     maxThicknessToMedialRatio 0.3;
     minMedianAxisAngle 90;
@@ -182,7 +194,7 @@ writeFlags
         // geometry
         stl_filename,stl_filename, stl_name,regiones_geometry,
         // castellatedMeshControls
-        max_local, max_global, emesh_filename, stl_name, regiones, resolve_angle,
+        max_local, max_global, emesh_filename, features_level, stl_name, refinement_surfaces_min_level, refinement_surfaces_max_level, regiones, resolve_angle,
         loc[0], loc[1], loc[2],
         // addLayersControls
         regiones_capas, exp_ratio, final_thick, min_thick, layer_angle

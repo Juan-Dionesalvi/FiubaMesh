@@ -34,11 +34,11 @@ impl UserInputs {
             
             (Some(initial_thickness), _) => (
                 initial_thickness, 
-                Self::get_final_layer_thickness(initial_thickness, expansion_ratio, n_layers as f64)
+                Self::get_final_layer_thickness_priv(initial_thickness, expansion_ratio, n_layers as f64)
             ),
             
             (None, Some(final_thickness)) => (
-                Self::get_initial_layer_thickness(final_thickness, expansion_ratio, n_layers as f64),
+                Self::get_initial_layer_thickness_priv(final_thickness, expansion_ratio, n_layers as f64),
                 final_thickness
             )
         };
@@ -52,17 +52,29 @@ impl UserInputs {
     }
     
     // Calculates the initial layer thickness based on the parameters given
-    fn get_initial_layer_thickness(final_layer_thickness: f64, expansion_ratio: f64, n_layers: f64) -> f64 {
+    fn get_initial_layer_thickness_priv(final_layer_thickness: f64, expansion_ratio: f64, n_layers: f64) -> f64 {
         final_layer_thickness / (expansion_ratio.powf(n_layers - 1.0))
     }
     
     // Calculates the final layer thickness based on the parameters given
-    fn get_final_layer_thickness(initial_layer_thickness: f64, expansion_ratio: f64, n_layers: f64) -> f64 {
+    fn get_final_layer_thickness_priv(initial_layer_thickness: f64, expansion_ratio: f64, n_layers: f64) -> f64 {
         initial_layer_thickness * expansion_ratio.powf(n_layers - 1.0)
     }
     
-    pub fn get_values(&self) -> (f64, f64, usize, f64) {
-        (self.initial_layer_thickness, self.final_layer_thickness, self.n_layers, self.expansion_ratio)
+    pub fn get_initial_layer_thickness(&self) -> f64 {
+        self.initial_layer_thickness
+    }
+    
+    pub fn get_final_layer_thickness(&self) -> f64 {
+        self.final_layer_thickness
+    }
+    
+    pub fn get_n_layers(&self) -> usize {
+        self.n_layers
+    }
+    
+    pub fn get_expansion_ratio(&self) -> f64 {
+        self.expansion_ratio
     }
 }
 
@@ -79,13 +91,16 @@ mod tests {
     
     
     #[test]
-    fn user_inputs_gets_succesfully_created_with_initial_thickness() {
+    fn user_inputs_gets_successfully_created_with_initial_thickness() {
         let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the struct to store the user inputs with an initial thickness: {error}"),
         };
 
-        let (initial_thickness, final_thickness, n_layers, expansion_ratio) = user_inputs.get_values();
+        let initial_thickness = user_inputs.get_initial_layer_thickness();
+        let final_thickness = user_inputs.get_final_layer_thickness();
+        let n_layers = user_inputs.get_n_layers();
+        let expansion_ratio = user_inputs.get_expansion_ratio();
 
         assert_eq!(initial_thickness, VALID_INITIAL_THICKNESS);
         assert_eq!(n_layers, VALID_N_LAYERS);
@@ -96,13 +111,16 @@ mod tests {
     }   
     
     #[test]
-    fn user_inputs_gets_succesfully_created_with_final_thickness() {
+    fn user_inputs_gets_successfully_created_with_final_thickness() {
         let user_inputs = match UserInputs::new(None, Some(VALID_FINAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the struct to store the user inputs with a final thickness: {error}"),
         };
 
-        let (initial_thickness, final_thickness, n_layers, expansion_ratio) = user_inputs.get_values();
+        let initial_thickness = user_inputs.get_initial_layer_thickness();
+        let final_thickness = user_inputs.get_final_layer_thickness();
+        let n_layers = user_inputs.get_n_layers();
+        let expansion_ratio = user_inputs.get_expansion_ratio();
 
         assert_eq!(final_thickness, VALID_FINAL_THICKNESS);
         assert_eq!(n_layers, VALID_N_LAYERS);
@@ -119,7 +137,9 @@ mod tests {
             Err(error) => panic!("Could not create the struct to store the user inputs with one layer: {error}"),
         };
         
-        let (initial_thickness, final_thickness, n_layers, _) = user_inputs.get_values();
+        let initial_thickness = user_inputs.get_initial_layer_thickness();
+        let final_thickness = user_inputs.get_final_layer_thickness();
+        let n_layers = user_inputs.get_n_layers();
         
         assert_eq!(n_layers, 1);
         assert_eq!(initial_thickness, final_thickness);

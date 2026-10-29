@@ -14,7 +14,6 @@ use crate::analysis::geometry_report::GeometryReport;
 pub struct MesherParams {
     pub domain: Domain,
     pub included_angle: usize,
-    pub features_level: usize,
     pub castellated: CastellatedParams,
     pub layers: LayerParams,
     pub regions: Vec<RegionParams>,
@@ -38,14 +37,17 @@ impl MesherParams {
     
     const MIN_CELLS_AT_BBOX_AXIS: f64 = 20.0;
     
-    const MIN_REFINEMENT: usize = 3;
-    const MAX_REFINEMENT: usize = 7;
+    pub const MIN_REFINEMENT: usize = 3;
+    pub const MAX_REFINEMENT: usize = 7;
     
     const HIGH_REFINEMENT_REWARD: f64 = 100.0;
     const BBOX_LOW_RESOLUTION_PUNISHMENT: f64 = 50.0;
     
     pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, EngineError> {
-        let (initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) = user_inputs.get_values();
+        let initial_layer_thickness = user_inputs.get_initial_layer_thickness();
+        let final_layer_thickness = user_inputs.get_final_layer_thickness();
+        let n_layers = user_inputs.get_n_layers();
+        let expansion_ratio = user_inputs.get_expansion_ratio();
         
         let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers as f64, initial_layer_thickness);
     
@@ -59,6 +61,8 @@ impl MesherParams {
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
+        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers as usize, geometry_report)?;
+        
         Ok(MesherParams {
             domain: Domain {
                 vertices: Self::get_vertices_in_block_mesh_order(domain_min, domain_max),
@@ -67,14 +71,22 @@ impl MesherParams {
             
             included_angle: (180 - threshold) as usize,
             
-            features_level: max_refinement_level,
-            
-            castellated: CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold)?,
+            castellated: CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold, max_refinement_level, Self::get_min_refinement_level(&regions))?,
             
             layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness, threshold)?,
             
-            regions: RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers as usize, geometry_report)?,
+            regions,
         })
+    }
+    
+    fn get_min_refinement_level(regions: &Vec<RegionParams>) -> usize {
+        let mut min_level = Self::MAX_REFINEMENT;
+        
+        for region in regions {
+            min_level = min_level.min(region.get_min_level());
+        }
+        
+        min_level
     }
     
     // Returns the smallest refined cell size for the mesh, based on the geometry of the stl and the amount of cells available
@@ -309,7 +321,7 @@ mod tests {
     }
     
     #[test]
-    fn mesher_params_get_succesfully_created() {
+    fn mesher_params_get_successfully_created() {
         let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the user inputs needed for the test: {error}")
@@ -329,9 +341,6 @@ mod tests {
         
         assert!(mesher_params.included_angle >= (180 - MesherParams::MAX_RESOLVE_FEATURE_ANGLE));
         assert!(mesher_params.included_angle <= (180 - MesherParams::MIN_RESOLVE_FEATURE_ANGLE));
-        
-        assert!(mesher_params.features_level >= MesherParams::MIN_REFINEMENT);
-        assert!(mesher_params.features_level <= MesherParams::MAX_REFINEMENT);
 
         assert!(mesher_params.domain.n_cells[0] > 0);
         assert!(mesher_params.domain.n_cells[1] > 0);

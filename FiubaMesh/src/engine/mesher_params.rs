@@ -123,7 +123,7 @@ impl MesherParams {
         let mut optimal_domain_max = [0.0; 3];
         let mut optimal_n_cells: [usize; 3] = [0, 0, 0];
         let mut optimal_base_cell_size = 0.0;
-        let mut optimal_score = 0.0;
+        let mut optimal_score = f64::NEG_INFINITY;
         let mut optimal_refinement_level: usize = Self::MIN_REFINEMENT;
         
         for refinement_level in Self::MIN_REFINEMENT..(Self::MAX_REFINEMENT + 1) {    

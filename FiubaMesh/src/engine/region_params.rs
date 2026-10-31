@@ -120,6 +120,12 @@ impl RegionParams {
                 continue;
             }
             
+            
+            if desired_cell_size < final_layer_thickness {
+                cell_size_per_region.insert(region_name, final_layer_thickness);
+                continue;
+            }
+            
             desired_cell_size = desired_cell_size.clamp(final_layer_thickness, final_layer_thickness * Self::MAX_FINAL_LAYER_THICKNESS_RATIO);
         
             // Clamping around this range to ensure that the layers don´t collapse on themselves when extruded

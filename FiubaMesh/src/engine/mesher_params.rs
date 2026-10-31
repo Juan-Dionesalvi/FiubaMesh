@@ -73,7 +73,7 @@ impl MesherParams {
             
             castellated: CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold, max_refinement_level, Self::get_min_refinement_level(&regions))?,
             
-            layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness, threshold)?,
+            layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness, 180 - threshold)?,
             
             regions,
         })
@@ -93,9 +93,11 @@ impl MesherParams {
     fn get_refined_cell_size(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, geometry_report: &GeometryReport) -> f64 {
         let refined_cell_size_per_region = RegionParams::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, true);
         
+        let min_cell_size_in_regions = Self::get_min_cell_size_in_regions(refined_cell_size_per_region);
+        
         let min_cell_size_allowed = Self::get_min_cell_size_allowed(n_layers, max_cells, geometry_report.get_total_area());
         
-        min_cell_size_allowed.max(Self::get_min_cell_size_in_regions(refined_cell_size_per_region))   
+        min_cell_size_allowed.max(min_cell_size_in_regions)   
     }
     
     // Returns the minimum size the surface cell of the mesh can have based on the cell budget

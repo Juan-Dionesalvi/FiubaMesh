@@ -9,6 +9,11 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use eframe::egui;
+use rfd::FileDialog;
+use std::thread;
+use std::sync::mpsc;
+
 use crate::analysis::geometry_report::{GeometryReport};
 use crate::engine::mesher_params::MesherParams;
 use crate::foam::writer::write_case;
@@ -18,6 +23,201 @@ use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::engine::user_inputs::{UserInputs};
 use generic_error::GenericError;
 
+#[derive(PartialEq)]
+enum AppState {
+    Configurando,
+    Procesando,
+    Terminado(String),
+}
+#[derive(PartialEq, Clone)]
+enum TipoEspesor {
+    Inicial,
+    Final,
+}
+struct MiApp {
+    ruta_stl: String,
+    tipo_espesor: TipoEspesor,
+    valor_espesor: f64,
+    expansion_ratio: f64,
+    n_layers: usize,
+    
+    estado: AppState,
+    mensaje_actual: String,
+    
+    receptor_mensajes: mpsc::Receiver<String>,
+    emisor_mensajes: mpsc::Sender<String>,
+}
+
+impl Default for MiApp {
+    fn default() -> Self {
+        let (emisor, receptor) = mpsc::channel();
+        Self {
+            ruta_stl: String::new(),
+            tipo_espesor: TipoEspesor::Inicial, 
+            valor_espesor: 0.00005,
+            expansion_ratio: 1.2,
+            n_layers: 8,
+            estado: AppState::Configurando,
+            mensaje_actual: String::new(),
+            receptor_mensajes: receptor,
+            emisor_mensajes: emisor,
+        }
+    }
+}
+
+impl eframe::App for MiApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame){
+            
+            match self.estado {
+                AppState::Configurando => {
+                    ui.heading("Configuración del Mallado OpenFOAM");
+                    ui.separator();
+
+                    
+                    ui.horizontal(|ui| {
+                        if ui.button("Seleccionar STL...").clicked() {
+                            if let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file() {
+                                self.ruta_stl = ruta.display().to_string();
+                            }
+                        }
+                        ui.label(if self.ruta_stl.is_empty() { "Ningún archivo seleccionado" } else { &self.ruta_stl });
+                    });
+                    ui.add_space(10.0);
+
+                    
+                    ui.label("Definir espesor de capa límite por:");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut self.tipo_espesor, TipoEspesor::Inicial, "Espesor Inicial");
+                        ui.radio_value(&mut self.tipo_espesor, TipoEspesor::Final, "Espesor Final");
+                    });
+                    
+                    ui.add(egui::DragValue::new(&mut self.valor_espesor)
+                        .speed(0.00001) // Velocidad al arrastrar con el mouse
+                        .prefix("Valor del espesor: "));
+                        
+                    ui.add(egui::DragValue::new(&mut self.expansion_ratio)
+                        .speed(0.01)
+                        .prefix("Expansion ratio: "));
+                        
+                    ui.add(egui::DragValue::new(&mut self.n_layers)
+                        .speed(1)
+                        .prefix("Número de capas: "));
+                        
+                    ui.add_space(20.0);
+
+                    // --- 4. BOTÓN DE INICIO ---
+                    if ui.button("▶ Iniciar Pipeline de Mallado").clicked() {
+                        if self.ruta_stl.is_empty() {
+                            self.mensaje_actual = "Error: Debes seleccionar un archivo STL.".to_string();
+                            return;
+                        }
+
+                        self.estado = AppState::Procesando;
+                        self.mensaje_actual = "Iniciando...".to_string();
+
+                        // Clonamos los datos para el hilo
+                        let emisor = self.emisor_mensajes.clone();
+                        let stl_path = PathBuf::from(&self.ruta_stl);
+                        
+                        // Lógica para transformar TipoEspesor a Option<f64> como pedía tu struct original
+                        let (initial_thick, final_thick) = match self.tipo_espesor {
+                            TipoEspesor::Inicial => (Some(self.valor_espesor), None),
+                            TipoEspesor::Final => (None, Some(self.valor_espesor)),
+                        };
+                        
+                        let exp_ratio = self.expansion_ratio;
+                        let n_layers = self.n_layers;
+
+                        // Lanzamos el hilo para no congelar la GUI
+                        thread::spawn(move || {
+                        let mut ejecutar = || -> Result<(), String> {
+                            emisor.send("Parseando STL...".to_string()).unwrap();
+                            let (surface_mesh, topology, _) = parse_stl(&stl_path)
+                                .map_err(|e| format!("Error en parse_stl: {:?}", e))?;
+                            
+                            emisor.send("Creando reporte de geometría...".to_string()).unwrap();
+                            let geometry_report = create_geometry_report(&surface_mesh, topology)
+                                .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
+
+                            emisor.send("Calculando parámetros de mallado...".to_string()).unwrap();
+                            let user_inputs = UserInputs::new(final_thick, initial_thick, n_layers, exp_ratio)
+                                .map_err(|e| format!("Error en UserInputs: {:?}", e))?;
+                                
+                            let mesher_params = get_mesher_params(&user_inputs, &geometry_report)
+                                .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
+
+                            emisor.send("Escribiendo el caso de OpenFOAM...".to_string()).unwrap();
+                            let out_dir = PathBuf::from("./case_openfoam");
+                            write_case(&mesher_params, &stl_path, &out_dir, &surface_mesh)
+                                .map_err(|e| format!("Error escribiendo el caso: {:?}", e))?;
+                                
+                            emisor.send("Ejecutando OpenFOAM (esto puede tardar unos minutos)...".to_string()).unwrap();
+                            run_case(&out_dir)
+                                .map_err(|e| format!("Error en OpenFOAM: {:?}", e))?;
+
+                            Ok(())
+                        };
+
+                        match ejecutar() {
+                            Ok(_) => emisor.send("DONE:Mallado finalizado exitosamente!".to_string()).unwrap(),
+                            Err(e) => emisor.send(format!("ERROR:{}", e)).unwrap(),
+                        }
+                    });
+                    }
+                    
+                    // Mostrar mensaje de error si lo hay (ej. olvidó poner el archivo)
+                    if !self.mensaje_actual.is_empty() {
+                        ui.colored_label(egui::Color32::RED, &self.mensaje_actual);
+                    }
+                },
+                AppState::Procesando => {
+                    ui.heading("Procesando...");
+                    ui.spinner();
+                    ui.label(&self.mensaje_actual);
+
+                    // Escuchar actualizaciones del hilo trabajador
+                    if let Ok(mensaje) = self.receptor_mensajes.try_recv() {
+                        if mensaje.starts_with("DONE:") {
+                            self.estado = AppState::Terminado(mensaje.replace("DONE:", ""));
+                        } else if mensaje.starts_with("ERROR:") {
+                            self.estado = AppState::Terminado(mensaje.replace("ERROR:", ""));
+                        } else {
+                            self.mensaje_actual = mensaje;
+                        }
+                    }
+                },
+                AppState::Terminado(ref msj) => {
+                ui.heading("Proceso Finalizado");
+                ui.label(msj);
+                if ui.button("Volver al inicio").clicked() {
+                    self.estado = AppState::Configurando;
+                    self.mensaje_actual = String::new();
+                }
+            }
+        }
+        
+        // El request_repaint ahora se hace a través de `ui.ctx()`
+        if self.estado == AppState::Procesando {
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let options = eframe::NativeOptions {
+        
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([450.0, 350.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Generador de Mallas OpenFOAM",
+        options,
+        Box::new(|_cc| Ok(Box::new(MiApp::default()))),
+    )
+}
+
+/*
 fn get_path_from_user_input() -> PathBuf {
     print!("Ingrese la ruta del archivo STL del objeto a mallar: ");
     let _ = io::stdout().flush();
@@ -27,7 +227,7 @@ fn get_path_from_user_input() -> PathBuf {
 
     PathBuf::from(input.trim())
 }
-
+*/
 fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), GenericError> {
     println!("Parsing stl");
     match StlParser::load_stl(path, None) {
@@ -83,7 +283,7 @@ pub fn pedir_parametros() -> Result<(Option<f64>, Option<f64>, f64, usize), Gene
         n_layers,
     ))
 }
-
+/*
 fn get_user_inputs() -> Result<UserInputs, GenericError> {
     let (initial_layer_thickness, final_layer_thickness, expansion_ratio, n_layers) = pedir_parametros()?;
     match UserInputs::new(final_layer_thickness, initial_layer_thickness, n_layers, expansion_ratio) {
@@ -91,7 +291,7 @@ fn get_user_inputs() -> Result<UserInputs, GenericError> {
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
     }
 }
-
+*/
 fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, GenericError> {
     println!("Calculating mesher parameters");
     match MesherParams::new(user_inputs, geometry_report) {
@@ -99,7 +299,7 @@ fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport)
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
     }
 }
-
+/*
 fn print_mesher_params(mesher_params: &MesherParams) {
     println!();
     println!("==================== PARAMETROS DEL MALLADOR ====================");
@@ -197,3 +397,4 @@ fn main() -> Result<(), GenericError> {
     }
     Ok(())
 }
+ */

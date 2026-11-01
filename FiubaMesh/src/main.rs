@@ -27,6 +27,7 @@ use generic_error::GenericError;
 enum AppState {
     Configurando,
     Procesando,
+    ConfirmarMallado,
     Terminado(String),
 }
 #[derive(PartialEq, Clone)]
@@ -67,15 +68,25 @@ impl Default for MiApp {
 
 impl eframe::App for MiApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame){
+            ui.ctx().set_visuals(egui::Visuals::dark());
+            ui.style_mut().spacing.item_spacing = egui::vec2(10.0, 15.0);
+            ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);
+            
             
             match self.estado {
                 AppState::Configurando => {
-                    ui.heading("Configuración del Mallado OpenFOAM");
+
+                    ui.label( egui::RichText::new("Configuración del Mallado OpenFOAM").heading().color(egui::Color32::from_rgb(255, 255, 255)));
+                        
+        
                     ui.separator();
 
-                    
+                    let stl_boton = egui::RichText::new("Seleccionar STL...")
+                        .size(16.0)
+                        .color(egui::Color32::from_rgb(100, 255, 100))
+                        .strong();
                     ui.horizontal(|ui| {
-                        if ui.button("Seleccionar STL...").clicked() {
+                        if ui.button(stl_boton).clicked() {
                             if let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file() {
                                 self.ruta_stl = ruta.display().to_string();
                             }
@@ -106,7 +117,7 @@ impl eframe::App for MiApp {
                     ui.add_space(20.0);
 
                     // --- 4. BOTÓN DE INICIO ---
-                    if ui.button("▶ Iniciar Pipeline de Mallado").clicked() {
+                    if ui.button("▶ Generar Archivos de Configuración").clicked() {
                         if self.ruta_stl.is_empty() {
                             self.mensaje_actual = "Error: Debes seleccionar un archivo STL.".to_string();
                             return;
@@ -115,34 +126,26 @@ impl eframe::App for MiApp {
                         self.estado = AppState::Procesando;
                         self.mensaje_actual = "Iniciando...".to_string();
 
-                        // Clonamos los datos para el hilo
                         let emisor = self.emisor_mensajes.clone();
                         let stl_path = PathBuf::from(&self.ruta_stl);
-                        
-                        // Lógica para transformar TipoEspesor a Option<f64> como pedía tu struct original
                         let (initial_thick, final_thick) = match self.tipo_espesor {
                             TipoEspesor::Inicial => (Some(self.valor_espesor), None),
                             TipoEspesor::Final => (None, Some(self.valor_espesor)),
                         };
-                        
                         let exp_ratio = self.expansion_ratio;
                         let n_layers = self.n_layers;
 
-                        // Lanzamos el hilo para no congelar la GUI
                         thread::spawn(move || {
-                        let mut ejecutar = || -> Result<(), String> {
+                        let mut preparar = || -> Result<(), String> {
                             emisor.send("Parseando STL...".to_string()).unwrap();
                             let (surface_mesh, topology, _) = parse_stl(&stl_path)
                                 .map_err(|e| format!("Error en parse_stl: {:?}", e))?;
                             
-                            emisor.send("Creando reporte de geometría...".to_string()).unwrap();
+                            emisor.send("Calculando parámetros...".to_string()).unwrap();
                             let geometry_report = create_geometry_report(&surface_mesh, topology)
                                 .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
-
-                            emisor.send("Calculando parámetros de mallado...".to_string()).unwrap();
                             let user_inputs = UserInputs::new(final_thick, initial_thick, n_layers, exp_ratio)
                                 .map_err(|e| format!("Error en UserInputs: {:?}", e))?;
-                                
                             let mesher_params = get_mesher_params(&user_inputs, &geometry_report)
                                 .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
@@ -151,18 +154,15 @@ impl eframe::App for MiApp {
                             write_case(&mesher_params, &stl_path, &out_dir, &surface_mesh)
                                 .map_err(|e| format!("Error escribiendo el caso: {:?}", e))?;
                                 
-                            emisor.send("Ejecutando OpenFOAM (esto puede tardar unos minutos)...".to_string()).unwrap();
-                            run_case(&out_dir)
-                                .map_err(|e| format!("Error en OpenFOAM: {:?}", e))?;
-
                             Ok(())
                         };
 
-                        match ejecutar() {
-                            Ok(_) => emisor.send("DONE:Mallado finalizado exitosamente!".to_string()).unwrap(),
+                        match preparar() {
+                            // En lugar de decir "DONE", mandamos una señal específica
+                            Ok(_) => emisor.send("FASE1_LISTA".to_string()).unwrap(),
                             Err(e) => emisor.send(format!("ERROR:{}", e)).unwrap(),
                         }
-                    });
+                        });
                     }
                     
                     // Mostrar mensaje de error si lo hay (ej. olvidó poner el archivo)
@@ -175,17 +175,47 @@ impl eframe::App for MiApp {
                     ui.spinner();
                     ui.label(&self.mensaje_actual);
 
-                    // Escuchar actualizaciones del hilo trabajador
                     if let Ok(mensaje) = self.receptor_mensajes.try_recv() {
-                        if mensaje.starts_with("DONE:") {
-                            self.estado = AppState::Terminado(mensaje.replace("DONE:", ""));
-                        } else if mensaje.starts_with("ERROR:") {
-                            self.estado = AppState::Terminado(mensaje.replace("ERROR:", ""));
-                        } else {
-                            self.mensaje_actual = mensaje;
-                        }
+                    if mensaje == "FASE1_LISTA" {
+                        self.estado = AppState::ConfirmarMallado; // Cambiamos al estado de pausa
+                    } else if mensaje.starts_with("DONE:") {
+                        self.estado = AppState::Terminado(mensaje.replace("DONE:", ""));
+                    } else if mensaje.starts_with("ERROR:") {
+                        self.estado = AppState::Terminado(mensaje.replace("ERROR:", ""));
+                    } else {
+                        self.mensaje_actual = mensaje;
                     }
-                },
+                }
+            },
+
+                AppState::ConfirmarMallado => {
+                ui.heading("Archivos Generados Exitosamente");
+                ui.label("Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
+                ui.add_space(10.0);
+                ui.label("¿Deseas ejecutar OpenFOAM ahora?");
+                
+                ui.horizontal(|ui| {
+                    if ui.button("▶ Sí, ejecutar OpenFOAM").clicked() {
+                        self.estado = AppState::Procesando;
+                        self.mensaje_actual = "Ejecutando OpenFOAM (esto tardará unos minutos)...".to_string();
+                        
+                        let emisor = self.emisor_mensajes.clone();
+                        
+                        // HILO 2: Solo se encarga de OpenFOAM
+                        thread::spawn(move || {
+                            let out_dir = PathBuf::from("./case_openfoam");
+                            match run_case(&out_dir) {
+                                Ok(_) => emisor.send("DONE:¡Mallado completado exitosamente!".to_string()).unwrap(),
+                                Err(e) => emisor.send(format!("ERROR:Error ejecutando OpenFOAM: {:?}", e)).unwrap(),
+                            }
+                        });
+                    }
+                    
+                    if ui.button("No, salir").clicked() {
+                        self.estado = AppState::Terminado("Proceso cancelado por el usuario. Archivos guardados.".to_string());
+                    }
+                });
+            },
                 AppState::Terminado(ref msj) => {
                 ui.heading("Proceso Finalizado");
                 ui.label(msj);
@@ -207,7 +237,10 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([450.0, 350.0]),
+            .with_inner_size([500.0, 400.0])
+            .with_min_inner_size([450.0, 350.0])
+            .with_resizable(true),
+        
         ..Default::default()
     };
     eframe::run_native(

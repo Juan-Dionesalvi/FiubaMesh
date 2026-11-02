@@ -84,6 +84,8 @@ mod tests {
     use crate::mesh::{SurfaceMesh, Region};
     use crate::analysis::region_geometry::RegionGeometry;
     
+    const TOLERANCE: f64 = 1e-9;
+
     #[test]
     fn test_get_triangle_centroid() {
         let vertices = vec![
@@ -234,26 +236,78 @@ mod tests {
         Ok(())
     }
 
+    //box with diferent length axis, x=1, y=2, z=3
+    fn box_data() -> (Vec<Point>, Vec<[u32; 3]>) {
+        let vertices = vec![
+            Point::new(0.0, 0.0, 0.0), // 0
+            Point::new(1.0, 0.0, 0.0), // 1
+            Point::new(1.0, 1.0, 0.0), // 2
+            Point::new(0.0, 1.0, 0.0), // 3
+            Point::new(0.0, 0.0, 1.0), // 4
+            Point::new(1.0, 0.0, 1.0), // 5
+            Point::new(1.0, 1.0, 1.0), // 6
+            Point::new(0.0, 1.0, 1.0), // 7
+        ];
+
+        let triangles = vec![
+            [0, 2, 1], [0, 3, 2], // (z = 0)
+            [4, 5, 6], [4, 6, 7], // (z = 1)
+            [0, 1, 5], [0, 5, 4], // (y = 0)
+            [3, 7, 6], [3, 6, 2], // (y = 1)
+            [0, 4, 7], [0, 7, 3], // (x = 0)
+            [1, 2, 6], [1, 6, 5], // (x = 1)
+        ];
+
+
+        (vertices, triangles)
+    }
+
+    fn geometry(vertices: Vec<Point>, triangles: Vec<[u32; 3]>) -> RegionGeometry {
+
+        // La topología se construye desde un SurfaceMesh real
+        let mut mesh = SurfaceMesh::new();
+        for v in &vertices {
+            mesh.add_vertex(*v);
+        }
+        for t in &triangles {
+            mesh.add_triangle(*t).expect("Error produced adding a triangle");
+        }
+        let topology = Topology::new(&mesh);
+
+        let region = Region::new(&String::from("body"), 0, triangles.len() as u32);
+
+        RegionGeometry::new(&vertices, &triangles, &region, &topology)
+            .expect("Error produced when creating the RegionGeometry")
+    }
+
+    fn unit_cube_geometry() -> RegionGeometry {
+        let (vertices, triangles) = box_data();
+        geometry(vertices, triangles)
+    }
+
+    
+
     #[test]
-    fn test_region_geometry_curvature_getters() -> Result<(), AnalysisError>{
-        let (vertices, triangles, topology) = create_right_angle_mesh();
-        let region = Region::new(&"reguin".to_string(), 0, triangles.len() as u32);
-
-        let geom = RegionGeometry::new(&vertices, &triangles, &region, &topology)?;
+    fn test_cube_curvature_getter_returns_correct_values() -> Result<(), AnalysisError> {
+        let geom = unit_cube_geometry();
         let curvature = geom.get_curvature();
-        
-        // centroide1 = (1/3, 1/3, 0)
-        // centroide2 = (1/3, 0, 1/3)
-        // distance = sqrt((0)^2 + (-1/3)^2 + (1/3)^2) = sqrt(2) / 3
-        let expected_curvature = 90.0 / (2.0_f64.sqrt() / 3.0);
 
-        assert_eq!(curvature.len(), 2);
+        // Every triangle of the cube has 3 neighbours:
+        // the other half of its face: angle 0, contributes 0
+        // 2 triangles of the adjacent faces: angle 90, at distance sqrt(3)/3 and sqrt(2)/3
+        let expected_curvature = (90.0 / (3.0_f64.sqrt() / 3.0) + 90.0 / (2.0_f64.sqrt() / 3.0)) / 3.0;
+
+        assert_eq!(curvature.len(), 12);
         assert_eq!(curvature.n_nonfinite(), 0);
-        assert!((curvature.avg() - expected_curvature).abs() < 1e-13);
-        assert_eq!(curvature.min() - curvature.max(), 0.0);
-        assert_eq!(curvature.quantile(50).unwrap(), curvature.median());
+
+        assert!((curvature.min() - expected_curvature).abs() < TOLERANCE);
+        assert!((curvature.max() - expected_curvature).abs() < TOLERANCE);
+        assert!((curvature.avg() - expected_curvature).abs() < TOLERANCE);
+        assert!((curvature.median() - expected_curvature).abs() < TOLERANCE);
+        assert!((curvature.quantile(0)? - expected_curvature).abs() < TOLERANCE);
+        assert!((curvature.quantile(100)? - expected_curvature).abs() < TOLERANCE);
         assert_eq!(curvature.fraction_below(100.0), 0);
-        assert_eq!(curvature.fraction_below(191.0), 100);
+        assert_eq!(curvature.fraction_below(120.0), 100);
         Ok(())
     }
 }

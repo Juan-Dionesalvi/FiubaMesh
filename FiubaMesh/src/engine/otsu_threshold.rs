@@ -107,7 +107,7 @@ mod tests {
         mesh.add_region(Region::new(&"test".to_string(), 0, 4));
         
         let topology = Topology::new(&mesh);
-        match GeometryReport::new(&mesh, topology) {
+        match GeometryReport::new(&mesh, &topology) {
             Ok(report) => Ok(report),
             Err(error) => panic!("Could not create the geometry report: {error}")
         }  

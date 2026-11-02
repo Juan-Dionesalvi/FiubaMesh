@@ -281,7 +281,7 @@ mod tests {
         
         let topology = Topology::new(&mesh);
         
-        match GeometryReport::new(&mesh, topology) {
+        match GeometryReport::new(&mesh, &topology) {
             Ok(report) => report,
             Err(error) => panic!("Could not create the geometry report needed for the test: {}", error),
         }

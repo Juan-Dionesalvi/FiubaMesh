@@ -36,7 +36,7 @@ fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), Generic
     }
 } 
 
-fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: Topology) -> Result<GeometryReport, GenericError> {
+fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: &Topology) -> Result<GeometryReport, GenericError> {
     println!("Creating geometry report");
     match GeometryReport::new(surface_mesh, topology) {
         Ok(report) => return Ok(report),
@@ -184,7 +184,7 @@ fn main() -> Result<(), GenericError> {
     
     let (surface_mesh, topology, load_report) = parse_stl(&path)?;
 
-    let geometry_report = create_geometry_report(&surface_mesh, topology)?;
+    let geometry_report = create_geometry_report(&surface_mesh, &topology)?;
     
     let user_inputs = get_user_inputs()?;
 
@@ -196,6 +196,9 @@ fn main() -> Result<(), GenericError> {
     write_case(&mesher_params, &path, &out_dir, &surface_mesh)
     .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
+    drop(surface_mesh);
+    drop(topology);
+    drop(geometry_report);
     
     if preguntar_mallado()? {
         println!("Iniciando OpenFOAM...");

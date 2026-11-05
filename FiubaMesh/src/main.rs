@@ -39,8 +39,11 @@ struct MiApp {
     ruta_stl: String,
     tipo_espesor: TipoEspesor,
     valor_espesor: f64,
+    valor_espesor_str: String,
     expansion_ratio: f64,
+    expansion_ratio_str: String,
     n_layers: usize,
+    n_layers_str: String,
     
     estado: AppState,
     mensaje_actual: String,
@@ -57,6 +60,9 @@ impl Default for MiApp {
             tipo_espesor: TipoEspesor::Inicial, 
             valor_espesor: 0.00005,
             expansion_ratio: 1.2,
+            expansion_ratio_str: String::new(),
+            valor_espesor_str: String::new(),
+            n_layers_str: String::new(),
             n_layers: 8,
             estado: AppState::Configurando,
             mensaje_actual: String::new(),
@@ -68,11 +74,15 @@ impl Default for MiApp {
 
 impl eframe::App for MiApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame){
+            
+            let mi_frame = egui::Frame::default()
+                .inner_margin(25.0)
+                .fill(egui::Color32::from_rgb(1, 4, 11));
+            mi_frame.show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
             ui.ctx().set_visuals(egui::Visuals::dark());
             ui.style_mut().spacing.item_spacing = egui::vec2(10.0, 15.0);
             ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);
-            
-            
             ui.ctx().set_pixels_per_point(1.2); 
             
             
@@ -84,12 +94,14 @@ impl eframe::App for MiApp {
         
                     ui.separator();
 
-                    let stl_boton = egui::RichText::new("Seleccionar STL...")
+                    let stl_texto = egui::RichText::new("Seleccionar STL...")
                         .size(18.0)
-                        .color(egui::Color32::from_rgb(43, 111, 185))
+                        .color(egui::Color32::WHITE)
                         .strong();
                     ui.horizontal(|ui| {
-                        if ui.button(stl_boton).clicked() {
+                        let stl_boton = egui::Button::new(stl_texto)
+                            .fill(egui::Color32::from_rgb(43, 111, 185));
+                        if ui.add(stl_boton).clicked() {
                             if let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file() {
                                 self.ruta_stl = ruta.display().to_string();
                             }
@@ -99,27 +111,75 @@ impl eframe::App for MiApp {
                     ui.add_space(10.0);
 
                     
-                    ui.label("Definir espesor de capa límite por:");
+                    ui.label(egui::RichText::new("Definir espesor de capa límite por:").strong().size(16.0));
+                    egui::Frame::group(ui.style())
+                        .corner_radius(egui::CornerRadius::same(5)) 
+                        .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut self.tipo_espesor, TipoEspesor::Inicial, "Espesor Inicial");
-                        ui.radio_value(&mut self.tipo_espesor, TipoEspesor::Final, "Espesor Final");
+            
+                        ui.selectable_value(&mut self.tipo_espesor, TipoEspesor::Inicial, "Espesor Inicial");
+            
+            
+                        ui.selectable_value(&mut self.tipo_espesor, TipoEspesor::Final, "Espesor Final");
+                        });
                     });
                     
-                    ui.add(egui::DragValue::new(&mut self.valor_espesor)
-                        .speed(0.00001) // Velocidad al arrastrar con el mouse
-                        .prefix("Valor del espesor: "));
+                    ui.label(egui::RichText::new("Parámetros").strong().size(16.0));
+                    egui::Frame::group(ui.style())
+                    .fill(ui.visuals().faint_bg_color)
+                    .show(ui, |ui| {
                         
-                    ui.add(egui::DragValue::new(&mut self.expansion_ratio)
-                        .speed(0.01)
-                        .prefix("Expansion ratio: "));
                         
-                    ui.add(egui::DragValue::new(&mut self.n_layers)
-                        .speed(1)
-                        .prefix("Número de capas: "));
+                        ui.add_space(5.0); // Un pequeño margen debajo del título
+
                         
+                        egui::Grid::new("parametros_grid")
+                            .num_columns(3) 
+                            .spacing([25.0, 8.0]) 
+                            .show(ui, |ui| {
+                                
+                                ui.label("Valor del espesor (mm):");
+                                ui.label("Expansion ratio:");
+                                ui.label("Número de capas:");
+                                ui.end_row(); 
+
+                                
+                                ui.add(egui::TextEdit::singleline(&mut self.valor_espesor_str)
+                                    .hint_text("1.0")
+                                    .desired_width(100.0));
+                                
+                                ui.add(egui::TextEdit::singleline(&mut self.expansion_ratio_str)
+                                    .hint_text("1.2")
+                                    .desired_width(100.0));
+                                
+                                ui.add(egui::TextEdit::singleline(&mut self.n_layers_str)
+                                    .hint_text("8")
+                                    .desired_width(100.0));
+                                
+                                ui.end_row(); 
+                            });
+
+                        
+                        
+                        self.valor_espesor_str.retain(|c| c.is_numeric() || c == '.');
+                        if let Ok(valor) = self.valor_espesor_str.parse::<f64>() {
+                            self.valor_espesor = valor / 1000.0;
+                        }
+
+                        self.expansion_ratio_str.retain(|c| c.is_numeric() || c == '.');
+                        if let Ok(valor) = self.expansion_ratio_str.parse::<f64>() {
+                            self.expansion_ratio = valor;
+                        }
+
+                        self.n_layers_str.retain(|c| c.is_numeric());
+                        if let Ok(valor) = self.n_layers_str.parse::<usize>() {
+                            self.n_layers = valor;
+                        }
+                    });
+                
                     ui.add_space(20.0);
 
-                    // --- 4. BOTÓN DE INICIO ---
+                    
                     if ui.button("▶ Generar Archivos de Configuración").clicked() {
                         if self.ruta_stl.is_empty() {
                             self.mensaje_actual = "Error: Debes seleccionar un archivo STL.".to_string();
@@ -161,14 +221,14 @@ impl eframe::App for MiApp {
                         };
 
                         match preparar() {
-                            // En lugar de decir "DONE", mandamos una señal específica
+                            
                             Ok(_) => emisor.send("FASE1_LISTA".to_string()).unwrap(),
                             Err(e) => emisor.send(format!("ERROR:{}", e)).unwrap(),
                         }
                         });
                     }
                     
-                    // Mostrar mensaje de error si lo hay (ej. olvidó poner el archivo)
+                    
                     if !self.mensaje_actual.is_empty() {
                         ui.colored_label(egui::Color32::RED, &self.mensaje_actual);
                     }
@@ -204,7 +264,7 @@ impl eframe::App for MiApp {
                         
                         let emisor = self.emisor_mensajes.clone();
                         
-                        // HILO 2: Solo se encarga de OpenFOAM
+                        
                         thread::spawn(move || {
                             let out_dir = PathBuf::from("./case_openfoam");
                             match run_case(&out_dir) {
@@ -229,19 +289,20 @@ impl eframe::App for MiApp {
             }
         }
         
-        // El request_repaint ahora se hace a través de `ui.ctx()`
         if self.estado == AppState::Procesando {
             ui.ctx().request_repaint();
         }
-    }
+    });
+}
+
 }
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([550.0, 400.0])
-            .with_min_inner_size([500.0, 400.0])
+            .with_inner_size([700.0, 400.0])
+            .with_min_inner_size([600.0, 400.0])
             .with_resizable(true),
         
         ..Default::default()

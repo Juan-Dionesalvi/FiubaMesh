@@ -18,6 +18,7 @@ use crate::analysis::geometry_report::{GeometryReport};
 use crate::engine::mesher_params::MesherParams;
 use crate::foam::writer::write_case;
 use crate::foam::runner::run_case;
+use crate::foam::runner::open_paraview;
 use crate::mesh::stl_parser::{StlParser};
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::engine::user_inputs::{UserInputs};
@@ -28,7 +29,7 @@ enum AppState {
     Configurando,
     Procesando,
     ConfirmarMallado,
-    Terminado(String),
+    
 }
 #[derive(PartialEq, Clone)]
 enum TipoEspesor {
@@ -185,7 +186,7 @@ impl eframe::App for MiApp {
                     ui.add_space(20.0);
                     
                     ui.horizontal(|ui| {
-                    let boton_generar = egui::Button::new("▶ Generar Archivos de Configuración")
+                    let boton_generar = egui::Button::new("▶ Generar Archivos de Configuración y Mallar")
                     .min_size(egui::vec2(250.0, 30.0))
                     .fill(egui::Color32::from_rgb(43, 111, 185));
                     
@@ -236,11 +237,34 @@ impl eframe::App for MiApp {
                         }
                         });
                     }
+                    let boton_paraview = egui::Button::new("👁 Abrir ParaView")
+                    .fill(egui::Color32::from_rgb(60, 60, 60));
+
+                    if ui.add_enabled(!esta_procesando, boton_paraview).clicked() {
+                        
+                        let out_dir = PathBuf::from("./case_openfoam");
+                        
+                        
+                        match open_paraview(&out_dir) {
+                            Ok(_) => {
+                                self.mensaje_actual = "✅ ParaView ejecutándose.".to_string();
+                            }
+                            Err(mensaje_error) => {
+                                self.mensaje_actual = format!("Error: {}", mensaje_error);
+                            }
+                        }
+                    }
+
                     if esta_procesando {
                         ui.spinner();
                         ui.label(egui::RichText::new(&self.mensaje_actual).color(egui::Color32::LIGHT_BLUE));
-                    } else if !self.mensaje_actual.is_empty() && self.mensaje_actual.starts_with("Error") {
-                        ui.label(egui::RichText::new(&self.mensaje_actual).color(egui::Color32::RED));
+                    } else if !self.mensaje_actual.is_empty() {
+                        let color = if self.mensaje_actual.starts_with("Error") {
+                            egui::Color32::RED
+                        } else {
+                            egui::Color32::GREEN
+                        };
+                        ui.label(egui::RichText::new(&self.mensaje_actual).color(color));
                     }
                 });
                     
@@ -255,9 +279,11 @@ impl eframe::App for MiApp {
                     if mensaje == "FASE1_LISTA" {
                         self.estado = AppState::ConfirmarMallado; 
                     } else if mensaje.starts_with("DONE:") {
-                        self.estado = AppState::Terminado(mensaje.replace("DONE:", ""));
+                        self.estado = AppState::Configurando;
+                        self.mensaje_actual = "✅ Proceso finalizado con éxito.".to_string();
                     } else if mensaje.starts_with("ERROR:") {
-                        self.estado = AppState::Terminado(mensaje.replace("ERROR:", ""));
+                        self.estado = AppState::Configurando;
+                        self.mensaje_actual = mensaje;
                     } else {
                         self.mensaje_actual = mensaje;
                     }
@@ -291,17 +317,10 @@ impl eframe::App for MiApp {
                     }
                     
                     if ui.button("No, salir").clicked() {
-                        self.estado = AppState::Terminado("Proceso cancelado por el usuario. Archivos guardados.".to_string());
+                        self.estado = AppState::Configurando;
+                        self.mensaje_actual = "Proceso cancelado por el usuario. Archivos guardados.".to_string();
                     }
                 });
-            },
-                AppState::Terminado(ref msj) => {
-                ui.heading("Proceso Finalizado");
-                ui.label(msj);
-                if ui.button("Volver al inicio").clicked() {
-                    self.estado = AppState::Configurando;
-                    self.mensaje_actual = String::new();
-                }
             }
         }
         

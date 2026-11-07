@@ -97,6 +97,29 @@ pub fn verificar_entorno_openfoam() -> Result<(), std::io::Error> {
     }
 }
 
+pub fn open_paraview(dir_case: &Path) -> Result<(), String> {
+    let archivo_foam = dir_case.join("malla.foam");
+    if let Err(e) = File::create(&archivo_foam) {
+        return Err(format!("No se pudo crear el archivo malla.foam: {}", e));
+    }
+
+
+    let resultado_paraview = std::process::Command::new("paraview")
+        .arg("malla.foam")
+        .current_dir(dir_case) 
+        .spawn();
+
+    match resultado_paraview {
+        Ok(_) => Ok(()), 
+        Err(e) => {
+            
+            Err(format!(
+                "No se pudo iniciar ParaView automáticamente (Error: {}). Ábrelo manualmente desde la carpeta del caso.", e
+            ))
+        }
+    }
+}
+
 pub fn run_case(dir_case: &Path) -> Result<(), Error> {
     
     verificar_entorno_openfoam()?;

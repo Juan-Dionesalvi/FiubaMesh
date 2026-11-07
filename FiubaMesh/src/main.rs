@@ -84,15 +84,20 @@ impl eframe::App for MiApp {
             ui.style_mut().spacing.item_spacing = egui::vec2(10.0, 15.0);
             ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);
             ui.ctx().set_pixels_per_point(1.2); 
+
+            
             
             
             match self.estado {
-                AppState::Configurando => {
+                AppState::Configurando | AppState::Procesando => {
+
+                    let esta_procesando = matches!(self.estado, AppState::Procesando);
                     ui.add_space(8.0);
                     ui.label( egui::RichText::new("Configuración del Mallado OpenFOAM").heading().color(egui::Color32::from_rgb(255, 255, 255)));
                         
         
                     ui.separator();
+                    ui.add_enabled_ui(!esta_procesando, |ui| {
 
                     let stl_texto = egui::RichText::new("Seleccionar STL...")
                         .size(18.0)
@@ -138,14 +143,14 @@ impl eframe::App for MiApp {
                             .spacing([25.0, 8.0]) 
                             .show(ui, |ui| {
                                 
-                                ui.label("Valor del espesor (mm):");
+                                ui.label("Valor del espesor(m):");
                                 ui.label("Expansion ratio:");
                                 ui.label("Número de capas:");
                                 ui.end_row(); 
 
                                 
                                 ui.add(egui::TextEdit::singleline(&mut self.valor_espesor_str)
-                                    .hint_text("1.0")
+                                    .hint_text("0.00005")
                                     .desired_width(100.0));
                                 
                                 ui.add(egui::TextEdit::singleline(&mut self.expansion_ratio_str)
@@ -178,9 +183,13 @@ impl eframe::App for MiApp {
                     });
                 
                     ui.add_space(20.0);
-
                     
-                    if ui.button("▶ Generar Archivos de Configuración").clicked() {
+                    ui.horizontal(|ui| {
+                    let boton_generar = egui::Button::new("▶ Generar Archivos de Configuración")
+                    .min_size(egui::vec2(250.0, 30.0))
+                    .fill(egui::Color32::from_rgb(43, 111, 185));
+                    
+                    if ui.add_enabled(!esta_procesando, boton_generar).clicked() {
                         if self.ruta_stl.is_empty() {
                             self.mensaje_actual = "Error: Debes seleccionar un archivo STL.".to_string();
                             return;
@@ -227,20 +236,24 @@ impl eframe::App for MiApp {
                         }
                         });
                     }
-                    
-                    
-                    if !self.mensaje_actual.is_empty() {
-                        ui.colored_label(egui::Color32::RED, &self.mensaje_actual);
+                    if esta_procesando {
+                        ui.spinner();
+                        ui.label(egui::RichText::new(&self.mensaje_actual).color(egui::Color32::LIGHT_BLUE));
+                    } else if !self.mensaje_actual.is_empty() && self.mensaje_actual.starts_with("Error") {
+                        ui.label(egui::RichText::new(&self.mensaje_actual).color(egui::Color32::RED));
                     }
-                },
-                AppState::Procesando => {
-                    ui.heading("Procesando...");
-                    ui.spinner();
-                    ui.label(&self.mensaje_actual);
+                });
+                    
+                    
+                
+                });
+               
+                if esta_procesando {
+                
 
-                    if let Ok(mensaje) = self.receptor_mensajes.try_recv() {
+                if let Ok(mensaje) = self.receptor_mensajes.try_recv() {
                     if mensaje == "FASE1_LISTA" {
-                        self.estado = AppState::ConfirmarMallado; // Cambiamos al estado de pausa
+                        self.estado = AppState::ConfirmarMallado; 
                     } else if mensaje.starts_with("DONE:") {
                         self.estado = AppState::Terminado(mensaje.replace("DONE:", ""));
                     } else if mensaje.starts_with("ERROR:") {
@@ -249,6 +262,9 @@ impl eframe::App for MiApp {
                         self.mensaje_actual = mensaje;
                     }
                 }
+                 
+                ui.ctx().request_repaint();
+            }
             },
 
                 AppState::ConfirmarMallado => {

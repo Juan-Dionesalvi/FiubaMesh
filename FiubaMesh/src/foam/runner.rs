@@ -1,8 +1,8 @@
 use std::fs::{self, File};
+use std::sync::mpsc::Sender;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::io::Error;
-//use std::time::Instant;
 extern crate num_cpus;
 
 
@@ -120,7 +120,7 @@ pub fn open_paraview(dir_case: &Path) -> Result<(), String> {
     }
 }
 
-pub fn run_case(dir_case: &Path) -> Result<(), Error> {
+pub fn run_case(dir_case: &Path,sender: &Sender<String>) -> Result<(), Error> {
     
     verificar_entorno_openfoam()?;
 
@@ -131,26 +131,33 @@ pub fn run_case(dir_case: &Path) -> Result<(), Error> {
     }
 
     //let inicio_timer = Instant::now(); 
+    let _ = sender.send("CMD: blockMesh".to_string());
     ejecutar_comando_openfoam("blockMesh", dir_case, "blockMesh.log")?;
-
+    
+    let _ = sender.send("CMD: surfaceFeatures".to_string());
     ejecutar_comando_openfoam("surfaceFeatures", dir_case, "surfaceFeature.log")?;
 
+    let _ = sender.send("CMD: decomposePar -force".to_string());
     ejecutar_comando_openfoam("decomposePar -force", dir_case, "decomposePar.log")?;
     
     let num_cores = num_cpus::get_physical();
-    //let inicio_snappy = Instant::now(); 
+    
+    
     let comando_snappy = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
-    //let comando_snappy = "snappyHexMesh -overwrite";
+    
+    let _ = sender.send(format!("CMD: {}", comando_snappy));
+    //let _ = sender.send("CMD: #  mpirun divide la malla entre varios procesadores".to_string());
     ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
 
-    //let duracion_snappy = inicio_snappy.elapsed();
+    let _ = sender.send("CMD: reconstructPar -constant".to_string());
     ejecutar_comando_openfoam("reconstructPar -constant", dir_case, "reconstructPar.log")?;
 
     limpiar_carpetas_procesadores(dir_case)?;
     
+    let _ = sender.send("CMD: checkMesh".to_string());
     ejecutar_comando_openfoam("checkMesh", dir_case, "checkMesh.log")?;
-    //let duracion_total = inicio_timer.elapsed();
-
+    
+    let _ = sender.send("CMD: # Mallado finalizado exitosamente. Logs guardados.".to_string());
     println!("Mallado finalizado exitosamente. Logs guardados.");
     //println!("✅ snappyHexMesh terminó en {:.2} segundos.", duracion_snappy.as_secs_f64());
     //println!("✅ Tiempo total de ejecución: {:.2} segundos.", duracion_total.as_secs_f64());
@@ -189,7 +196,7 @@ mod tests {
         assert!(polymesh_dir.exists());
 
         
-        let resultado = run_case(&dir_prueba);
+        let resultado = run_case(&dir_prueba, &std::sync::mpsc::channel().0);
         
         assert!(resultado.is_ok());
         
@@ -270,11 +277,11 @@ fn test_integracion_multithread_real() {
 
     
 
-    // 5. Invocar al runner real
-    let resultado = run_case(&dir_prueba);
+    
+    let (sender, receiver) = std::sync::mpsc::channel::<String>();
+    let resultado = run_case(&dir_prueba, &sender);
     assert!(resultado.is_ok());
 
-    // 6. Verificar que el log de snappy contenga "nProcs : 2"
     let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).expect("Fallo el test: No se pudo leer el archivo snappyHexMesh.log");
     assert!(log_content.contains("nProcs : 8"));
 

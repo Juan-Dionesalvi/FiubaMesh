@@ -51,6 +51,9 @@ struct MiApp {
     
     receptor_mensajes: mpsc::Receiver<String>,
     emisor_mensajes: mpsc::Sender<String>,
+
+    mostrar_debug: bool,
+    historial_debug: Vec<String>,
 }
 
 impl Default for MiApp {
@@ -69,6 +72,8 @@ impl Default for MiApp {
             mensaje_actual: String::new(),
             receptor_mensajes: receptor,
             emisor_mensajes: emisor,
+            mostrar_debug: false,
+            historial_debug: Vec::new(),
         }
     }
 }
@@ -78,7 +83,7 @@ impl eframe::App for MiApp {
             
             let mi_frame = egui::Frame::default()
                 .inner_margin(25.0)
-                .fill(egui::Color32::from_rgb(1, 4, 11));
+                .fill(egui::Color32::from_rgb(6, 0, 28));
             mi_frame.show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
             ui.ctx().set_visuals(egui::Visuals::dark());
@@ -93,9 +98,14 @@ impl eframe::App for MiApp {
                 AppState::Configurando | AppState::Procesando => {
 
                     let esta_procesando = matches!(self.estado, AppState::Procesando);
+                    ui.horizontal(|ui| {
                     ui.add_space(8.0);
                     ui.label( egui::RichText::new("Configuración del Mallado OpenFOAM").heading().color(egui::Color32::from_rgb(255, 255, 255)));
-                        
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| 
+                    {
+                        ui.toggle_value(&mut self.mostrar_debug, "🛠Debug");
+                    });
+                    });
         
                     ui.separator();
                     ui.add_enabled_ui(!esta_procesando, |ui| {
@@ -144,9 +154,9 @@ impl eframe::App for MiApp {
                             .spacing([25.0, 8.0]) 
                             .show(ui, |ui| {
                                 
-                                ui.label("Valor del espesor(m):");
-                                ui.label("Expansion ratio:");
-                                ui.label("Número de capas:");
+                                ui.label(egui::RichText::new("Valor del espesor(m):").color(egui::Color32::WHITE));
+                                ui.label(egui::RichText::new("Expansion ratio:").color(egui::Color32::WHITE));
+                                ui.label(egui::RichText::new("Número de capas:").color(egui::Color32::WHITE));
                                 ui.end_row(); 
 
                                 
@@ -276,7 +286,10 @@ impl eframe::App for MiApp {
                 
 
                 if let Ok(mensaje) = self.receptor_mensajes.try_recv() {
-                    if mensaje == "FASE1_LISTA" {
+                    if mensaje.starts_with("CMD:") {
+                        let comando = mensaje.replace("CMD:", "").trim().to_string();
+                        self.historial_debug.push(format!("$ {}", comando));
+                    } else if mensaje == "FASE1_LISTA" {
                         self.estado = AppState::ConfirmarMallado; 
                     } else if mensaje.starts_with("DONE:") {
                         self.estado = AppState::Configurando;
@@ -307,9 +320,10 @@ impl eframe::App for MiApp {
                         let emisor = self.emisor_mensajes.clone();
                         
                         
+                        
                         thread::spawn(move || {
                             let out_dir = PathBuf::from("./case_openfoam");
-                            match run_case(&out_dir) {
+                            match run_case(&out_dir,&emisor) {
                                 Ok(_) => emisor.send("DONE:¡Mallado completado exitosamente!".to_string()).unwrap(),
                                 Err(e) => emisor.send(format!("ERROR:Error ejecutando OpenFOAM: {:?}", e)).unwrap(),
                             }
@@ -328,6 +342,38 @@ impl eframe::App for MiApp {
             ui.ctx().request_repaint();
         }
     });
+
+    if self.mostrar_debug {
+    
+        egui::Window::new("Consola de Comandos")
+            .open(&mut self.mostrar_debug)
+            .resizable(true)
+            .default_width(500.0)
+            .default_height(300.0)
+            .default_pos(egui::pos2(15.0, 15.0))
+            .show(ui.ctx(), |ui| {
+                ui.label(egui::RichText::new("Comandos OpenFOAM")
+                    .italics()
+                    .color(egui::Color32::GRAY));
+                
+                ui.add_space(10.0);
+
+                
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false; 2]) 
+                    .stick_to_bottom(true)   
+                    .show(ui, |ui| {
+                        for linea in &self.historial_debug {
+                            
+                            ui.label(egui::RichText::new(linea)
+                                .family(egui::FontFamily::Monospace)
+                                .color(egui::Color32::from_rgb(100, 255, 100)));
+                        }
+                    });
+            });
+}
+
+
 }
 
 }

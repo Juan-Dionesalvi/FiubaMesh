@@ -8,4 +8,6 @@ parry3d-f64 = "0.17.6"
 num_cpus = "1.0"
 egui = "0.37.0"
 eframe = { version = "0.37.0", features = ["persistence"] }
+egui_extras = { version = "0.37.0", features = ["all_loaders"] }
+image = { version = "0.25", features = ["jpeg", "png"] }
 rfd = "0.17.2"

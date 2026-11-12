@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use eframe::egui;
+use egui::UiKind::CentralPanel;
 use rfd::FileDialog;
 use std::thread;
 use std::sync::mpsc;
@@ -80,12 +81,27 @@ impl Default for MiApp {
 
 impl eframe::App for MiApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame){
+
+
+            let rect = ui.max_rect();
+        egui::Image::new(egui::include_image!("../assets/BackgroundGui.jpeg"))
+        .fit_to_exact_size(rect.size())
+        .maintain_aspect_ratio(false)          
+        .tint(egui::Color32::from_gray(140))   
+        .paint_at(ui, rect);
             
-            let mi_frame = egui::Frame::default()
+            
+            let mi_frame = egui::Frame::NONE
                 .inner_margin(25.0)
-                .fill(egui::Color32::from_rgb(6, 0, 28));
+                .fill(egui::Color32::TRANSPARENT);
             mi_frame.show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
+
+               
+            
+
+
+
+            ui.set_min_size(ui.available_size());
             ui.ctx().set_visuals(egui::Visuals::dark());
             ui.style_mut().spacing.item_spacing = egui::vec2(10.0, 15.0);
             ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);
@@ -146,7 +162,7 @@ impl eframe::App for MiApp {
                     .show(ui, |ui| {
                         
                         
-                        ui.add_space(5.0); // Un pequeño margen debajo del título
+                        ui.add_space(5.0); 
 
                         
                         egui::Grid::new("parametros_grid")
@@ -257,7 +273,7 @@ impl eframe::App for MiApp {
                         
                         match open_paraview(&out_dir) {
                             Ok(_) => {
-                                self.mensaje_actual = "✅ ParaView ejecutándose.".to_string();
+                                self.mensaje_actual = " ParaView ejecutándose.".to_string();
                             }
                             Err(mensaje_error) => {
                                 self.mensaje_actual = format!("Error: {}", mensaje_error);
@@ -342,6 +358,7 @@ impl eframe::App for MiApp {
             ui.ctx().request_repaint();
         }
     });
+    
 
     if self.mostrar_debug {
     
@@ -391,7 +408,13 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Generador de Mallas OpenFOAM",
         options,
-        Box::new(|_cc| Ok(Box::new(MiApp::default()))),
+        Box::new(|cc| {
+        
+        egui_extras::install_image_loaders(&cc.egui_ctx);
+        
+       
+        Ok(Box::new(MiApp::default())) 
+    }),
     )
 }
 

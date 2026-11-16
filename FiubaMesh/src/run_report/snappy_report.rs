@@ -1,6 +1,3 @@
-use parry3d_f64::shape::PackedFeatureId;
-use parry3d_f64::simba::scalar::SupersetOf;
-
 use crate::run_report::PatchLayers;
 use std::fs::{File};
 use std::io::{self, BufRead, BufReader, Lines};

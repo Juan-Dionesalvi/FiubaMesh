@@ -20,6 +20,7 @@ use crate::engine::mesher_params::MesherParams;
 use crate::foam::writer::write_case;
 use crate::foam::runner::run_case;
 use crate::foam::runner::open_paraview;
+use crate::foam::runner::detener_mallado;
 use crate::mesh::stl_parser::{StlParser};
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::engine::user_inputs::{UserInputs};
@@ -30,6 +31,7 @@ enum AppState {
     Configurando,
     Procesando,
     ConfirmarMallado,
+    Mallando,
     
 }
 #[derive(PartialEq, Clone)]
@@ -111,9 +113,10 @@ impl eframe::App for MiApp {
             
             
             match self.estado {
-                AppState::Configurando | AppState::Procesando => {
+                AppState::Configurando | AppState::Procesando | AppState::Mallando => {
 
                     let esta_procesando = matches!(self.estado, AppState::Procesando);
+                    let esta_ocupado = matches!(self.estado, AppState::Procesando | AppState::Mallando);
                     ui.horizontal(|ui| {
                     ui.add_space(8.0);
                     ui.label( egui::RichText::new("Configuración del Mallado OpenFOAM").heading().color(egui::Color32::from_rgb(255, 255, 255)));
@@ -124,7 +127,7 @@ impl eframe::App for MiApp {
                     });
         
                     ui.separator();
-                    ui.add_enabled_ui(!esta_procesando, |ui| {
+                    ui.add_enabled_ui(!esta_ocupado, |ui| {
 
                     let stl_texto = egui::RichText::new("Seleccionar STL...")
                         .size(18.0)
@@ -216,7 +219,7 @@ impl eframe::App for MiApp {
                     .min_size(egui::vec2(250.0, 30.0))
                     .fill(egui::Color32::from_rgb(43, 111, 185));
                     
-                    if ui.add_enabled(!esta_procesando, boton_generar).clicked() {
+                    if ui.add_enabled(!esta_ocupado, boton_generar).clicked() {
                         if self.ruta_stl.is_empty() {
                             self.mensaje_actual = "Error: Debes seleccionar un archivo STL.".to_string();
                             return;
@@ -272,7 +275,7 @@ impl eframe::App for MiApp {
                     let boton_paraview = egui::Button::new("👁 Abrir ParaView")
                     .fill(egui::Color32::from_rgb(60, 60, 60));
 
-                    if ui.add_enabled(!esta_procesando, boton_paraview).clicked() {
+                    if ui.add_enabled(!esta_ocupado, boton_paraview).clicked() {
                         
                         let out_dir = PathBuf::from("./case_openfoam");
                         
@@ -287,24 +290,44 @@ impl eframe::App for MiApp {
                         }
                     }
 
-                    if esta_procesando {
-                        ui.spinner();
-                        ui.label(egui::RichText::new(&self.mensaje_actual).color(egui::Color32::LIGHT_BLUE));
-                    } else if !self.mensaje_actual.is_empty() {
-                        let color = if self.mensaje_actual.starts_with("Error") {
-                            egui::Color32::RED
-                        } else {
-                            egui::Color32::GREEN
-                        };
-                        ui.label(egui::RichText::new(&self.mensaje_actual).color(color));
-                    }
+                    
                 });
                     
                     
                 
                 });
+                ui.horizontal(|ui| {
+
+                    
+                    
+                if matches!(self.estado, AppState::Mallando) {
+                ui.spinner();
+                ui.label(egui::RichText::new(&self.mensaje_actual).color(egui::Color32::LIGHT_BLUE));
+                ui.add_space(10.0);
+
+                let boton_detener = egui::Button::new("⏹ STOP").fill(egui::Color32::from_rgb(200, 50, 50));
+                if ui.add(boton_detener).clicked() {
+                    detener_mallado();
+                    self.mensaje_actual = "Deteniendo procesos...".to_string();
+                }
+                } 
+                
+                else if matches!(self.estado, AppState::Procesando) {
+                    ui.spinner();
+                    ui.label(egui::RichText::new(&self.mensaje_actual).color(egui::Color32::LIGHT_BLUE));
+                } 
+                
+                else if !self.mensaje_actual.is_empty() {
+                    let color = if self.mensaje_actual.to_lowercase().contains("error") {
+                        egui::Color32::RED
+                    } else {
+                        egui::Color32::GREEN
+                    };
+                    ui.label(egui::RichText::new(&self.mensaje_actual).color(color));
+                }
+                
                
-                if esta_procesando {
+                if esta_ocupado {
                 
 
                 if let Ok(mensaje) = self.receptor_mensajes.try_recv() {
@@ -326,6 +349,7 @@ impl eframe::App for MiApp {
                  
                 ui.ctx().request_repaint();
             }
+            });
             },
 
                 AppState::ConfirmarMallado => {
@@ -336,7 +360,7 @@ impl eframe::App for MiApp {
                 
                 ui.horizontal(|ui| {
                     if ui.button("▶ Sí, ejecutar OpenFOAM").clicked() {
-                        self.estado = AppState::Procesando;
+                        self.estado = AppState::Mallando;
                         self.mensaje_actual = "Ejecutando OpenFOAM (esto tardará unos minutos)...".to_string();
                         
                         let emisor = self.emisor_mensajes.clone();

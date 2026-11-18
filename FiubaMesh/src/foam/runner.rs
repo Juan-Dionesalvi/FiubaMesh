@@ -33,7 +33,6 @@ fn ejecutar_comando_openfoam(comando: &str, dir_case: &Path, nombre_log: &str) -
         .stdout(Stdio::from(stdout_log)) 
         .stderr(Stdio::from(stderr_log))              
         .status()?;
-
     if status.success() {
         Ok(())
     } else {
@@ -120,6 +119,15 @@ pub fn open_paraview(dir_case: &Path) -> Result<(), String> {
     }
 }
 
+pub fn detener_mallado() {
+    let _ = std::process::Command::new("killall")
+        .arg("-9") 
+        .arg("mpirun")
+        .arg("snappyHexMesh")
+        .arg("blockMesh")
+        .output();
+}
+
 pub fn run_case(dir_case: &Path,sender: &Sender<String>) -> Result<(), Error> {
     
     verificar_entorno_openfoam()?;
@@ -131,7 +139,7 @@ pub fn run_case(dir_case: &Path,sender: &Sender<String>) -> Result<(), Error> {
     }
 
     //let inicio_timer = Instant::now(); 
-    let _ = sender.send("CMD: blockMesh".to_string());
+    let _ = sender.send("CMD: blockMesh".to_string());  
     ejecutar_comando_openfoam("blockMesh", dir_case, "blockMesh.log")?;
     
     let _ = sender.send("CMD: surfaceFeatures".to_string());

@@ -11,21 +11,21 @@ impl RawStl {
         Self {points: Vec::new(), regions: Vec::new()}
     }
 
-    /// Determina para cada eje si es menor el valor en el vector min o en Point 
+    /// Determines for each axis whether the value in 'min' or 'point' is smaller
     fn determinate_min(min: &mut [f64;3], point: &Point) {
         min[0] = min[0].min(point.x);
         min[1] = min[1].min(point.y);
         min[2] = min[2].min(point.z);
     }
 
-    /// Determina para cada eje si es mayor el valor en el vector max o en Point
+    /// Determines for each axis whether the value in 'max' or 'point' is larger.
     fn determinate_max(max: &mut [f64;3], point: &Point) {
         max[0] = max[0].max(point.x);
         max[1] = max[1].max(point.y);
         max[2] = max[2].max(point.z);
     }
 
-    /// Calcula el largo de la diagonal de la superficie
+    /// Calculates the diagonal length of the surface
     fn calculate_diagonal(min: &[f64; 3], max: &[f64; 3]) -> f64 {
         let mut sum:f64= 0.0;
         for i in 0..3 {
@@ -34,7 +34,7 @@ impl RawStl {
         sum.sqrt()
     }
 
-    /// calcula una tolerancia default que es una parte muy pequeña de la diagonal
+    /// Calculates a default tolerance as a very small fraction of the diagonal
     pub fn default_tolerance(&self) -> f64{
         if self.points.is_empty() { return 1e-9; }
         

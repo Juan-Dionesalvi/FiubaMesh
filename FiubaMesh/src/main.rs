@@ -36,7 +36,7 @@ fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), Generic
     }
 } 
 
-fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: Topology) -> Result<GeometryReport, GenericError> {
+fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: &Topology) -> Result<GeometryReport, GenericError> {
     println!("Creating geometry report");
     match GeometryReport::new(surface_mesh, topology) {
         Ok(report) => return Ok(report),
@@ -86,7 +86,7 @@ pub fn pedir_parametros() -> Result<(Option<f64>, Option<f64>, f64, usize), Gene
 
 fn get_user_inputs() -> Result<UserInputs, GenericError> {
     let (initial_layer_thickness, final_layer_thickness, expansion_ratio, n_layers) = pedir_parametros()?;
-    match UserInputs::new(final_layer_thickness, initial_layer_thickness, n_layers, expansion_ratio) {
+    match UserInputs::new(initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) {
         Ok(user_inputs) => return Ok(user_inputs),
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
     }
@@ -116,8 +116,11 @@ fn print_mesher_params(mesher_params: &MesherParams) {
     println!("Total de celdas base: {}", nx * ny * nz);
 
     // ---------------- Castellated ----------------
-    let (inside_point, max_local_cells, max_global_cells, resolve_feature_angle) =
-        mesher_params.castellated.get_values();
+    let inside_point = mesher_params.castellated.get_inside_point();
+    let max_local_cells = mesher_params.castellated.get_max_local_cells();
+    let max_global_cells = mesher_params.castellated.get_max_global_cells();
+    let resolve_feature_angle = mesher_params.castellated.get_resolve_feature_angle();
+
 
     println!();
     println!("--- CASTELLATED MESH (snappyHexMeshDict) ---");
@@ -135,8 +138,10 @@ fn print_mesher_params(mesher_params: &MesherParams) {
     println!("includedAngle:       {}", mesher_params.included_angle);
 
     // ---------------- Capas ----------------
-    let (expansion_ratio, final_layer_thickness, min_thickness, layer_feature_angle) =
-        mesher_params.layers.get_values();
+    let expansion_ratio = mesher_params.layers.get_expansion_ratio();
+    let final_layer_thickness = mesher_params.layers.get_final_layer_thickness();
+    let min_thickness = mesher_params.layers.get_min_thickness();
+    let layer_feature_angle = mesher_params.layers.get_feature_angle();
 
     println!();
     println!("--- CAPAS (addLayersControls) ---");
@@ -149,7 +154,11 @@ fn print_mesher_params(mesher_params: &MesherParams) {
     println!();
     println!("--- REGIONES ({} en total) ---", mesher_params.regions.len());
     for region in &mesher_params.regions {
-        let (name, min_level, max_level, n_layers) = region.get_values();
+        let name = region.get_name();
+        let min_level = region.get_min_level();
+        let max_level = region.get_max_level();
+        let n_layers = region.get_n_layers();
+        
         println!("Region '{}':", name);
         println!("  refinamiento (level):  ({} {})", min_level, max_level);
         println!("  nSurfaceLayers:        {}", n_layers);
@@ -175,7 +184,7 @@ fn main() -> Result<(), GenericError> {
     
     let (surface_mesh, topology, load_report) = parse_stl(&path)?;
 
-    let geometry_report = create_geometry_report(&surface_mesh, topology)?;
+    let geometry_report = create_geometry_report(&surface_mesh, &topology)?;
     
     let user_inputs = get_user_inputs()?;
 
@@ -187,6 +196,9 @@ fn main() -> Result<(), GenericError> {
     write_case(&mesher_params, &path, &out_dir, &surface_mesh)
     .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
+    drop(surface_mesh);
+    drop(topology);
+    drop(geometry_report);
     
     if preguntar_mallado()? {
         println!("Iniciando OpenFOAM...");

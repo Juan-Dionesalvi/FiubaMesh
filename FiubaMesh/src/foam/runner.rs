@@ -121,7 +121,7 @@ pub fn run_case(dir_case: &Path) -> Result<(), Error> {
     ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
 
     //let duracion_snappy = inicio_snappy.elapsed();
-    ejecutar_comando_openfoam("reconstructPar -constant", dir_case, "reconstructPar.log")?;
+    ejecutar_comando_openfoam("reconstructPar -withZero", dir_case, "reconstructPar.log")?;
 
     limpiar_carpetas_procesadores(dir_case)?;
     

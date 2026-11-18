@@ -1,12 +1,14 @@
 
+use std::collections::HashMap;
+use crate::engine::otsu_threshold::get_otsu_threshold;
+use crate::UserInputs;
 use crate::engine::domain::Domain;
 use crate::engine::castellated_params::CastellatedParams;
 use crate::engine::layer_params::LayerParams;
 use crate::engine::region_params::RegionParams;
-use crate::engine::user_inputs::UserInputs;
 use crate::engine::engine_errors::EngineError;
 use crate::analysis::geometry_report::GeometryReport;
-use super::otsu_threshold::get_otsu_threshold;
+
 
 #[derive(Debug, Clone)]
 pub struct MesherParams {
@@ -20,38 +22,47 @@ pub struct MesherParams {
 impl MesherParams {
     // Determines the free space between the STL and each face of the domain
     // as a multiple of the longest dimension of the STL.
-    const DOMAIN_MARGIN_FACTOR: f64 = 1.0;
-            
-    // Determines the amount of cells along the longest domain of the STL
-    const BASE_N_CELLS: f64 = 50.0;
+    const DOMAIN_MARGIN_FACTOR: f64 = 0.5;
     
-    // The total thickness of the layers should not be larger than 5% of the geometry size.
-    const MAX_TOTAL_THICKNESS_PERCENTAGE: f64 = 0.05;        
+    // The total thickness of the layers should not be larger than 5% of the geometry size
+    // since they are meant to capture the smallest details in it
+    const MAX_TOTAL_THICKNESS_PERCENTAGE: f64 = 0.1;        
 
     const MIN_RESOLVE_FEATURE_ANGLE: usize = 20;
     const MAX_RESOLVE_FEATURE_ANGLE: usize = 60;
         
-    const MAX_GLOBAL_CELLS: usize = 2_000_000;
+    const MAX_GLOBAL_CELLS: usize = 5_000_000;
+     
+    const STL_VOLUME: f64 = 0.0009265894;
+    
+    const MIN_CELLS_AT_BBOX_AXIS: f64 = 20.0;
+    
+    pub const MIN_REFINEMENT: usize = 3;
+    pub const MAX_REFINEMENT: usize = 7;
+    
+    const HIGH_REFINEMENT_REWARD: f64 = 100.0;
+    const BBOX_LOW_RESOLUTION_PUNISHMENT: f64 = 50.0;
     
     pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, EngineError> {
-        let (initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) = user_inputs.get_values();
+        let initial_layer_thickness = user_inputs.get_initial_layer_thickness();
+        let final_layer_thickness = user_inputs.get_final_layer_thickness();
+        let n_layers = user_inputs.get_n_layers();
+        let expansion_ratio = user_inputs.get_expansion_ratio();
         
         let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers as f64, initial_layer_thickness);
     
-        let (bbox_min, bbox_max, max_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
-          
-        let margin = Self::DOMAIN_MARGIN_FACTOR * max_length;
+        let (bbox_min, bbox_max, bbox_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
         
-        let (base_cell_size, domain_min, domain_max, n_cells) = Self::build_domain(bbox_min, bbox_max, max_length, margin);
+        let refined_cell_size = Self::get_refined_cell_size(final_layer_thickness, total_thickness, n_layers, Self::MAX_GLOBAL_CELLS, geometry_report);
+        
+        let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, bbox_length, refined_cell_size, n_layers, geometry_report.get_total_area());
         
         Self::check_base_cells(n_cells)?;
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
-        let castellated_params = CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold)?;
+        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers as usize, geometry_report)?;
         
-        let region_params = RegionParams::create_regions_from_geometry_report(final_layer_thickness, base_cell_size, n_layers as usize, geometry_report)?;
-
         Ok(MesherParams {
             domain: Domain {
                 vertices: Self::get_vertices_in_block_mesh_order(domain_min, domain_max),
@@ -60,14 +71,147 @@ impl MesherParams {
             
             included_angle: (180 - threshold) as usize,
             
-            castellated: castellated_params,
+            castellated: CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold, max_refinement_level, Self::get_min_refinement_level(&regions))?,
             
-            layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness)?,
+            layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness, 180 - threshold)?,
             
-            regions: region_params,
+            regions,
         })
     }
     
+    fn get_min_refinement_level(regions: &Vec<RegionParams>) -> usize {
+        let mut min_level = Self::MAX_REFINEMENT;
+        
+        for region in regions {
+            min_level = min_level.min(region.get_min_level());
+        }
+        
+        min_level
+    }
+    
+    // Returns the smallest refined cell size for the mesh, based on the geometry of the stl and the amount of cells available
+    fn get_refined_cell_size(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, geometry_report: &GeometryReport) -> f64 {
+        let refined_cell_size_per_region = RegionParams::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, true);
+        
+        let min_cell_size_in_regions = Self::get_min_cell_size_in_regions(refined_cell_size_per_region);
+        
+        let min_cell_size_allowed = Self::get_min_cell_size_allowed(n_layers, max_cells, geometry_report.get_total_area());
+        
+        min_cell_size_allowed.max(min_cell_size_in_regions)   
+    }
+    
+    // Returns the minimum size the surface cell of the mesh can have based on the cell budget
+    fn get_min_cell_size_allowed(n_layers: usize, max_cells: usize, stl_area: f64) -> f64 {
+        (stl_area * (RegionParams::CELLS_BETWEEN_LEVELS + n_layers as f64) / ((max_cells as f64) * 0.9)).sqrt()
+    }
+    
+    // Returns the smallest refined cell size across all regions
+    fn get_min_cell_size_in_regions(cell_size_per_region: HashMap<String, f64>) -> f64 {
+        let mut min_cell_size: f64 = 0.0;
+        
+        for (_, cell_size) in cell_size_per_region {
+            if min_cell_size == 0.0 { min_cell_size = cell_size; }
+            
+            min_cell_size = min_cell_size.min(cell_size);
+        }
+        
+        min_cell_size
+    }
+
+    // Produces the characteristics of the domain, based on a particular refined cell size
+    // It chooses the best option by rewarding a higher level of refinement, whilst punishing low cell definition at any bounding box axis
+    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], bbox_length: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64) -> ([f64; 3], [f64; 3], [usize;3], f64, usize) {
+        let mut optimal_domain_min = [0.0; 3];
+        let mut optimal_domain_max = [0.0; 3];
+        let mut optimal_n_cells: [usize; 3] = [0, 0, 0];
+        let mut optimal_base_cell_size = 0.0;
+        let mut optimal_score = f64::NEG_INFINITY;
+        let mut optimal_refinement_level: usize = Self::MIN_REFINEMENT;
+        
+        for refinement_level in Self::MIN_REFINEMENT..(Self::MAX_REFINEMENT + 1) {    
+            
+            let base_cell_size: f64 = refined_cell_size * 2.0_f64.powf(refinement_level as f64);
+            
+            let mut score: f64 = refinement_level as f64 * Self::HIGH_REFINEMENT_REWARD;
+            
+            score -= Self::get_bbox_coverage_punishment(bbox_length, base_cell_size);
+            
+            let (domain_min, domain_max, n_cells) = Self::get_domain_values(bbox_min, bbox_max, bbox_length, base_cell_size);
+            
+            let domain_volume = (domain_max[0] - domain_min[0]) * 
+                                (domain_max[1] - domain_min[1]) * 
+                                (domain_max[2] - domain_min[2]);
+            
+            let total_cells = (domain_volume - Self::STL_VOLUME) / (base_cell_size.powf(3.0)) 
+                            + (RegionParams::CELLS_BETWEEN_LEVELS + n_layers as f64)
+                            * (stl_area / refined_cell_size.powf(2.0)); 
+            
+            // Since the actual amount of cells is usually smaller, it increses the maximum amount of cells by 5%
+            if total_cells > Self::MAX_GLOBAL_CELLS as f64 * 1.05 {
+                continue;
+            }
+            
+            /*
+            if total_cells > optimal_total_cells {
+                score -= (total_cells / optimal_total_cells) * Self::CELL_DIFFERENCE_SCORE;
+            } else {
+                score += (optimal_total_cells / total_cells) * Self::CELL_DIFFERENCE_SCORE;
+            }
+            */
+            
+            if score > optimal_score {
+                optimal_domain_min = domain_min;
+                optimal_domain_max = domain_max;
+                optimal_n_cells = n_cells;
+                optimal_base_cell_size = base_cell_size;
+                optimal_score = score;
+                optimal_refinement_level = refinement_level;
+            }
+        }
+        
+        (optimal_domain_min, optimal_domain_max, optimal_n_cells, optimal_base_cell_size, optimal_refinement_level)
+    }
+    
+    // Returns the domain produced by the bounding box and base cell size provided
+    fn get_domain_values(bbox_min: [f64; 3], bbox_max: [f64; 3], bbox_length: [f64; 3], base_cell_size: f64) -> ([f64; 3], [f64; 3], [usize; 3]) {
+        let mut domain_min = [0.0; 3];
+        let mut domain_max = [0.0; 3];
+        let mut n_cells: [usize; 3] = [0, 0, 0];
+        
+        let max_length = bbox_length[0].max(bbox_length[1].max(bbox_length[2]));
+        let margin = Self::DOMAIN_MARGIN_FACTOR * max_length;
+        
+        for i in 0..3 {
+                let center = 0.5 * (bbox_min[i] + bbox_max[i]);
+                let wanted_length = (bbox_max[i] - bbox_min[i]) + 2.0 * margin;
+                
+                // The substraction prevents an extra cell if the division is exact
+                // and the floating point gives a result like 60.00000000000001
+                n_cells[i] = (wanted_length / base_cell_size - 1e-9).ceil() as usize;
+                
+                let length = n_cells[i] as f64 * base_cell_size;
+                
+                domain_min[i] = center - length / 2.0;
+                domain_max[i] = center + length / 2.0;
+        }
+        
+        (domain_min, domain_max, n_cells)
+    }
+    
+    // Returns the punishment for low resolution at any bounding box axis
+    fn get_bbox_coverage_punishment(bbox_length: [f64; 3], base_cell_size: f64) -> f64 {    
+        let mut punishment: f64 = 0.0;
+        
+        for length in bbox_length {
+            if (length / base_cell_size) < Self::MIN_CELLS_AT_BBOX_AXIS  {
+                punishment += (Self::MIN_CELLS_AT_BBOX_AXIS - (length / base_cell_size)) * Self::BBOX_LOW_RESOLUTION_PUNISHMENT;
+            }
+        }
+        
+        punishment
+    }
+    
+    // Ensures a valid amount of base cells
     fn check_base_cells(n_cells: [usize; 3]) -> Result<usize, EngineError> {
         for amount_of_cells in n_cells {
             if amount_of_cells < 1 {
@@ -82,29 +226,7 @@ impl MesherParams {
         Ok(base_cells)
     }
     
-    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], max_length: f64, margin: f64) -> (f64, [f64; 3], [f64; 3], [usize; 3]) {
-        let mut domain_min = [0.0; 3];
-        let mut domain_max = [0.0; 3];
-        let mut n_cells = [0 as usize; 3];
-        
-        let base_cell_size = (max_length + 2.0 * margin) / Self::BASE_N_CELLS;
-        
-        for i in 0..3 {
-            let center = 0.5 * (bbox_min[i] + bbox_max[i]);
-            let wanted_length = (bbox_max[i] - bbox_min[i]) + 2.0 * margin;
-            
-            // The substraction prevents an extra cell if the division is exact
-            // and the floating point gives a result like 60.00000000000001
-            n_cells[i] = (wanted_length / base_cell_size - 1e-9).ceil() as usize;
-            
-            let length = n_cells[i] as f64 * base_cell_size;
-            domain_min[i] = center - length / 2.0;
-            domain_max[i] = center + length / 2.0;
-        }
-        
-        (base_cell_size, domain_min, domain_max, n_cells)
-    }
-
+    // Returns the vertices of the domain in the order required by the blockMesh dictionary
     fn get_vertices_in_block_mesh_order(min: [f64;3], max: [f64; 3]) -> [[f64; 3]; 8] {
         [
             [min[0], min[1], min[2]],
@@ -118,6 +240,7 @@ impl MesherParams {
         ]
     }
 
+    // Returns the sum of the thicknesses of all layers
     fn get_total_thickness(expansion_ratio: f64, n_layers: f64, initial_layer_thickness: f64) -> f64 {
         if (expansion_ratio - 1.0).abs() < 1e-9 {
             return n_layers * initial_layer_thickness;
@@ -126,26 +249,29 @@ impl MesherParams {
         initial_layer_thickness * (expansion_ratio.powf(n_layers) - 1.0) / (expansion_ratio - 1.0)
     }
 
-    fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Result<([f64; 3], [f64; 3], f64), EngineError> {        
+
+    // Returns the bounding box minimum and maximum coordinates and the length of each axis
+    // It produces an error if the resulting bounding box is empty at any axis
+    // It produces an error if the total thickness of the layers is bigger than MAX_TOTAL_THICKNESS_PERCENTAGE of the smallest axis of the bounding box
+    fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Result<([f64; 3], [f64; 3], [f64; 3]), EngineError> {        
         let [min, max] = geometry_report.get_bbox_extrema();
         
         let bbox_min = [min.x, min.y, min.z];
         let bbox_max = [max.x, max.y, max.z];
-        
+
         let bbox_length = [bbox_max[0] - bbox_min[0],
                             bbox_max[1] - bbox_min[1],
                             bbox_max[2] - bbox_min[2]];
         
-        let max_length = bbox_length[0].max(bbox_length[1]).max(bbox_length[2]);
+        let min_length = bbox_length[0].min(bbox_length[1]).min(bbox_length[2]);
         
         if bbox_length.iter().any(|&length| length <= 0.0) {
             return Err(EngineError::EmptyBoundingBox.into());
-        } else if total_thickness > Self::MAX_TOTAL_THICKNESS_PERCENTAGE * max_length {
-            let max_total_thickness_percentage = Self::MAX_TOTAL_THICKNESS_PERCENTAGE;
-            return Err(EngineError::InvalidTotalThickness{ max_total_thickness_percentage });
+        } else if total_thickness > Self::MAX_TOTAL_THICKNESS_PERCENTAGE * min_length {
+            return Err(EngineError::InvalidTotalThickness((Self::MAX_TOTAL_THICKNESS_PERCENTAGE).into()));
         }
         
-        Ok((bbox_min, bbox_max, max_length))
+        Ok((bbox_min, bbox_max, bbox_length))
     }
 }
 
@@ -173,7 +299,7 @@ mod tests {
         mesh.add_region(Region::new(&"region".to_string(), 0, 2));
         
         let topology = Topology::new(&mesh);
-        match GeometryReport::new(&mesh, topology) {
+        match GeometryReport::new(&mesh, &topology) {
             Ok(report) => Ok(report),
             Err(error) => panic!("Could not create the geometry report: {error}")
         }  
@@ -193,15 +319,15 @@ mod tests {
         mesh.add_region(Region::new(&"region".to_string(), 0, 2));
         
         let topology = Topology::new(&mesh);
-        match GeometryReport::new(&mesh, topology) {
+        match GeometryReport::new(&mesh, &topology) {
             Ok(report) => Ok(report),
             Err(error) => panic!("Could not create the geometry report: {error}")
         }
     }
     
     #[test]
-    fn mesher_params_get_succesfully_created() {
-        let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
+    fn mesher_params_get_successfully_created() {
+        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the user inputs needed for the test: {error}")
         };
@@ -228,7 +354,7 @@ mod tests {
     
     #[test]
     fn can_not_create_with_an_empty_bounding_box() {
-        let user_inputs = match UserInputs::new(None, Some(VALID_INITIAL_THICKNESS), VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
+        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
         };
@@ -244,7 +370,7 @@ mod tests {
     
     #[test]
     fn can_not_create_with_invalid_total_thickness() {
-        let user_inputs = match UserInputs::new(None, Some(0.2), 10, 1.5) {
+        let user_inputs = match UserInputs::new(Some(0.2), None, 10, 1.5) {
             Ok(inputs) => inputs,
             Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
         };

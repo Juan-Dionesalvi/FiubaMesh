@@ -6,6 +6,7 @@ pub struct StlWriter;
 
 impl StlWriter {
 
+     /// retuns the normal of the triangle calculated following the right-hand rule
     fn get_triangle_normal_vector(v0: Point, v1: Point, v2: Point,) -> Point {
         let v_01 = v1 - v0;
         let v_02 = v2 - v0;
@@ -13,6 +14,7 @@ impl StlWriter {
         v_01.cross(&v_02)
     }
 
+    /// Formats and writes a single triangle
     fn write_stl_triangle<W: Write>(mesh: &SurfaceMesh, triangle_idx: u32, writer: &mut W) -> Result<(), MeshError> {
         let triangle = mesh.triangles[triangle_idx as usize];
         let v0 = mesh.vertices[triangle[0] as usize];
@@ -32,6 +34,7 @@ impl StlWriter {
         Ok(())
     }
 
+    /// Writes a mesh region
     fn write_stl_region<W: Write>(mesh: &SurfaceMesh, region: &Region, writer: &mut W) -> Result<(), MeshError> {
         writeln!(writer, "solid {}", region.name)?;
 
@@ -42,6 +45,7 @@ impl StlWriter {
         Ok(())
     }
 
+    /// Serializes all regions of a 'SurfaceMesh' and writes them
     fn write_stl_ascii<W: Write>(mesh: &SurfaceMesh, writer: &mut W) -> Result<(), MeshError> {
         for region in &mesh.regions {
             Self::write_stl_region(mesh, region, writer)?;
@@ -49,6 +53,7 @@ impl StlWriter {
         Ok(())
     }
 
+    /// Creates a file at 'path' and exports the 'SurfaceMesh' to it in ASCII STL format
     pub fn create_stl_ascii<P: AsRef<Path>>(mesh: &SurfaceMesh, path: P) -> Result<(), MeshError> {
         let file = File::create(path)?;
         let mut writer = BufWriter::new(file);

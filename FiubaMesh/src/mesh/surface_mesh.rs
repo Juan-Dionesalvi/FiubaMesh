@@ -22,14 +22,15 @@ impl SurfaceMesh {
         }
     }
 
-    /// Agrega un vértice a la estructura
+    /// Appends a vertex to the mesh and returns its assigned index
     pub fn add_vertex(&mut self, point: Point) -> u32 {
         let index = self.vertices.len() as u32;
         self.vertices.push(point);
         index
     }
 
-    /// Valida que un triangulo no tenga indice a un vértice no existente y valida que no tenga 2 vértices iguales.
+    /// Validates that all vertex indices in 'triangle' exist within bounds and that
+    /// no two vertices are identical (preventing degenerate triangles).
     fn validate_triangle(&self, triangle: &[u32; 3]) -> Result<(), MeshError> {
         let num_verts = self.vertices.len() as u32;
         if triangle[0] >= num_verts || triangle[1] >= num_verts || triangle[2] >= num_verts {
@@ -47,7 +48,7 @@ impl SurfaceMesh {
         Ok(())
     }
 
-    /// Agrega un triángulo a la estructura
+    /// Validates and appends a triangle to the mesh, returning its assigned index
     pub fn add_triangle(&mut self, triangle: [u32; 3]) -> Result<u32, MeshError> {
         self.validate_triangle(&triangle)?;
 
@@ -56,12 +57,11 @@ impl SurfaceMesh {
         Ok(idx)
     }
 
-    /// Agrega una nueva región a la estructura
+    /// Appends a new region to the mesh
     pub fn add_region(&mut self, region: Region) {
         self.regions.push(region);
     }
 
-    /// Devuelve la cantidad de triángulos
     pub fn num_triangles(&self) -> u32 {
         self.triangles.len() as u32
     }

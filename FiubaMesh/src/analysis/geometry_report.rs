@@ -8,8 +8,8 @@ use super::histogram::Histogram;
 use super::dihedral_deg::calculate_dihedral_deg;
 
 pub struct GeometryReport {
-    pub bbox: BBox,
-    pub regions: Vec<RegionGeometry>, 
+    bbox: BBox,
+    regions: Vec<RegionGeometry>, 
     dihedral_deg: Histogram,
 }
 
@@ -22,10 +22,10 @@ impl GeometryReport {
             return Err(AnalysisError::NoRegionsError);
         }
 
+        let bbox = BBox::new(&vertices);
         let regions = Self::create_regions(vertices, triangles, stl_regions, &topology)?;
-
         Ok(GeometryReport {
-            bbox: BBox::new(&vertices),
+            bbox,
             regions,
             dihedral_deg: calculate_dihedral_deg(vertices, triangles, &topology)?,
         })

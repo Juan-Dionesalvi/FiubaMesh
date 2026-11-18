@@ -249,13 +249,16 @@ impl MesherParams {
         initial_layer_thickness * (expansion_ratio.powf(n_layers) - 1.0) / (expansion_ratio - 1.0)
     }
 
+
     // Returns the bounding box minimum and maximum coordinates and the length of each axis
     // It produces an error if the resulting bounding box is empty at any axis
     // It produces an error if the total thickness of the layers is bigger than MAX_TOTAL_THICKNESS_PERCENTAGE of the smallest axis of the bounding box
     fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Result<([f64; 3], [f64; 3], [f64; 3]), EngineError> {        
-        let bbox_min = [geometry_report.bbox.x_min, geometry_report.bbox.y_min, geometry_report.bbox.z_min];
-        let bbox_max = [geometry_report.bbox.x_max, geometry_report.bbox.y_max, geometry_report.bbox.z_max];
+        let [min, max] = geometry_report.get_bbox_extrema();
         
+        let bbox_min = [min.x, min.y, min.z];
+        let bbox_max = [max.x, max.y, max.z];
+
         let bbox_length = [bbox_max[0] - bbox_min[0],
                             bbox_max[1] - bbox_min[1],
                             bbox_max[2] - bbox_min[2]];

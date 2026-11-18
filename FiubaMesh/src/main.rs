@@ -241,7 +241,7 @@ impl eframe::App for MiApp {
                                 .map_err(|e| format!("Error en parse_stl: {:?}", e))?;
                             
                             emisor.send("Calculando parámetros...".to_string()).unwrap();
-                            let geometry_report = create_geometry_report(&surface_mesh, topology)
+                            let geometry_report = create_geometry_report(&surface_mesh, &topology)
                                 .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
                             let user_inputs = UserInputs::new(final_thick, initial_thick, n_layers, exp_ratio)
                                 .map_err(|e| format!("Error en UserInputs: {:?}", e))?;
@@ -252,6 +252,12 @@ impl eframe::App for MiApp {
                             let out_dir = PathBuf::from("./case_openfoam");
                             write_case(&mesher_params, &stl_path, &out_dir, &surface_mesh)
                                 .map_err(|e| format!("Error escribiendo el caso: {:?}", e))?;
+
+                            print_mesher_params(&mesher_params);
+                            drop(surface_mesh);
+                            drop(topology);
+                            drop(geometry_report);
+
                                 
                             Ok(())
                         };
@@ -427,7 +433,7 @@ fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), Generic
     }
 } 
 
-fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: Topology) -> Result<GeometryReport, GenericError> {
+fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: &Topology) -> Result<GeometryReport, GenericError> {
     println!("Creating geometry report");
     match GeometryReport::new(surface_mesh, topology) {
         Ok(report) => return Ok(report),
@@ -482,3 +488,72 @@ fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport)
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
     }
 }
+
+fn print_mesher_params(mesher_params: &MesherParams) {
+    println!();
+    println!("==================== PARAMETROS DEL MALLADOR ====================");
+
+    // ---------------- Dominio ----------------
+    println!();
+    println!("--- DOMINIO (blockMeshDict) ---");
+    println!("Vertices (en orden de blockMesh):");
+    for (i, v) in mesher_params.domain.vertices.iter().enumerate() {
+        println!("  {}: ({} {} {})", i, v[0], v[1], v[2]);
+    }
+    let [nx, ny, nz] = mesher_params.domain.n_cells;
+    println!("Celdas base (nx ny nz): ({} {} {})", nx, ny, nz);
+    println!("Total de celdas base: {}", nx * ny * nz);
+
+    // ---------------- Castellated ----------------
+    let inside_point = mesher_params.castellated.get_inside_point();
+    let max_local_cells = mesher_params.castellated.get_max_local_cells();
+    let max_global_cells = mesher_params.castellated.get_max_global_cells();
+    let resolve_feature_angle = mesher_params.castellated.get_resolve_feature_angle();
+
+
+    println!();
+    println!("--- CASTELLATED MESH (snappyHexMeshDict) ---");
+    println!(
+        "locationInMesh:      ({} {} {})",
+        inside_point[0], inside_point[1], inside_point[2]
+    );
+    println!("maxLocalCells:       {}", max_local_cells);
+    println!("maxGlobalCells:      {}", max_global_cells);
+    println!("resolveFeatureAngle: {}", resolve_feature_angle);
+
+    // ---------------- Snap ----------------
+    println!();
+    println!("--- SNAP ---");
+    println!("includedAngle:       {}", mesher_params.included_angle);
+
+    // ---------------- Capas ----------------
+    let expansion_ratio = mesher_params.layers.get_expansion_ratio();
+    let final_layer_thickness = mesher_params.layers.get_final_layer_thickness();
+    let min_thickness = mesher_params.layers.get_min_thickness();
+    let layer_feature_angle = mesher_params.layers.get_feature_angle();
+
+    println!();
+    println!("--- CAPAS (addLayersControls) ---");
+    println!("expansionRatio:      {}", expansion_ratio);
+    println!("finalLayerThickness: {}", final_layer_thickness);
+    println!("minThickness:        {}", min_thickness);
+    println!("featureAngle:        {}", layer_feature_angle);
+
+    // ---------------- Regiones ----------------
+    println!();
+    println!("--- REGIONES ({} en total) ---", mesher_params.regions.len());
+    for region in &mesher_params.regions {
+        let name = region.get_name();
+        let min_level = region.get_min_level();
+        let max_level = region.get_max_level();
+        let n_layers = region.get_n_layers();
+        
+        println!("Region '{}':", name);
+        println!("  refinamiento (level):  ({} {})", min_level, max_level);
+        println!("  nSurfaceLayers:        {}", n_layers);
+    }
+
+    println!();
+    println!("==================================================================");
+}
+

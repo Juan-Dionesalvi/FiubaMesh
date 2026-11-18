@@ -150,7 +150,8 @@ pub fn run_case(dir_case: &Path,sender: &Sender<String>) -> Result<(), Error> {
     ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
 
     let _ = sender.send("CMD: reconstructPar -constant".to_string());
-    ejecutar_comando_openfoam("reconstructPar -constant", dir_case, "reconstructPar.log")?;
+    
+    ejecutar_comando_openfoam("reconstructPar -withZero", dir_case, "reconstructPar.log")?;
 
     limpiar_carpetas_procesadores(dir_case)?;
     

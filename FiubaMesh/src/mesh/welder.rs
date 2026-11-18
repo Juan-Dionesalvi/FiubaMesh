@@ -6,7 +6,8 @@ type Grid = HashMap<[i64; 3], Vec<u32>>;
 pub struct Welder;
 
 impl Welder {
-    /// Determina la celda de la grilla que le corresponde al punto con respecto a la tolerancia
+    
+    /// Computes the 3D spatial grid cell coordinates corresponding to 'point' given 'tolerance'
     fn cell_of(point: &Point, tolerance: f64) -> [i64; 3] {
         [
             (point.x / tolerance).floor() as i64,
@@ -15,6 +16,7 @@ impl Welder {
         ]
     }
 
+    /// Searches 'cell' in the spatial grid for a vertex with identical coordinates
     fn find_exact_in_cell(
         mesh: &mut SurfaceMesh,
         grid: &mut Grid,
@@ -33,8 +35,8 @@ impl Welder {
         None
     }
 
-    /// Encuentra el punto más cercano entre las 27 celdas que se encuentran al rededor.
-    /// Si no hay ninguna devuelve None
+    /// Searches 'cell' and its 26 neighboring cells for the closest vertex
+    /// within 'tolerance_sq' of 'point'
     fn find_nearest_in_27_cells(
         point: &Point,
         cell: [i64; 3],
@@ -65,8 +67,7 @@ impl Welder {
         best.map(|(idx, _)| idx)
     }
 
-    /// Inserta el vértice en SurfaceMesh
-    /// Agrega su posicion en SurfaceMesh a la grilla
+    /// /// Inserts 'point' into 'mesh' and records its assigned vertex index in `grid`
     fn insert_vertex(point: Point, cell: [i64; 3], mesh: &mut SurfaceMesh, grid: &mut Grid) -> u32 {
         let idx = mesh.add_vertex(point);
         grid.entry(cell).or_default().push(idx);
@@ -75,6 +76,8 @@ impl Welder {
 
     /// Busca si el punto ya se encuentra en la grilla o hay un punto a un nivel de tolerancia aceptable
     /// Si no lo encuentra Lo inserta en la grilla y en SurfaceMesh
+    /// Finds an existing vertex matching 'point' exactly or within 'tolerance'
+    /// or inserts 'point' as a new vertex in 'mesh' and 'grid' if none is found.
     fn find_or_insert(
         point: Point,
         tolerance: f64,
@@ -96,7 +99,7 @@ impl Welder {
         }
     }
 
-    /// Valida la tolerancia recibida y el STL crudo
+    /// Validates the tolerance and the raw stl structure
     fn validate_inputs(raw: &RawStl, tolerance: f64) -> Result<(), MeshError> {
         if !(tolerance.is_finite() && tolerance > 0.0) {
             return Err(MeshError::ParseError(format!("Tolerancia de soldadura invalida")));
@@ -111,9 +114,9 @@ impl Welder {
         Ok(())
     }
 
-    /// Inserta los 3 puntos del triangulo soldando los huecos en los vértices
-    /// Devuelve None si el triángulo está degenerado y los indices de los 3 vértices dentro del vector del Surface Mesh si es válido
-    /// Actualiza el valor de next point 3 veces sumandole 1 a medida que avanza en los tres vértices del triángulo
+    /// Inserts the 3 points of the triangle, welding any gaps at the vertices.
+    /// Returns 'None' if the triangle is degenerate, or the 3 vertex indices within the 'SurfaceMesh' vector if valid.
+    /// Updates 'next_point' 3 times by adding 1 as it advances through the three vertices of the triangle.
     fn weld_triangle(
         mesh: &mut SurfaceMesh,
         grid: &mut Grid,
@@ -136,7 +139,7 @@ impl Welder {
         Some(idx)
     }
 
-    /// Realiza soldadura para todos los puntos de una región y agrega la región a Surface Mesh
+    /// Performs welding for all points in a region and adds the region to 'SurfaceMesh'
     fn weld_region(
         mesh: &mut SurfaceMesh,
         grid: &mut Grid,

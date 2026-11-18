@@ -1,8 +1,8 @@
 
 use crate::analysis::geometry_report::GeometryReport;
 
-// Agarra cada bin y se fija cual sería la varianza entre los dos grupos si divide el histograma ahi.
-// Se queda con el bin que produzca la mayor varianza.
+// Takes each bin and calculates the variance between the groups created from it
+// Returns the bin that yields the biggest variance
 pub fn get_otsu_threshold(geometry_report: &GeometryReport) -> usize {
     let total_sum: f64 = get_total_sum(&geometry_report);
     let total_weighted_sum = get_total_weighted_sum(&geometry_report);
@@ -34,10 +34,12 @@ pub fn get_otsu_threshold(geometry_report: &GeometryReport) -> usize {
     (best_bin_position + 1) * bin_width
 }
 
+// Returnes the center of the bin
 fn get_bin_center_in_degrees(position: usize, bin_width: usize) -> f64 {
     ((position * bin_width) + (bin_width / 2)) as f64
 }
 
+// Returns the sum of all the frequencies multiplied by their respective bin center
 fn get_total_weighted_sum(geometry_report: &GeometryReport) -> f64 {
     let mut total_sum = 0.0;
     let bin_width = geometry_report.get_dihedral_deg().get_bin();
@@ -49,6 +51,7 @@ fn get_total_weighted_sum(geometry_report: &GeometryReport) -> f64 {
     total_sum
 }
 
+// Returns the variance between the groups provided
 fn get_variance_between_groups(inferior_group_weight: f64, inferior_group_weighted_sum: f64, total_sum: f64, total_weighted_sum: f64) -> f64 {
     let superior_group_weight = total_sum - inferior_group_weight;
     
@@ -59,6 +62,7 @@ fn get_variance_between_groups(inferior_group_weight: f64, inferior_group_weight
                                     (inferior_group_mean - superior_group_mean).powi(2)
 }
 
+// Returns the sum of all frequencies in the histogram
 fn get_total_sum(geometry_report: &GeometryReport) -> f64 {
     let mut total_sum: f64 = 0.0;
     let dihedral_bin_degrees = geometry_report.get_dihedral_deg().get_bin();
@@ -103,7 +107,7 @@ mod tests {
         mesh.add_region(Region::new(&"test".to_string(), 0, 4));
         
         let topology = Topology::new(&mesh);
-        match GeometryReport::new(&mesh, topology) {
+        match GeometryReport::new(&mesh, &topology) {
             Ok(report) => Ok(report),
             Err(error) => panic!("Could not create the geometry report: {error}")
         }  

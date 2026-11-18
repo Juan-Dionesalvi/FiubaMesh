@@ -16,7 +16,7 @@ impl EdgeKey {
 }
 
 impl Topology {
-    /// Devuelve las claves a partir de las aristas de un triángulo
+    /// Creates and returns the three 'EdgeKey' identifiers corresponding to a triangle's edges
     fn get_edgekeys_from_triangle(triangle: &[u32; 3]) -> [EdgeKey; 3] {
         [
             EdgeKey::new(triangle[0], triangle[1]),
@@ -25,7 +25,7 @@ impl Topology {
         ]
     }
 
-    /// Construye un hashmap donde por cada arista se guarda una lista con los triángulos que la tienen.
+    /// Builds a hash map associating each edge key with a list of indices of the triangles that share it
     fn build_edge_map(mesh: &SurfaceMesh) -> HashMap<EdgeKey, Vec<usize>> {
         let mut edge_map: HashMap<EdgeKey, Vec<usize>> = HashMap::new();
 
@@ -40,6 +40,7 @@ impl Topology {
         edge_map
     }
 
+    /// Checks whether two triangles have different vertex sets
     fn tris_are_diferent(tri1: &usize, tri2: &usize, mesh: &SurfaceMesh) -> bool {
         let mut tria1 = mesh.triangles[*tri1];
         let mut tria2 = mesh.triangles[*tri2];
@@ -55,7 +56,8 @@ impl Topology {
         true
     }
 
-    /// Crea un vector de vectores donde cada vector son los vecinos de el triángulo en ese índice.
+    /// Builds an adjacency list where each entry contains the indices of neighboring triangles
+    /// sharing an edge with the triangle at that index
     fn connect_neighbors(
         mesh: &SurfaceMesh,
         edge_map: HashMap<EdgeKey, Vec<usize>>,

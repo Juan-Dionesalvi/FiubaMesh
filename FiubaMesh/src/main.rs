@@ -104,10 +104,9 @@ impl eframe::App for MiApp {
 
 
             ui.set_min_size(ui.available_size());
-            ui.ctx().set_visuals(egui::Visuals::dark());
             ui.style_mut().spacing.item_spacing = egui::vec2(10.0, 15.0);
             ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);
-            ui.ctx().set_pixels_per_point(1.2); 
+            
 
             
             
@@ -274,9 +273,13 @@ impl eframe::App for MiApp {
                         });
                     }
                     ui.add_space(15.0);
+                    let ruta_caso = PathBuf::from("./case_openfoam/system");
+                    let caso_listo = ruta_caso.exists();
                     let boton_mallar = egui::Button::new("▶ Ejecutar Mallado")
                     .fill(egui::Color32::from_rgb(43, 151, 115));
-                    if ui.add(boton_mallar).clicked() {
+                    if ui.add_enabled(caso_listo, boton_mallar)
+                    .on_disabled_hover_text("⚠️ No se encontró la configuración. Debes generar los archivos de configuracion primero.")
+                    .clicked(){
                         self.estado = AppState::Mallando;
                         self.mensaje_actual = "Ejecutando OpenFOAM (esto tardará unos minutos)...".to_string();
                         
@@ -462,6 +465,8 @@ fn main() -> eframe::Result<()> {
         Box::new(|cc| {
         
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        cc.egui_ctx.set_pixels_per_point(1.2);
         
        
         Ok(Box::new(MiApp::default())) 

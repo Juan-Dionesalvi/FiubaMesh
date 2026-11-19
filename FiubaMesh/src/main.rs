@@ -224,7 +224,8 @@ impl eframe::App for MiApp {
                             self.mensaje_actual = "Error: Debes seleccionar un archivo STL.".to_string();
                             return;
                         }
-
+                        
+                        
                         self.estado = AppState::Procesando;
                         self.mensaje_actual = "Iniciando...".to_string();
 
@@ -272,6 +273,26 @@ impl eframe::App for MiApp {
                         }
                         });
                     }
+                    ui.add_space(15.0);
+                    let boton_mallar = egui::Button::new("▶ Ejecutar Mallado")
+                    .fill(egui::Color32::from_rgb(43, 151, 115));
+                    if ui.add(boton_mallar).clicked() {
+                        self.estado = AppState::Mallando;
+                        self.mensaje_actual = "Ejecutando OpenFOAM (esto tardará unos minutos)...".to_string();
+                        
+                        let emisor = self.emisor_mensajes.clone();
+                        
+                        
+                        
+                        thread::spawn(move || {
+                            let out_dir = PathBuf::from("./case_openfoam");
+                            match run_case(&out_dir,&emisor) {
+                                Ok(_) => emisor.send("DONE:¡Mallado completado exitosamente!".to_string()).unwrap(),
+                                Err(e) => emisor.send(format!("ERROR:Error ejecutando OpenFOAM: {:?}", e)).unwrap(),
+                            }
+                        });
+                    }
+                    
                     let boton_paraview = egui::Button::new("👁 Abrir ParaView")
                     .fill(egui::Color32::from_rgb(60, 60, 60));
 

@@ -1,0 +1,57 @@
+use std::path::{Path, PathBuf};
+use std::{io, fs};
+use std::io::Write;
+
+use crate::foam::runner::run_case;
+
+fn get_path_from_user_input() -> PathBuf {
+    print!("Ingrese la ruta de la carpeta con las subcarpetas de configuracion: ");
+    let _ = io::stdout().flush();
+
+    let mut input = String::new();
+    io::stdin().read_line(&mut input).unwrap();
+
+    PathBuf::from(input.trim())
+}
+
+fn process_directories(path: &Path) -> io::Result<()> {
+
+    for entry in fs::read_dir(path)? {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(e) => {
+                eprintln!("Error al leer una entrada de {:?}: {}", path, e);
+                continue;
+            }
+        };
+
+        let entry_path = entry.path();
+
+        let file_type = match entry.file_type() {
+            Ok(ft) => ft,
+            Err(e) => {
+                eprintln!("No se pudo obtener el tipo de {:?}: {}", entry_path, e);
+                continue;
+            }
+        };
+
+        if file_type.is_dir() {
+            let entry_path = entry.path();
+
+            if let Err(e) = run_case(&entry_path) {
+                eprintln!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn queue_mesh() -> io::Result<()> {
+    let path = get_path_from_user_input();
+
+    if let Err(e) = process_directories(&path) {
+        eprintln!("{}: {}", "Algo salio mal, no se pudo leer el directorio: ", e.to_string());
+    }
+
+    Ok(())
+}

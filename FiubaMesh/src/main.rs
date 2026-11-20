@@ -4,6 +4,7 @@ mod engine;
 mod generic_error;
 mod foam;
 mod meshing_queue;
+mod run_report;
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use crate::mesh::stl_parser::{StlParser};
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::engine::user_inputs::{UserInputs};
 use crate::meshing_queue::queue::queue_mesh;
+use crate::run_report::SnappyReport;
 use generic_error::GenericError;
 
 fn get_path_from_user_input() -> PathBuf {
@@ -183,6 +185,43 @@ fn ask_binary_option(question: &str) -> bool {
     }
 }
 
+fn print_mesh_results() -> io::Result<()> {
+    let path = Path::new("case_openfoam/snappyHexMesh.log");
+    let report =  SnappyReport::get_log_information(path)?;
+
+    if let Some(finished_ok) = report.get_finished_ok() {
+        if finished_ok {
+            println!("El mallado finalizó exitosamente");
+        } else {
+            println!("El mallado no finalizó exitosamente");
+        }
+    }
+
+    if let Some(total_time) = report.get_total_time() {
+        println!("El mallado duró: {} segundos", total_time);
+    }
+
+    if let Some(illegal_faces) = report.get_illegal_faces() {
+        println!("Hubo {} caras ilegales", illegal_faces);
+    }
+
+    if let Some(layers_report) = report.get_layers_report() {
+        println!("{:<10} {:<8} {:<7} {:<9} {}", "regiones", "caras", "capas", "espesor", "porcentaje del objetivo");
+        for patch in layers_report {
+            println!("{:<10} {:<8} {:<7} {:<9} {}",
+                patch.get_patch_name(),
+                patch.get_total_faces(),
+                patch.get_total_layers(),
+                patch.get_thickness_m(),
+                patch.get_thickness_pct()
+            )
+        }
+
+    }
+
+    Ok(())
+}
+
 fn main() -> Result<(), GenericError> {
     if ask_binary_option("¿Desea ejecutar un mallado en cola?") {
         queue_mesh();
@@ -211,6 +250,7 @@ fn main() -> Result<(), GenericError> {
             println!("Iniciando OpenFOAM...");
             run_case(&out_dir)
             .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
+            let _ = print_mesh_results();
         } else {
             println!("Ejecución cancelada. Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
         }

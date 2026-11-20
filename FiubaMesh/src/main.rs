@@ -169,45 +169,52 @@ fn print_mesher_params(mesher_params: &MesherParams) {
     println!("==================================================================");
 }
 
-fn preguntar_mallado() -> Result<bool,GenericError> {
+fn ask_binary_option(question: &str) -> bool {
+    let prompt = format!("{} (y/n): ", question);
+
     loop {
-        let respuesta = read_line("¿Desea ejecutar OpenFOAM para generar la malla? (y/n): ")?;
-        match respuesta.to_lowercase().as_str() {
-            "y" => return Ok(true),
-            "n" => return Ok(false),
-            _ => println!("Respuesta inválida. Por favor, ingrese 'y' o 'n'."),
+        let answer = read_line(&prompt).expect("Error leyendo el input del usuario");
+
+        match answer.trim().to_lowercase().as_str() {
+            "y" => return true,
+            "n" => return false,
+            _ => println!("Respuesta inválida. Por favor ingrese 'y' o 'n'."),
         }
     }
 }
 
 fn main() -> Result<(), GenericError> {
-    queue_mesh();
-    // let path = get_path_from_user_input();
+    if ask_binary_option("¿Desea ejecutar un mallado en cola?") {
+        queue_mesh();
+    } else {
+        let path = get_path_from_user_input();
+        
+        let (surface_mesh, topology, load_report) = parse_stl(&path)?;
     
-    // let (surface_mesh, topology, load_report) = parse_stl(&path)?;
-
-    // let geometry_report = create_geometry_report(&surface_mesh, &topology)?;
+        let geometry_report = create_geometry_report(&surface_mesh, &topology)?;
+        
+        let user_inputs = get_user_inputs()?;
     
-    // let user_inputs = get_user_inputs()?;
-
-    // let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
-
-    // print_mesher_params(&mesher_params);
-
-    // let out_dir = PathBuf::from("./case_openfoam");
-    // write_case(&mesher_params, &path, &out_dir, &surface_mesh)
-    // .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
-
-    // drop(surface_mesh);
-    // drop(topology);
-    // drop(geometry_report);
+        let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
     
-    // if preguntar_mallado()? {
-    //     println!("Iniciando OpenFOAM...");
-    //     run_case(&out_dir)
-    //     .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
-    // } else {
-    //     println!("Ejecución cancelada. Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
-    // }
+        print_mesher_params(&mesher_params);
+    
+        let out_dir = PathBuf::from("./case_openfoam");
+        write_case(&mesher_params, &path, &out_dir, &surface_mesh)
+        .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
+    
+        drop(surface_mesh);
+        drop(topology);
+        drop(geometry_report);
+        
+        if ask_binary_option("¿Desea ejecutar OpenFOAM para generar la malla?") {
+            println!("Iniciando OpenFOAM...");
+            run_case(&out_dir)
+            .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
+        } else {
+            println!("Ejecución cancelada. Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
+        }
+    }
+
     Ok(())
 }

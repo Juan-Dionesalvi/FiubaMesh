@@ -138,7 +138,6 @@ pub fn run_case(dir_case: &Path,sender: &Sender<String>) -> Result<(), Error> {
         fs::remove_dir_all(&polymesh_dir)?;
     }
 
-    //let inicio_timer = Instant::now(); 
     let _ = sender.send("CMD: blockMesh".to_string());  
     ejecutar_comando_openfoam("blockMesh", dir_case, "blockMesh.log")?;
     
@@ -154,7 +153,7 @@ pub fn run_case(dir_case: &Path,sender: &Sender<String>) -> Result<(), Error> {
     let comando_snappy = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
     
     let _ = sender.send(format!("CMD: {}", comando_snappy));
-    //let _ = sender.send("CMD: #  mpirun divide la malla entre varios procesadores".to_string());
+    
     ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
 
     let _ = sender.send("CMD: reconstructPar -constant".to_string());
@@ -168,8 +167,7 @@ pub fn run_case(dir_case: &Path,sender: &Sender<String>) -> Result<(), Error> {
     
     let _ = sender.send("CMD: # Mallado finalizado exitosamente. Logs guardados.".to_string());
     println!("Mallado finalizado exitosamente. Logs guardados.");
-    //println!("✅ snappyHexMesh terminó en {:.2} segundos.", duracion_snappy.as_secs_f64());
-    //println!("✅ Tiempo total de ejecución: {:.2} segundos.", duracion_total.as_secs_f64());
+    
     Ok(())
 }
 

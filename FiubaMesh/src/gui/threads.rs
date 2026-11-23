@@ -12,24 +12,33 @@ use crate::generic_error::GenericError;
 use crate::mesh::stl_parser::StlParser;
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 
-pub const CARPETA_CASO: &str = "./case_openfoam";
+pub const CASE_FOLDER: &str = "./case_openfoam";
 
 
-pub fn iniciar_preparacion(
-    emisor: Sender<String>,
+#[derive(Debug)]
+pub enum Message {
+    Progress(String),
+    Command(String),
+    CaseReady,
+    MeshingFinished,
+    Error(String),
+}
+
+pub fn iniciar_configuracion(
+    emisor: Sender<Message>,
     stl_path: PathBuf,
     initial_thick: Option<f64>,
     final_thick: Option<f64>,
     n_layers: usize,
     exp_ratio: f64,
-) {
-    thread::spawn(move || {
-        let preparar = || -> Result<(), String> {
-            emisor.send("Parseando STL...".to_string()).unwrap();
+) -> Result<(), String> {
+    start_thread("config", move || {
+        let prepare = || -> Result<(), String> {
+            send(&emisor, Message::Progress("Parseando STL...".to_string()))?;
             let (surface_mesh, topology, _) = parse_stl(&stl_path)
                 .map_err(|e| format!("Error en parse_stl: {:?}", e))?;
 
-            emisor.send("Calculando parámetros...".to_string()).unwrap();
+            send(&emisor, Message::Progress("Calculando parámetros...".to_string()))?;
             let geometry_report = create_geometry_report(&surface_mesh, &topology)
                 .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
             let user_inputs = UserInputs::new(final_thick, initial_thick, n_layers, exp_ratio)
@@ -37,8 +46,8 @@ pub fn iniciar_preparacion(
             let mesher_params = get_mesher_params(&user_inputs, &geometry_report)
                 .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
-            emisor.send("Escribiendo el caso de OpenFOAM...".to_string()).unwrap();
-            let out_dir = PathBuf::from(CARPETA_CASO);
+            send(&emisor, Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()))?;
+            let out_dir = PathBuf::from(CASE_FOLDER);
             write_case(&mesher_params, &stl_path, &out_dir, &surface_mesh)
                 .map_err(|e| format!("Error escribiendo el caso: {:?}", e))?;
 
@@ -47,23 +56,42 @@ pub fn iniciar_preparacion(
             Ok(())
         };
 
-        match preparar() {
-            Ok(_) => emisor.send("FASE1_LISTA".to_string()).unwrap(),
-            Err(e) => emisor.send(format!("ERROR:{}", e)).unwrap(),
-        }
-    });
+        let result = match prepare() {
+            Ok(()) => Message::CaseReady,
+            Err(e) => Message::Error(e),
+        };
+        send_final(&emisor, result);
+    })
 }
 
-pub fn iniciar_mallado(emisor: Sender<String>) {
-    thread::spawn(move || {
-        let out_dir = PathBuf::from(CARPETA_CASO);
-        match run_case(&out_dir, &emisor) {
-            Ok(_) => emisor.send("DONE:¡Mallado completado exitosamente!".to_string()).unwrap(),
-            Err(e) => emisor.send(format!("ERROR:Error ejecutando OpenFOAM: {:?}", e)).unwrap(),
-        }
-    });
+pub fn start_meshing(emisor: Sender<Message>) -> Result<(), String> {
+    start_thread("meshing", move || {
+        let out_dir = PathBuf::from(CASE_FOLDER);
+        let result = match run_case(&out_dir, &emisor) {
+            Ok(_) => Message::MeshingFinished,
+            Err(e) => Message::Error(format!("Error ejecutando OpenFOAM: {:?}", e)),
+        };
+        send_final(&emisor, result);
+    })
 }
 
+fn start_thread(nombre: &str, trabajo: impl FnOnce() + Send + 'static) -> Result<(), String> {
+    thread::Builder::new()
+        .name(nombre.to_string())
+        .spawn(trabajo)
+        .map(|_| ())
+        .map_err(|e| format!("Error: no se pudo iniciar el proceso ({})", e))
+}
+fn send(emisor: &Sender<Message>, message: Message) -> Result<(), String> {
+    emisor
+        .send(message)
+        .map_err(|_| "La interfaz se cerró".to_string())
+}
+fn send_final(emisor: &Sender<Message>, message: Message) {
+    if let Err(e) = send(emisor, message) {
+        eprintln!("No se pudo send el resultado final: {}", e);
+    }
+}
 
 fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), GenericError> {
     println!("Parsing stl");

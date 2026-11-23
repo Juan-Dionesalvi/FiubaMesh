@@ -1,5 +1,6 @@
 use std::fs::{self, File};
 use std::sync::mpsc::Sender;
+use crate::gui::threads::Message;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::io::Error;
@@ -128,7 +129,7 @@ pub fn detener_mallado() {
         .output();
 }
 
-pub fn run_case(dir_case: &Path,sender: &Sender<String>) -> Result<(), Error> {
+pub fn run_case(dir_case: &Path,sender: &Sender<Message>) -> Result<(), Error> {
     
     verificar_entorno_openfoam()?;
 
@@ -137,14 +138,13 @@ pub fn run_case(dir_case: &Path,sender: &Sender<String>) -> Result<(), Error> {
         println!("Preparando entorno de openFOAM...");
         fs::remove_dir_all(&polymesh_dir)?;
     }
-
-    let _ = sender.send("CMD: blockMesh".to_string());  
+    let _ = sender.send(Message::Command("blockMesh".to_string()));
     ejecutar_comando_openfoam("blockMesh", dir_case, "blockMesh.log")?;
     
-    let _ = sender.send("CMD: surfaceFeatures".to_string());
+    let _ = sender.send(Message::Command("surfaceFeatures".to_string()));
     ejecutar_comando_openfoam("surfaceFeatures", dir_case, "surfaceFeature.log")?;
 
-    let _ = sender.send("CMD: decomposePar -force".to_string());
+    let _ = sender.send(Message::Command("decomposePar -force".to_string()));
     ejecutar_comando_openfoam("decomposePar -force", dir_case, "decomposePar.log")?;
     
     let num_cores = num_cpus::get_physical();
@@ -152,20 +152,20 @@ pub fn run_case(dir_case: &Path,sender: &Sender<String>) -> Result<(), Error> {
     
     let comando_snappy = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
     
-    let _ = sender.send(format!("CMD: {}", comando_snappy));
+    let _ = sender.send(Message::Command(comando_snappy.clone()));
     
     ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
 
-    let _ = sender.send("CMD: reconstructPar -constant".to_string());
-    
+    let _ = sender.send(Message::Command("reconstructPar -withZero".to_string()));
+
     ejecutar_comando_openfoam("reconstructPar -withZero", dir_case, "reconstructPar.log")?;
 
     limpiar_carpetas_procesadores(dir_case)?;
     
-    let _ = sender.send("CMD: checkMesh".to_string());
+    let _ = sender.send(Message::Command("checkMesh".to_string()));
     ejecutar_comando_openfoam("checkMesh", dir_case, "checkMesh.log")?;
     
-    let _ = sender.send("CMD: # Mallado finalizado exitosamente. Logs guardados.".to_string());
+    let _ = sender.send(Message::Progress("# Mallado finalizado exitosamente. Logs guardados.".to_string()));
     println!("Mallado finalizado exitosamente. Logs guardados.");
     
     Ok(())
@@ -254,6 +254,7 @@ mod tests {
 fn test_integracion_multithread_real() {
     use std::fs;
     use std::path::PathBuf;
+    use crate::gui::threads::Message;
     use super::run_case;
 
     let dir_prueba = PathBuf::from("./test_caso_paralelo");
@@ -285,7 +286,7 @@ fn test_integracion_multithread_real() {
     
 
     
-    let (sender, receiver) = std::sync::mpsc::channel::<String>();
+    let (sender, receiver) = std::sync::mpsc::channel::<Message>();
     let resultado = run_case(&dir_prueba, &sender);
     assert!(resultado.is_ok());
 

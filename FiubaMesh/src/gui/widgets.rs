@@ -1,0 +1,151 @@
+use eframe::egui;
+use rfd::FileDialog;
+
+#[derive(PartialEq, Clone)]
+pub enum Thickness {
+    Inicial,
+    Final,
+}
+
+pub struct Parameters {
+    pub thickness: Thickness,
+    pub thickness_value: f64, 
+    pub thickness_value_str: String,
+    pub expansion_ratio: f64,
+    pub expansion_ratio_str: String,
+    pub n_layers: usize,
+    pub n_layers_str: String,
+}
+impl Default for Parameters {
+    fn default() -> Self {
+        Self {
+            thickness: Thickness::Inicial,
+            thickness_value: 0.00005,
+            thickness_value_str: String::new(),
+            expansion_ratio: 1.2,
+            expansion_ratio_str: String::new(),
+            n_layers: 8,
+            n_layers_str: String::new(),
+        }
+    }
+}
+pub enum Action {
+    Generate,
+    Mesh,
+    OpenParaview,
+}
+pub fn title(ui: &mut egui::Ui, show_debug: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.add_space(8.0);
+        ui.label(
+            egui::RichText::new("Configuración del Mallado OpenFOAM")
+                .heading()
+                .color(egui::Color32::from_rgb(255, 255, 255)),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.toggle_value(show_debug, "🛠Debug");
+        });
+    });
+}
+pub fn stl_selector(ui: &mut egui::Ui, path_stl: &mut String) {
+    let stl_text = egui::RichText::new("Seleccionar STL...")
+        .size(18.0)
+        .color(egui::Color32::WHITE)
+        .strong();
+    ui.horizontal(|ui| {
+        let stl_button = egui::Button::new(stl_text).fill(egui::Color32::from_rgb(43, 111, 185));
+        if ui.add(stl_button).clicked() {
+            if let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file() {
+                *path_stl = ruta.display().to_string();
+            }
+        }
+        ui.label(if path_stl.is_empty() { "Ningún archivo seleccionado" } else { path_stl.as_str() });
+    });
+}
+pub fn selector_thickness(ui: &mut egui::Ui, thicktype: &mut Thickness) {
+    ui.label(egui::RichText::new("Definir espesor de capa límite por:").strong().size(16.0));
+    egui::Frame::group(ui.style())
+        .corner_radius(egui::CornerRadius::same(5))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.selectable_value(thicktype, Thickness::Inicial, "Espesor Inicial");
+                ui.selectable_value(thicktype, Thickness::Final, "Espesor Final");
+            });
+        });
+}
+pub fn panel_parameters(ui: &mut egui::Ui, p: &mut Parameters) {
+    ui.label(egui::RichText::new("Parámetros").strong().size(16.0));
+    egui::Frame::group(ui.style())
+        .fill(ui.visuals().faint_bg_color)
+        .show(ui, |ui| {
+            ui.add_space(5.0);
+
+            egui::Grid::new("Parameters_grid")
+                .num_columns(3)
+                .spacing([25.0, 8.0])
+                .show(ui, |ui| {
+                    ui.label(egui::RichText::new("Valor del espesor(m):").color(egui::Color32::WHITE))
+                        .on_hover_text("Ingresar en METROS. Ej: 0.00005 equivale a 0.05 mm");
+                    ui.label(egui::RichText::new("Expansion ratio:").color(egui::Color32::WHITE));
+                    ui.label(egui::RichText::new("Número de capas:").color(egui::Color32::WHITE));
+                    ui.end_row();
+
+                    ui.add(egui::TextEdit::singleline(&mut p.thickness_value_str)
+                        .hint_text("0.00005")
+                        .desired_width(100.0));
+                    ui.add(egui::TextEdit::singleline(&mut p.expansion_ratio_str)
+                        .hint_text("1.2")
+                        .desired_width(100.0));
+                    ui.add(egui::TextEdit::singleline(&mut p.n_layers_str)
+                        .hint_text("8")
+                        .desired_width(100.0));
+                    ui.end_row();
+                });
+
+            p.thickness_value_str.retain(|c| c.is_numeric() || c == '.');
+            if let Ok(valor) = p.thickness_value_str.parse::<f64>() {
+                p.thickness_value = valor; // metros, sin conversión
+            }
+
+            p.expansion_ratio_str.retain(|c| c.is_numeric() || c == '.');
+            if let Ok(valor) = p.expansion_ratio_str.parse::<f64>() {
+                p.expansion_ratio = valor;
+            }
+
+            p.n_layers_str.retain(|c| c.is_numeric());
+            if let Ok(valor) = p.n_layers_str.parse::<usize>() {
+                p.n_layers = valor;
+            }
+        });
+}
+pub fn buttons_action(ui: &mut egui::Ui, is_busy: bool, case_ready: bool) -> Option<Action> {
+    let mut action = None;
+
+    ui.horizontal(|ui| {
+        let button_generate = egui::Button::new("▶ Generar Archivos de Configuración y Mesh")
+            .min_size(egui::vec2(250.0, 30.0))
+            .fill(egui::Color32::from_rgb(43, 111, 185));
+        if ui.add_enabled(!is_busy, button_generate).clicked() {
+            action = Some(Action::Generate);
+        }
+
+        ui.add_space(15.0);
+
+        let button_mesh = egui::Button::new("▶ Ejecutar Mallado")
+            .fill(egui::Color32::from_rgb(43, 151, 115));
+        if ui.add_enabled(case_ready, button_mesh)
+            .on_disabled_hover_text("⚠️ No se encontró la configuración. Primero generá los archivos de configuración.")
+            .clicked()
+        {
+            action = Some(Action::Mesh);
+        }
+
+        let button_paraview = egui::Button::new("👁 Abrir ParaView")
+            .fill(egui::Color32::from_rgb(60, 60, 60));
+        if ui.add_enabled(!is_busy, button_paraview).clicked() {
+            action = Some(Action::OpenParaview);
+        }
+    });
+
+    action
+}

@@ -13,7 +13,9 @@ use crate::mesh::stl_parser::StlParser;
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 
 pub const CASE_FOLDER: &str = "./case_openfoam";
-
+pub fn case_generated() -> bool {
+    Path::new(CASE_FOLDER).join("system").exists()
+}
 
 #[derive(Debug)]
 pub enum Message {
@@ -24,7 +26,7 @@ pub enum Message {
     Error(String),
 }
 
-pub fn iniciar_configuracion(
+pub fn start_config(
     emisor: Sender<Message>,
     stl_path: PathBuf,
     initial_thick: Option<f64>,

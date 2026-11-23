@@ -12,6 +12,7 @@ pub struct CastellatedParams {
     features_level: usize, 
     refinement_surfaces_min_level: usize,
     refinement_surfaces_max_level: usize,
+    n_cells_between_levels: usize,
 }
 
 

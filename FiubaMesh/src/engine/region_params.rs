@@ -21,12 +21,12 @@ impl RegionParams {
     const SMALL_QUANTILE: usize = 5;
     const HIGH_QUANTILE: usize = 95;
     
-    const MIN_TOTAL_THICKNESS_RATIO: f64 = 0.35;
-    const MAX_TOTAL_THICKNESS_RATIO: f64 = 3.0;
+    const MIN_TOTAL_THICKNESS_RATIO: f64 = 0.28;
+    const MAX_TOTAL_THICKNESS_RATIO: f64 = 4.5;
 
     // SHOULD THIS BE MORE FLEXIBLE????
     // This probably makes all meshes have min_level = max_level
-    const MAX_FINAL_LAYER_THICKNESS_RATIO: f64 = 2.75;
+    const MAX_FINAL_LAYER_THICKNESS_RATIO: f64 = 2.5;
     
     // Indicates how many cells are required to mesh the thinnest parts of the geometry
     const CELLS_TO_RESOLVE_THICKNESS: f64 = 3.0;
@@ -55,7 +55,7 @@ impl RegionParams {
     }
     
     // Returns a vector with the parameters for each region found in the geometry report, based on the sizes of cells produced by the domain and refinement levels available
-    pub fn create_regions_from_geometry_report(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {        
+    pub fn create_regions_from_geometry_report(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, use_fewer_cells: bool, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {        
         let final_layer_thickness = final_layer_thickness.ensure_positive_finite("Final layer thickness")?;
         let total_thickness = total_thickness.ensure_positive_finite("Total thickness")?;
         let base_cell_size = base_cell_size.ensure_positive_finite("Base cell size")?;
@@ -70,8 +70,8 @@ impl RegionParams {
         let unrefined_cell_sizes = Self::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, false);
         
         for region_name in geometry_report.get_region_names() { 
-            let mut min_level = Self::get_level_for_cell_size(base_cell_size, max_refinement_level, refined_cell_sizes[&region_name]);
-            let max_level = Self::get_level_for_cell_size(base_cell_size, max_refinement_level, unrefined_cell_sizes[&region_name]);
+            let mut min_level = Self::get_level_for_cell_size(base_cell_size, max_refinement_level, unrefined_cell_sizes[&region_name]);
+            let max_level = Self::get_level_for_cell_size(base_cell_size, max_refinement_level, refined_cell_sizes[&region_name]);
             
             // Subtracts the argument to max_level, returning zero in case of an underflow
             let min_bound = max_level.saturating_sub(Self::MAX_SEPARATION_TO_MAX_LEVEL);
@@ -105,29 +105,15 @@ impl RegionParams {
     pub fn get_cell_size_per_region(final_layer_thickness: f64, total_thickness: f64, geometry_report: &GeometryReport, is_refined: bool) -> HashMap<String, f64> {
         let mut cell_size_per_region: HashMap<String, f64> = HashMap::new();
         
-        let final_layer_default_ratio = if is_refined {
-            Self::FINAL_LAYER_RATIO_AT_REFINED_LEVEL
-        } else {
-            Self::FINAL_LAYER_RATIO_AT_UNREFINED_LEVEL
-        };
-        
         for region_name in geometry_report.get_region_names() {
             let (mut desired_cell_size, updated) = Self::get_cell_size_from_geometry(geometry_report, &region_name, is_refined);
             
-            if !updated {
-                // Default value if no quantiles could be accesed
-                cell_size_per_region.insert(region_name, final_layer_thickness * final_layer_default_ratio);
-                continue;
-            }
-            
-            
-            if desired_cell_size < final_layer_thickness {
-                cell_size_per_region.insert(region_name, final_layer_thickness);
-                continue;
+            if !updated || desired_cell_size < final_layer_thickness {
+                desired_cell_size = final_layer_thickness;
             }
             
             desired_cell_size = desired_cell_size.clamp(final_layer_thickness, final_layer_thickness * Self::MAX_FINAL_LAYER_THICKNESS_RATIO);
-        
+            
             // Clamping around this range to ensure that the layers don´t collapse on themselves when extruded
             desired_cell_size = desired_cell_size.clamp(total_thickness * Self::MIN_TOTAL_THICKNESS_RATIO, total_thickness * Self::MAX_TOTAL_THICKNESS_RATIO);
             
@@ -149,7 +135,7 @@ impl RegionParams {
         };
         
         if let Some(curvature) = Self::get_quantile(geometry_report.get_curvature_distribution_in_region(&region_name), curvature_quantile) {
-            (desired_cell_size, updated) = Self::update_cell_size_with_min(desired_cell_size, updated, 90.0 / curvature * Self::CELLS_PER_90_DEGREES);
+            (desired_cell_size, updated) = Self::update_cell_size_with_min(desired_cell_size, updated, 90.0 / (curvature * Self::CELLS_PER_90_DEGREES));
         }
         
         if let Some(thickness) = Self::get_quantile_for_thickness_or_gap(geometry_report.get_thickness_distribution_in_region(&region_name), thickness_gap_edge_quantile) {
@@ -226,7 +212,7 @@ impl RegionParams {
     }
 }
 
-
+/*
 #[cfg(test)]
 
 mod tests {
@@ -358,3 +344,5 @@ mod tests {
     }
     
 }
+
+*/

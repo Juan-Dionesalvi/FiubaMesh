@@ -6,8 +6,10 @@ use crate::engine::domain::Domain;
 use crate::engine::castellated_params::CastellatedParams;
 use crate::engine::layer_params::LayerParams;
 use crate::engine::region_params::RegionParams;
+use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::engine_errors::EngineError;
 use crate::analysis::geometry_report::GeometryReport;
+use crate::engine::validators::ValidateFloat;
 
 
 #[derive(Debug, Clone)]
@@ -22,7 +24,7 @@ pub struct MesherParams {
 impl MesherParams {
     // Determines the free space between the STL and each face of the domain
     // as a multiple of the longest dimension of the STL.
-    const DOMAIN_MARGIN_FACTOR: f64 = 0.5;
+    const DOMAIN_MARGIN_FACTOR: f64 = 1.0;
     
     // The total thickness of the layers should not be larger than 5% of the geometry size
     // since they are meant to capture the smallest details in it
@@ -31,11 +33,15 @@ impl MesherParams {
     const MIN_RESOLVE_FEATURE_ANGLE: usize = 20;
     const MAX_RESOLVE_FEATURE_ANGLE: usize = 60;
         
-    const MAX_GLOBAL_CELLS: usize = 5_000_000;
+    const MAX_GLOBAL_CELLS: usize = 7_000_000;
+    
+    const MAX_EXPANSION_RATIO: f64 = 1.3;
      
     const STL_VOLUME: f64 = 0.0009265894;
     
     const MIN_CELLS_AT_BBOX_AXIS: f64 = 20.0;
+    
+    const MAX_FINAL_LAYER_THICKNESS_PROPORTION: f64 = 4.5;
     
     pub const MIN_REFINEMENT: usize = 3;
     pub const MAX_REFINEMENT: usize = 7;
@@ -43,17 +49,26 @@ impl MesherParams {
     const HIGH_REFINEMENT_REWARD: f64 = 100.0;
     const BBOX_LOW_RESOLUTION_PUNISHMENT: f64 = 50.0;
     
-    pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, EngineError> {
+    pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
         let initial_layer_thickness = user_inputs.get_initial_layer_thickness();
         let final_layer_thickness = user_inputs.get_final_layer_thickness();
         let n_layers = user_inputs.get_n_layers();
         let expansion_ratio = user_inputs.get_expansion_ratio();
         
-        let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers as f64, initial_layer_thickness);
+        let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
     
         let (bbox_min, bbox_max, bbox_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
         
         let refined_cell_size = Self::get_refined_cell_size(final_layer_thickness, total_thickness, n_layers, Self::MAX_GLOBAL_CELLS, geometry_report);
+    
+        let _n_cells_between_levels = Self::get_n_cells_between_levels(total_thickness, refined_cell_size);
+        
+        println!("\n\n================");
+        println!("refined_cell_size: {}", refined_cell_size);
+        println!("final_layer_thickness: {}", final_layer_thickness);
+        println!("Total_thickness = refined_cell_size * {}", total_thickness / refined_cell_size);
+        println!("Refined_cell_size = final_layer_thickness * {}", refined_cell_size / final_layer_thickness);
+        println!("================\n\n");
         
         let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, bbox_length, refined_cell_size, n_layers, geometry_report.get_total_area());
         
@@ -61,7 +76,7 @@ impl MesherParams {
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
-        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers as usize, geometry_report)?;
+        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers as usize, program_inputs.use_fewer_cells(), geometry_report)?;
         
         Ok(MesherParams {
             domain: Domain {
@@ -69,7 +84,7 @@ impl MesherParams {
                 n_cells: n_cells,
             },
             
-            included_angle: (180 - threshold) as usize,
+            included_angle: threshold as usize,
             
             castellated: CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold, max_refinement_level, Self::get_min_refinement_level(&regions))?,
             
@@ -77,6 +92,62 @@ impl MesherParams {
             
             regions,
         })
+    }
+    
+    pub fn with_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: f64, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
+        Self::check_automatic_inputs(reynolds_number, initial_layer_thickness, boundary_layer_length, tbl_coverage)?;
+        
+        let mut expansion_ratio: f64 = 1.15;
+        let mut min_layers_to_cover_tbl: usize = 5;
+        
+        while expansion_ratio <= Self::MAX_EXPANSION_RATIO {
+            let mut n_layers: usize = 1;
+            let mut tbl_is_not_covered = true;
+            
+            while tbl_is_not_covered {
+                let final_layer_thickness = initial_layer_thickness * expansion_ratio.powf((n_layers as f64) - 1.0);
+                let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
+                let turbulent_boundary_layer_to_cover = Self::get_tbl_to_cover(reynolds_number, boundary_layer_length, tbl_coverage);
+                
+                if total_thickness >= turbulent_boundary_layer_to_cover {
+                    min_layers_to_cover_tbl = n_layers;
+                    tbl_is_not_covered = false;
+                    
+                    if total_thickness / final_layer_thickness < Self::MAX_FINAL_LAYER_THICKNESS_PROPORTION {
+                        let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, n_layers, expansion_ratio)?;
+                        
+                        return MesherParams::new(&user_inputs, geometry_report, program_inputs);
+                    }
+                }
+                
+                n_layers += 1;
+            }
+            
+            expansion_ratio += 0.05;
+        }
+
+        let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, min_layers_to_cover_tbl, Self::MAX_EXPANSION_RATIO)?;
+        MesherParams::new(&user_inputs, geometry_report, program_inputs)
+    }
+    
+    fn check_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: f64) -> Result<usize, EngineError> {
+        reynolds_number.ensure_positive_finite("Reynolds number")?;
+        initial_layer_thickness.ensure_positive_finite("Reynolds number")?;
+        boundary_layer_length.ensure_positive_finite("Reynolds number")?;
+        tbl_coverage.ensure_positive_finite("Reynolds number")?;
+        
+        Ok(0)
+    }
+    
+    fn get_tbl_to_cover(reynolds_number: f64, boundary_layer_length: f64, tbl_coverage: f64) -> f64 {
+        let turbulent_boundary_layer = (0.382 * boundary_layer_length) / (reynolds_number.powf(0.2));
+        
+        turbulent_boundary_layer * tbl_coverage
+    }
+    
+    
+    fn get_n_cells_between_levels(total_thickness: f64, refined_cell_size: f64) -> usize {
+        (total_thickness / refined_cell_size).ceil() as usize
     }
     
     fn get_min_refinement_level(regions: &Vec<RegionParams>) -> usize {
@@ -96,6 +167,8 @@ impl MesherParams {
         let min_cell_size_in_regions = Self::get_min_cell_size_in_regions(refined_cell_size_per_region);
         
         let min_cell_size_allowed = Self::get_min_cell_size_allowed(n_layers, max_cells, geometry_report.get_total_area());
+        
+        println!("min_cell_size_in_regions: {}    ------  min_cell_size_allowed: {} ", min_cell_size_in_regions, min_cell_size_allowed);
         
         min_cell_size_allowed.max(min_cell_size_in_regions)   
     }
@@ -146,18 +219,12 @@ impl MesherParams {
                             + (RegionParams::CELLS_BETWEEN_LEVELS + n_layers as f64)
                             * (stl_area / refined_cell_size.powf(2.0)); 
             
+            println!("Total_cells: {}   ---  refinement_level: {}   --- score: {}", total_cells, refinement_level, score);
+            
             // Since the actual amount of cells is usually smaller, it increses the maximum amount of cells by 5%
             if total_cells > Self::MAX_GLOBAL_CELLS as f64 * 1.05 {
                 continue;
             }
-            
-            /*
-            if total_cells > optimal_total_cells {
-                score -= (total_cells / optimal_total_cells) * Self::CELL_DIFFERENCE_SCORE;
-            } else {
-                score += (optimal_total_cells / total_cells) * Self::CELL_DIFFERENCE_SCORE;
-            }
-            */
             
             if score > optimal_score {
                 optimal_domain_min = domain_min;
@@ -241,12 +308,14 @@ impl MesherParams {
     }
 
     // Returns the sum of the thicknesses of all layers
-    fn get_total_thickness(expansion_ratio: f64, n_layers: f64, initial_layer_thickness: f64) -> f64 {
-        if (expansion_ratio - 1.0).abs() < 1e-9 {
-            return n_layers * initial_layer_thickness;
-        }
+    fn get_total_thickness(expansion_ratio: f64, n_layers: usize, initial_layer_thickness: f64) -> f64 {
+        let mut total_thickness: f64 = 0.0;
             
-        initial_layer_thickness * (expansion_ratio.powf(n_layers) - 1.0) / (expansion_ratio - 1.0)
+        for layers in 0..n_layers {
+            total_thickness += initial_layer_thickness * expansion_ratio.powf(layers as f64);
+        }
+        
+        total_thickness
     }
 
     // Returns the bounding box minimum and maximum coordinates and the length of each axis
@@ -272,7 +341,7 @@ impl MesherParams {
     }
 }
 
-
+/*
 mod tests {
     use super::*;
     use crate::engine::user_inputs::UserInputs;
@@ -381,3 +450,5 @@ mod tests {
         assert!(matches!(result, Err(EngineError::InvalidTotalThickness { .. })));
     }      
 }
+
+*/

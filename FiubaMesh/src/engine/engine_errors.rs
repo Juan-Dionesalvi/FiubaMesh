@@ -16,6 +16,7 @@ pub enum EngineError {
     InvalidAmountOfCells,
     ZeroCellsRequired,
     InvalidRefinementLevels,
+    InvalidCellDeterminant(f64),
 }
  
 impl fmt::Display for EngineError {
@@ -59,6 +60,9 @@ impl fmt::Display for EngineError {
             }
             EngineError::InvalidRefinementLevels => {
                 write!(f, "The minimum level of the refinement is bigger than the maximum")
+            }
+            EngineError::InvalidCellDeterminant(max_refined_cell_size) => {
+                write!(f, "The aspect ratio of the first layers will produce cells with invalid determinants\nTo avoid this, the maximum refined cell size would be: {}", max_refined_cell_size)
             }
         }
     }

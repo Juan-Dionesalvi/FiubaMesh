@@ -7,3 +7,4 @@ mod region_params;
 pub mod user_inputs;
 mod validators;
 mod otsu_threshold;
+mod program_inputs;

@@ -43,7 +43,7 @@ pub fn start_config(
             send(&emisor, Message::Progress("Calculando parámetros...".to_string()))?;
             let geometry_report = create_geometry_report(&surface_mesh, &topology)
                 .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
-            let user_inputs = UserInputs::new(final_thick, initial_thick, n_layers, exp_ratio)
+            let user_inputs = UserInputs::new(initial_thick, final_thick, n_layers, exp_ratio)
                 .map_err(|e| format!("Error en UserInputs: {:?}", e))?;
             let mesher_params = get_mesher_params(&user_inputs, &geometry_report)
                 .map_err(|e| format!("Error en MesherParams: {:?}", e))?;

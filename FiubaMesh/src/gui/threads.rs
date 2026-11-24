@@ -12,6 +12,8 @@ use crate::generic_error::GenericError;
 use crate::mesh::stl_parser::StlParser;
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 
+
+
 pub const CASE_FOLDER: &str = "./case_openfoam";
 pub fn case_generated() -> bool {
     Path::new(CASE_FOLDER).join("system").exists()
@@ -53,7 +55,7 @@ pub fn start_config(
             write_case(&mesher_params, &stl_path, &out_dir, &surface_mesh)
                 .map_err(|e| format!("Error escribiendo el caso: {:?}", e))?;
 
-            print_mesher_params(&mesher_params);
+            
 
             Ok(())
         };
@@ -73,6 +75,7 @@ pub fn start_meshing(emisor: Sender<Message>) -> Result<(), String> {
             Ok(_) => Message::MeshingFinished,
             Err(e) => Message::Error(format!("Error ejecutando OpenFOAM: {:?}", e)),
         };
+        //let _ = print_mesh_results();
         send_final(&emisor, result);
     })
 }
@@ -91,7 +94,7 @@ fn send(emisor: &Sender<Message>, message: Message) -> Result<(), String> {
 }
 fn send_final(emisor: &Sender<Message>, message: Message) {
     if let Err(e) = send(emisor, message) {
-        eprintln!("No se pudo send el resultado final: {}", e);
+        eprintln!("No se pudo enviar el resultado final: {}", e);
     }
 }
 
@@ -119,70 +122,3 @@ fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport)
     }
 }
 
-fn print_mesher_params(mesher_params: &MesherParams) {
-    println!();
-    println!("==================== PARAMETROS DEL MALLADOR ====================");
-
-    // ---------------- Dominio ----------------
-    println!();
-    println!("--- DOMINIO (blockMeshDict) ---");
-    println!("Vertices (en orden de blockMesh):");
-    for (i, v) in mesher_params.domain.vertices.iter().enumerate() {
-        println!("  {}: ({} {} {})", i, v[0], v[1], v[2]);
-    }
-    let [nx, ny, nz] = mesher_params.domain.n_cells;
-    println!("Celdas base (nx ny nz): ({} {} {})", nx, ny, nz);
-    println!("Total de celdas base: {}", nx * ny * nz);
-
-    // ---------------- Castellated ----------------
-    let inside_point = mesher_params.castellated.get_inside_point();
-    let max_local_cells = mesher_params.castellated.get_max_local_cells();
-    let max_global_cells = mesher_params.castellated.get_max_global_cells();
-    let resolve_feature_angle = mesher_params.castellated.get_resolve_feature_angle();
-
-
-    println!();
-    println!("--- CASTELLATED MESH (snappyHexMeshDict) ---");
-    println!(
-        "locationInMesh:      ({} {} {})",
-        inside_point[0], inside_point[1], inside_point[2]
-    );
-    println!("maxLocalCells:       {}", max_local_cells);
-    println!("maxGlobalCells:      {}", max_global_cells);
-    println!("resolveFeatureAngle: {}", resolve_feature_angle);
-
-    // ---------------- Snap ----------------
-    println!();
-    println!("--- SNAP ---");
-    println!("includedAngle:       {}", mesher_params.included_angle);
-
-    // ---------------- Capas ----------------
-    let expansion_ratio = mesher_params.layers.get_expansion_ratio();
-    let final_layer_thickness = mesher_params.layers.get_final_layer_thickness();
-    let min_thickness = mesher_params.layers.get_min_thickness();
-    let layer_feature_angle = mesher_params.layers.get_feature_angle();
-
-    println!();
-    println!("--- CAPAS (addLayersControls) ---");
-    println!("expansionRatio:      {}", expansion_ratio);
-    println!("finalLayerThickness: {}", final_layer_thickness);
-    println!("minThickness:        {}", min_thickness);
-    println!("featureAngle:        {}", layer_feature_angle);
-
-    // ---------------- Regiones ----------------
-    println!();
-    println!("--- REGIONES ({} en total) ---", mesher_params.regions.len());
-    for region in &mesher_params.regions {
-        let name = region.get_name();
-        let min_level = region.get_min_level();
-        let max_level = region.get_max_level();
-        let n_layers = region.get_n_layers();
-        
-        println!("Region '{}':", name);
-        println!("  refinamiento (level):  ({} {})", min_level, max_level);
-        println!("  nSurfaceLayers:        {}", n_layers);
-    }
-
-    println!();
-    println!("==================================================================");
-}

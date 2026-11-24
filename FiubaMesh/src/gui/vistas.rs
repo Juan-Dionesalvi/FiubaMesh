@@ -111,7 +111,6 @@ impl MiApp {
                 ui.spinner();
                 ui.label(egui::RichText::new(&self.current_msg).color(egui::Color32::LIGHT_BLUE));
             } else if !self.current_msg.is_empty() {
-                // Rojo si el texto contiene "error", verde en caso contrario
                 let color = if self.current_msg.to_lowercase().contains("error") {
                     egui::Color32::RED
                 } else {

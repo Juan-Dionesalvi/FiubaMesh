@@ -6,7 +6,7 @@ mod foam;
 mod gui;
 
 use eframe::egui;
-use gui::vistas::MiApp;
+use gui::app::MiApp;
 
 use crate::engine::user_inputs::{UserInputs};
 

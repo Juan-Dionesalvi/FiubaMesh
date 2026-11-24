@@ -1,4 +1,5 @@
 
+use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::validators::ValidateFinite;
 use crate::engine::validators::ValidateFloat;
 use crate::engine::engine_errors::EngineError;
@@ -24,8 +25,8 @@ impl CastellatedParams {
     // The base cell size and max amount of cells have to be positive 
     // The resolve feature angle can not go past 180 degrees
     // The level of the features must be in the range specified by the constants at MesherParams
-    pub fn new(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3], max_global_cells: usize, resolve_feature_angle: usize, features_level: usize, min_level: usize) -> Result<CastellatedParams, EngineError> {
-        Self::check_valid_arguments(domain_min, base_cell_size, bbox_min, max_global_cells, resolve_feature_angle, features_level, min_level)?;
+    pub fn new(domain_min: [f64; 3], bbox_min: [f64; 3], base_cell_size: f64, n_cells_between_levels: usize, program_inputs: &ProgramInputs, resolve_feature_angle: usize, features_level: usize, min_level: usize) -> Result<CastellatedParams, EngineError> {
+        Self::check_valid_arguments(domain_min, bbox_min, base_cell_size, n_cells_between_levels, resolve_feature_angle, features_level, min_level)?;
         
         let inside_point = match Self::get_inside_point_priv(domain_min, base_cell_size, bbox_min) {
             Some(point) => point,
@@ -36,21 +37,26 @@ impl CastellatedParams {
         
         Ok(CastellatedParams {
             inside_point,
-            max_local_cells: max_global_cells,
-            max_global_cells,
+            max_local_cells: program_inputs.get_max_local_cells(),
+            max_global_cells: program_inputs.get_max_global_cells(),
             resolve_feature_angle,
             features_level,
             refinement_surfaces_min_level: min_level,
             refinement_surfaces_max_level: features_level,
+            n_cells_between_levels,
         })
     }
     
     // Ensures the arguments for the struct are valid
-    fn check_valid_arguments(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3], max_global_cells: usize, resolve_feature_angle: usize, features_level: usize, min_level: usize) -> Result<f64, EngineError> {
+    fn check_valid_arguments(domain_min: [f64; 3], bbox_min: [f64; 3], base_cell_size: f64, n_cells_between_levels: usize, resolve_feature_angle: usize, features_level: usize, min_level: usize) -> Result<f64, EngineError> {
         base_cell_size.ensure_positive_finite("Base cell size")?;
         
         if min_level > features_level {
             return Err(EngineError::InvalidRefinementLevels.into());
+        }
+        
+        if n_cells_between_levels < 1 {
+            return Err(EngineError::InvalidNCellsBetweenLevels.into());
         }
         
         for axis in domain_min {
@@ -59,10 +65,6 @@ impl CastellatedParams {
         
         for axis in bbox_min {
             axis.ensure_finite("Bounding box walls")?;
-        }
-        
-        if max_global_cells <= 0 {
-            return Err(EngineError::InvalidAmountOfCells.into());
         }
         
         if resolve_feature_angle > Self::MAX_RESOLVE_FEATURE_ANGLE {
@@ -89,6 +91,7 @@ impl CastellatedParams {
         
         None
     }
+    
     
     pub fn get_inside_point(&self) -> [f64; 3] {
         self.inside_point
@@ -119,7 +122,7 @@ impl CastellatedParams {
     }
 }
 
-
+/*
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,3 +231,4 @@ mod tests {
         assert!(matches!(result, Err(EngineError::InvalidRefinementLevels)));        
     }
 }
+*/

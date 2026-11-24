@@ -22,7 +22,7 @@ impl RegionParams {
     const HIGH_QUANTILE: usize = 95;
     
     const MIN_TOTAL_THICKNESS_RATIO: f64 = 0.28;
-    const MAX_TOTAL_THICKNESS_RATIO: f64 = 4.5;
+    const MAX_TOTAL_THICKNESS_RATIO: f64 = 3.5;
 
     // SHOULD THIS BE MORE FLEXIBLE????
     // This probably makes all meshes have min_level = max_level
@@ -37,11 +37,7 @@ impl RegionParams {
     // Indicates how many cells are required to mesh a curvature of 90 degrees
     const CELLS_PER_90_DEGREES: f64 = 4.0;
     
-    const FINAL_LAYER_RATIO_AT_REFINED_LEVEL: f64 = 2.0;
-    const FINAL_LAYER_RATIO_AT_UNREFINED_LEVEL: f64 = 2.25;
-    
-    
-    pub const CELLS_BETWEEN_LEVELS: f64 = 2.0;
+    pub const CELLS_BETWEEN_LEVELS: f64 = 4.0;
     
     // Creates a new struct with the parameters for the stl regions
     pub fn new(name: String, min_level: usize, max_level: usize, n_layers: usize) -> Result<RegionParams, EngineError> {
@@ -55,7 +51,7 @@ impl RegionParams {
     }
     
     // Returns a vector with the parameters for each region found in the geometry report, based on the sizes of cells produced by the domain and refinement levels available
-    pub fn create_regions_from_geometry_report(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, use_fewer_cells: bool, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {        
+    pub fn create_regions_from_geometry_report(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, use_fewer_cells: bool, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {
         let final_layer_thickness = final_layer_thickness.ensure_positive_finite("Final layer thickness")?;
         let total_thickness = total_thickness.ensure_positive_finite("Total thickness")?;
         let base_cell_size = base_cell_size.ensure_positive_finite("Base cell size")?;
@@ -64,6 +60,37 @@ impl RegionParams {
             return Err(EngineError::InvalidAmountOfLayers.into());
         }
         
+        if use_fewer_cells {
+            return Self::get_regions_using_fewer_cells(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers, geometry_report);
+        }
+        
+        Self::get_regions_with_maximum_quality(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers, geometry_report)
+    }
+    
+    fn get_regions_with_maximum_quality(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {
+        let mut region_params = Vec::new();
+        let refined_cell_sizes = Self::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, true);
+        let refinement_level = Self::get_max_refinement_level_in_regions(base_cell_size, max_refinement_level, refined_cell_sizes, geometry_report);
+        
+        for region_name in geometry_report.get_region_names() { 
+            let region = Self::new(region_name.clone(), refinement_level, refinement_level, n_layers)?;
+            region_params.push(region);
+        }
+        
+        Ok(region_params)
+    }
+    
+    fn get_max_refinement_level_in_regions(base_cell_size: f64, max_refinement_level: usize, refined_cell_sizes: HashMap<String, f64>, geometry_report: &GeometryReport) -> usize {
+        let mut max_level = 1;
+        
+        for region_name in geometry_report.get_region_names() { 
+            max_level = max_level.max(Self::get_level_for_cell_size(base_cell_size, max_refinement_level, refined_cell_sizes[&region_name]));
+        }
+        
+        max_level
+    }
+    
+    fn get_regions_using_fewer_cells(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {
         let mut region_params = Vec::new();
         
         let refined_cell_sizes = Self::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, true);
@@ -85,7 +112,6 @@ impl RegionParams {
         
         Ok(region_params)
     }
-    
     
     fn get_level_for_cell_size(base_cell_size: f64, max_refinement_level: usize, cell_size: f64) -> usize {
         for level in 0..max_refinement_level {

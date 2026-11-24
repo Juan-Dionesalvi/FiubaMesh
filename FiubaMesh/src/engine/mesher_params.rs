@@ -32,12 +32,8 @@ impl MesherParams {
 
     const MIN_RESOLVE_FEATURE_ANGLE: usize = 20;
     const MAX_RESOLVE_FEATURE_ANGLE: usize = 60;
-        
-    const MAX_GLOBAL_CELLS: usize = 7_000_000;
     
     const MAX_EXPANSION_RATIO: f64 = 1.3;
-     
-    const STL_VOLUME: f64 = 0.0009265894;
     
     const MIN_CELLS_AT_BBOX_AXIS: f64 = 20.0;
     
@@ -59,24 +55,23 @@ impl MesherParams {
     
         let (bbox_min, bbox_max, bbox_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
         
-        let refined_cell_size = Self::get_refined_cell_size(final_layer_thickness, total_thickness, n_layers, Self::MAX_GLOBAL_CELLS, geometry_report);
-    
-        let _n_cells_between_levels = Self::get_n_cells_between_levels(total_thickness, refined_cell_size);
+        let (refined_cell_size, n_cells_between_levels) = Self::get_refined_cell_size_and_n_cells_between_levels(final_layer_thickness, total_thickness, n_layers, program_inputs.get_max_global_cells(), geometry_report);
         
         println!("\n\n================");
         println!("refined_cell_size: {}", refined_cell_size);
+        println!("n_cells_between_levels: {}", n_cells_between_levels);
         println!("final_layer_thickness: {}", final_layer_thickness);
         println!("Total_thickness = refined_cell_size * {}", total_thickness / refined_cell_size);
         println!("Refined_cell_size = final_layer_thickness * {}", refined_cell_size / final_layer_thickness);
         println!("================\n\n");
         
-        let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, bbox_length, refined_cell_size, n_layers, geometry_report.get_total_area());
+        let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, bbox_length, refined_cell_size, n_layers, geometry_report.get_total_area(), program_inputs.get_max_global_cells());
         
-        Self::check_base_cells(n_cells)?;
+        Self::check_base_cells(n_cells, program_inputs.get_max_global_cells())?;
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
-        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers as usize, program_inputs.use_fewer_cells(), geometry_report)?;
+        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers as usize, program_inputs.uses_fewer_cells(), geometry_report)?;
         
         Ok(MesherParams {
             domain: Domain {
@@ -86,7 +81,7 @@ impl MesherParams {
             
             included_angle: threshold as usize,
             
-            castellated: CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold, max_refinement_level, Self::get_min_refinement_level(&regions))?,
+            castellated: CastellatedParams::new(domain_min, bbox_min, base_cell_size, n_cells_between_levels, program_inputs, threshold, max_refinement_level, Self::get_min_refinement_level(&regions))?,
             
             layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness, 180 - threshold)?,
             
@@ -109,7 +104,7 @@ impl MesherParams {
                 let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
                 let turbulent_boundary_layer_to_cover = Self::get_tbl_to_cover(reynolds_number, boundary_layer_length, tbl_coverage);
                 
-                if total_thickness >= turbulent_boundary_layer_to_cover {
+                if total_thickness + (final_layer_thickness * expansion_ratio) >= turbulent_boundary_layer_to_cover {                    
                     min_layers_to_cover_tbl = n_layers;
                     tbl_is_not_covered = false;
                     
@@ -130,6 +125,10 @@ impl MesherParams {
         MesherParams::new(&user_inputs, geometry_report, program_inputs)
     }
     
+    fn get_n_cells_between_levels(total_thickness: f64, refined_cell_size: f64) -> usize {
+        (total_thickness / refined_cell_size).ceil() as usize
+    }
+    
     fn check_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: f64) -> Result<usize, EngineError> {
         reynolds_number.ensure_positive_finite("Reynolds number")?;
         initial_layer_thickness.ensure_positive_finite("Reynolds number")?;
@@ -145,11 +144,6 @@ impl MesherParams {
         turbulent_boundary_layer * tbl_coverage
     }
     
-    
-    fn get_n_cells_between_levels(total_thickness: f64, refined_cell_size: f64) -> usize {
-        (total_thickness / refined_cell_size).ceil() as usize
-    }
-    
     fn get_min_refinement_level(regions: &Vec<RegionParams>) -> usize {
         let mut min_level = Self::MAX_REFINEMENT;
         
@@ -161,21 +155,48 @@ impl MesherParams {
     }
     
     // Returns the smallest refined cell size for the mesh, based on the geometry of the stl and the amount of cells available
-    fn get_refined_cell_size(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, geometry_report: &GeometryReport) -> f64 {
+    fn get_refined_cell_size_and_n_cells_between_levels(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, geometry_report: &GeometryReport) -> (f64, usize) {
         let refined_cell_size_per_region = RegionParams::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, true);
         
         let min_cell_size_in_regions = Self::get_min_cell_size_in_regions(refined_cell_size_per_region);
         
-        let min_cell_size_allowed = Self::get_min_cell_size_allowed(n_layers, max_cells, geometry_report.get_total_area());
+        let min_cell_size_allowed = Self::get_min_cell_size_allowed(n_layers, max_cells, geometry_report.get_total_area(), total_thickness, min_cell_size_in_regions);
         
         println!("min_cell_size_in_regions: {}    ------  min_cell_size_allowed: {} ", min_cell_size_in_regions, min_cell_size_allowed);
         
-        min_cell_size_allowed.max(min_cell_size_in_regions)   
+        let refined_cell_size = min_cell_size_allowed.max(min_cell_size_in_regions);
+        
+        (refined_cell_size, Self::get_n_cells_between_levels(total_thickness, refined_cell_size))
+    }
+    
+    fn get_total_cells(n_layers: usize, stl_area: f64, total_thickness: f64, refined_cell_size: f64) -> f64 {
+        let n_cells_between_levels = Self::get_n_cells_between_levels(total_thickness, refined_cell_size);
+        
+        (n_cells_between_levels as f64 + n_layers as f64) * (stl_area / refined_cell_size.powf(2.0))
     }
     
     // Returns the minimum size the surface cell of the mesh can have based on the cell budget
-    fn get_min_cell_size_allowed(n_layers: usize, max_cells: usize, stl_area: f64) -> f64 {
-        (stl_area * (RegionParams::CELLS_BETWEEN_LEVELS + n_layers as f64) / ((max_cells as f64) * 0.9)).sqrt()
+    fn get_min_cell_size_allowed(n_layers: usize, max_cells: usize, stl_area: f64, total_thickness: f64, min_cell_size_in_regions: f64) -> f64 {
+        let mut min_refined_cell_size: f64 = min_cell_size_in_regions;
+        let mut max_refined_cell_size: f64 = min_refined_cell_size * 2.0;
+        
+        let adjusted_max_cells = (max_cells as f64) * 0.95;
+        
+        while Self::get_total_cells(n_layers, stl_area, total_thickness, max_refined_cell_size) > adjusted_max_cells {
+            max_refined_cell_size *= 2.0;
+        }
+        
+        for _ in 0..60 {
+            let center = 0.5 * (min_refined_cell_size + max_refined_cell_size);
+            
+            if Self::get_total_cells(n_layers, stl_area, total_thickness, center) > adjusted_max_cells {
+                min_refined_cell_size = center;
+            } else {
+                max_refined_cell_size = center;
+            }
+        }
+        
+        max_refined_cell_size
     }
     
     // Returns the smallest refined cell size across all regions
@@ -193,7 +214,7 @@ impl MesherParams {
 
     // Produces the characteristics of the domain, based on a particular refined cell size
     // It chooses the best option by rewarding a higher level of refinement, whilst punishing low cell definition at any bounding box axis
-    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], bbox_length: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64) -> ([f64; 3], [f64; 3], [usize;3], f64, usize) {
+    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], bbox_length: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64, max_cells: usize) -> ([f64; 3], [f64; 3], [usize;3], f64, usize) {
         let mut optimal_domain_min = [0.0; 3];
         let mut optimal_domain_max = [0.0; 3];
         let mut optimal_n_cells: [usize; 3] = [0, 0, 0];
@@ -215,14 +236,14 @@ impl MesherParams {
                                 (domain_max[1] - domain_min[1]) * 
                                 (domain_max[2] - domain_min[2]);
             
-            let total_cells = (domain_volume - Self::STL_VOLUME) / (base_cell_size.powf(3.0)) 
+            let total_cells = domain_volume / (base_cell_size.powf(3.0)) 
                             + (RegionParams::CELLS_BETWEEN_LEVELS + n_layers as f64)
                             * (stl_area / refined_cell_size.powf(2.0)); 
             
             println!("Total_cells: {}   ---  refinement_level: {}   --- score: {}", total_cells, refinement_level, score);
             
             // Since the actual amount of cells is usually smaller, it increses the maximum amount of cells by 5%
-            if total_cells > Self::MAX_GLOBAL_CELLS as f64 * 1.05 {
+            if total_cells > max_cells as f64 * 1.05 {
                 continue;
             }
             
@@ -279,7 +300,7 @@ impl MesherParams {
     }
     
     // Ensures a valid amount of base cells
-    fn check_base_cells(n_cells: [usize; 3]) -> Result<usize, EngineError> {
+    fn check_base_cells(n_cells: [usize; 3], max_cells: usize) -> Result<usize, EngineError> {
         for amount_of_cells in n_cells {
             if amount_of_cells < 1 {
                 return Err(EngineError::ZeroCellsRequired.into());
@@ -287,7 +308,7 @@ impl MesherParams {
         }
         
         let base_cells: usize = n_cells.iter().product();
-        if base_cells >= Self::MAX_GLOBAL_CELLS {
+        if base_cells >= max_cells {
             return Err(EngineError::ExcesiveAmountOfCells.into());
         }
         Ok(base_cells)

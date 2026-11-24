@@ -1,12 +1,12 @@
 use eframe::egui;
 
-use super::app::{AppState, MiApp};
+use super::app::{AppState, MyApp};
 use super::threads;
 use super::widgets::{self, Action};
 use crate::foam::runner::detener_mallado;
 
 
-impl MiApp {
+impl MyApp {
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {
         let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
 

@@ -16,7 +16,7 @@ pub(super) enum AppState {
     Meshing,
 }
 
-pub struct MiApp {
+pub struct MyApp {
     pub(super) path_stl: String,
     pub(super) parameters: Parameters,
 
@@ -30,7 +30,7 @@ pub struct MiApp {
     pub(super) historial_debug: Vec<String>,
 }
 
-impl Default for MiApp {
+impl Default for MyApp {
     fn default() -> Self {
         let (emisor, receptor) = mpsc::channel();
         Self {
@@ -46,7 +46,7 @@ impl Default for MiApp {
     }
 }
 
-impl MiApp {
+impl MyApp {
     fn procces_messages(&mut self) {
         while let Ok(message) = self.receptor_message.try_recv() {
             match message {
@@ -127,7 +127,7 @@ impl MiApp {
     }
 }
 
-impl eframe::App for MiApp {
+impl eframe::App for MyApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.procces_messages();
 

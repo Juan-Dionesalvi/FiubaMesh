@@ -104,12 +104,12 @@ pub fn open_paraview(dir_case: &Path) -> Result<(), String> {
     }
 
 
-    let resultado_paraview = std::process::Command::new("paraview")
+    let paraview_result = std::process::Command::new("paraview")
         .arg("malla.foam")
         .current_dir(dir_case) 
         .spawn();
 
-    match resultado_paraview {
+    match paraview_result {
         Ok(_) => Ok(()), 
         Err(e) => {
             

@@ -6,7 +6,7 @@ mod foam;
 mod gui;
 
 use eframe::egui;
-use gui::app::MiApp;
+use gui::app::MyApp;
 
 use crate::engine::user_inputs::{UserInputs};
 
@@ -31,7 +31,7 @@ fn main() -> eframe::Result<()> {
         cc.egui_ctx.set_pixels_per_point(1.2);
         
        
-        Ok(Box::new(MiApp::default())) 
+        Ok(Box::new(MyApp::default())) 
     }),
     )
 }

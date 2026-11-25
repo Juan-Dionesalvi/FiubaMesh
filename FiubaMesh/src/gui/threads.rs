@@ -37,6 +37,8 @@ pub fn start_config(
     final_thick: Option<f64>,
     n_layers: usize,
     exp_ratio: f64,
+    max_cells:Option<usize>,
+    cores:  usize,
 ) -> Result<(), String> {
     start_thread("config", move || {
         let prepare = || -> Result<(), String> {
@@ -49,12 +51,12 @@ pub fn start_config(
                 .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
             let user_inputs = UserInputs::new(initial_thick, final_thick, n_layers, exp_ratio)
                 .map_err(|e| format!("Error en UserInputs: {:?}", e))?;
-            let mesher_params = get_mesher_params(&user_inputs, &geometry_report)
+            let mesher_params = get_mesher_params(&user_inputs, &geometry_report,max_cells)
                 .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
             send(&emisor, Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()))?;
             let out_dir = PathBuf::from(CASE_FOLDER);
-            write_case(&mesher_params, &stl_path, &out_dir, &surface_mesh)
+            write_case(&mesher_params, &stl_path, &out_dir, &surface_mesh,cores)
                 .map_err(|e| format!("Error escribiendo el caso: {:?}", e))?;
 
             
@@ -132,9 +134,9 @@ fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: &Topology) -> Re
     }
 }
 
-fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, GenericError> {
+fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport,max_cells: Option<usize>) -> Result<MesherParams, GenericError> {
     println!("Calculating mesher parameters");
-    match MesherParams::new(user_inputs, geometry_report) {
+    match MesherParams::new(user_inputs, geometry_report,max_cells) {
         Ok(mesher_params) => return Ok(mesher_params),
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
     }

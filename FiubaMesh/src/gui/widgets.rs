@@ -17,6 +17,12 @@ pub struct Parameters {
     pub n_layers: usize,
     pub n_layers_str: String,
 }
+pub struct AdvancedSettings {
+    pub cores: usize,
+    pub max_cores: usize,          
+    pub max_cells_str: String,
+    pub max_cells: Option<usize>,  
+}
 impl Default for Parameters {
     fn default() -> Self {
         Self {
@@ -28,6 +34,12 @@ impl Default for Parameters {
             n_layers: 8,
             n_layers_str: String::new(),
         }
+    }
+}
+impl Default for AdvancedSettings {
+    fn default() -> Self {
+        let max_cores = num_cpus::get_physical().max(1);
+        Self { cores: max_cores, max_cores, max_cells_str: String::new(), max_cells: None }
     }
 }
 pub enum Action {
@@ -162,4 +174,29 @@ pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
         return rfd::FileDialog::new().pick_folder();
     }
     None
+}
+pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
+    egui::CollapsingHeader::new(egui::RichText::new("⚙ Configuración avanzada").strong().size(16.0))
+        .show(ui, |ui| {
+            egui::Frame::group(ui.style()).fill(ui.visuals().faint_bg_color).show(ui, |ui| {
+                egui::Grid::new("advanced_grid").num_columns(2).spacing([25.0, 8.0]).show(ui, |ui| {
+                    ui.label(egui::RichText::new("Procesadores:").color(egui::Color32::WHITE))
+                        .on_hover_text(format!(
+                            "Procesadores para el mallado (máximo {} físicos). Con 1 se ejecuta \
+                             snappyHexMesh en serie, sin decomposePar.", a.max_cores));
+                    ui.add(egui::Slider::new(&mut a.cores, 1..=a.max_cores));
+                    ui.end_row();
+
+                    ui.label(egui::RichText::new("Máximo de celdas:").color(egui::Color32::WHITE))
+                        .on_hover_text(
+                            "Tope de celdas del refinamiento (maxGlobalCells). Vacío = valor automático. ");
+                    ui.add(egui::TextEdit::singleline(&mut a.max_cells_str)
+                        .hint_text("automático").desired_width(100.0));
+                    ui.end_row();
+                });
+            });
+
+            a.max_cells_str.retain(|c| c.is_ascii_digit());
+            a.max_cells = a.max_cells_str.parse::<usize>().ok().filter(|&v| v > 0);
+        });
 }

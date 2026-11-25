@@ -27,12 +27,12 @@ pub fn create_case_structure(out_dir: &Path) -> io::Result<CaseDirs> {
     Ok(CaseDirs { system, tri_surface })
 }
 
-pub fn write_dicts(params: &MesherParams, stl_filename: &str, system_dir: &Path) -> io::Result<()> {
+pub fn write_dicts(params: &MesherParams, stl_filename: &str, system_dir: &Path,cores:usize) -> io::Result<()> {
     let block_mesh_text = generar_block_mesh_dict(params);
     let surface_features_text = generar_surface_features_dict(params, stl_filename);
     let snappy_text = generar_snappy_hex_mesh_dict(params, stl_filename);
     let mesh_quality_text = generar_mesh_quality_dict();
-    let decompose_text = generar_decompose_par_dict();
+    let decompose_text = generar_decompose_par_dict(cores);
     let control_dict_content = generar_control_dict();
 
     fs::write(system_dir.join("controlDict"), control_dict_content)?;
@@ -50,6 +50,7 @@ pub fn write_case(
     stl_file: &Path,
     out_dir: &Path,
     mesh: &SurfaceMesh,
+    cores:usize
 ) -> Result<(), io::Error> {
 
     let stl_os_str = stl_file.file_name().ok_or_else(|| {
@@ -67,7 +68,7 @@ pub fn write_case(
     StlWriter::create_stl_ascii(mesh, destino_str)
         .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
 
-    write_dicts(params, &stl_filename, &dirs.system)?;
+    write_dicts(params, &stl_filename, &dirs.system,cores)?;
 
     Ok(())
 }

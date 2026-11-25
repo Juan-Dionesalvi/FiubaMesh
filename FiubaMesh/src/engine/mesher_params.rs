@@ -17,6 +17,7 @@ pub struct MesherParams {
     pub castellated: CastellatedParams,
     pub layers: LayerParams,
     pub regions: Vec<RegionParams>,
+    
 }
 
 impl MesherParams {
@@ -43,17 +44,18 @@ impl MesherParams {
     const HIGH_REFINEMENT_REWARD: f64 = 100.0;
     const BBOX_LOW_RESOLUTION_PUNISHMENT: f64 = 50.0;
     
-    pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, EngineError> {
+    pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport,max_cells: Option<usize>) -> Result<MesherParams, EngineError> {
         let initial_layer_thickness = user_inputs.get_initial_layer_thickness();
         let final_layer_thickness = user_inputs.get_final_layer_thickness();
         let n_layers = user_inputs.get_n_layers();
         let expansion_ratio = user_inputs.get_expansion_ratio();
+        let max_cells = max_cells.unwrap_or(Self::MAX_GLOBAL_CELLS); 
         
         let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers as f64, initial_layer_thickness);
     
         let (bbox_min, bbox_max, bbox_length) = Self::get_bbox_values(geometry_report, total_thickness)?;
         
-        let refined_cell_size = Self::get_refined_cell_size(final_layer_thickness, total_thickness, n_layers, Self::MAX_GLOBAL_CELLS, geometry_report);
+        let refined_cell_size = Self::get_refined_cell_size(final_layer_thickness, total_thickness, n_layers, max_cells, geometry_report);
         
         let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, bbox_length, refined_cell_size, n_layers, geometry_report.get_total_area());
         
@@ -71,13 +73,15 @@ impl MesherParams {
             
             included_angle: (180 - threshold) as usize,
             
-            castellated: CastellatedParams::new(domain_min, base_cell_size, bbox_min, Self::MAX_GLOBAL_CELLS, threshold, max_refinement_level, Self::get_min_refinement_level(&regions))?,
+            castellated: CastellatedParams::new(domain_min, base_cell_size, bbox_min, max_cells, threshold, max_refinement_level, Self::get_min_refinement_level(&regions))?,
             
             layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness, 180 - threshold)?,
             
             regions,
         })
     }
+
+    
     
     fn get_min_refinement_level(regions: &Vec<RegionParams>) -> usize {
         let mut min_level = Self::MAX_REFINEMENT;
@@ -337,7 +341,7 @@ mod tests {
             Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
         };
         
-        let mesher_params = match MesherParams::new(&user_inputs, &geometry_report) {
+        let mesher_params = match MesherParams::new(&user_inputs, &geometry_report, None) {
             Ok(params) => params,
             Err(error) => panic!("An error occurred when creating the struct mesher_params: {error}"),
         };
@@ -364,7 +368,7 @@ mod tests {
             Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
         };
 
-        let result = MesherParams::new(&user_inputs, &geometry_report);
+        let result = MesherParams::new(&user_inputs, &geometry_report, None);
         assert!(matches!(result, Err(EngineError::EmptyBoundingBox)));
     }
     
@@ -380,7 +384,7 @@ mod tests {
             Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
         };
 
-        let result = MesherParams::new(&user_inputs, &geometry_report);
+        let result = MesherParams::new(&user_inputs, &geometry_report, None);
         assert!(matches!(result, Err(EngineError::InvalidTotalThickness { .. })));
     }      
 }

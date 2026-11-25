@@ -18,6 +18,7 @@ impl MyApp {
             ui.add_space(10.0);
             widgets::selector_thickness(ui, &mut self.parameters.thickness);
             widgets::panel_parameters(ui, &mut self.parameters);
+            widgets::advanced_panel(ui, &mut self.advanced);
             ui.add_space(20.0);
 
             match widgets::buttons_action(ui, is_busy, threads::case_generated()) {

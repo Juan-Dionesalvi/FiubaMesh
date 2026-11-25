@@ -137,6 +137,31 @@ fn check_stop(stop: &AtomicBool) -> Result<(), Error> {
     Ok(())
 }
 
+fn read_cores_from_case(dir_case: &Path) -> Result<usize, Error> {
+    let dict_path = dir_case.join("system").join("decomposeParDict");
+
+    let text = match fs::read_to_string(&dict_path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(1),
+        Err(e) => return Err(e),
+    };
+
+    for line in text.lines() {
+        
+        if let Some(rest) = line.trim().strip_prefix("numberOfSubdomains") {
+            let value = rest.split("//").next().unwrap_or("").trim().trim_end_matches(';').trim();
+            if let Ok(n) = value.parse::<usize>() {
+                return Ok(n.max(1));
+            }
+        }
+    }
+
+    Err(Error::new(
+        ErrorKind::InvalidData,
+        format!("No se pudo leer numberOfSubdomains en {}", dict_path.display()),
+    ))
+}
+
 pub fn run_case(dir_case: &Path,sender: &Sender<Message>, stop: &AtomicBool) -> Result<(), Error> {
     check_stop(stop)?;
     verificar_entorno_openfoam()?;
@@ -154,27 +179,42 @@ pub fn run_case(dir_case: &Path,sender: &Sender<Message>, stop: &AtomicBool) -> 
     let _ = sender.send(Message::Command("surfaceFeatures".to_string()));
     ejecutar_comando_openfoam("surfaceFeatures", dir_case, "surfaceFeature.log")?;
 
-    check_stop(stop)?;
-    let _ = sender.send(Message::Command("decomposePar -force".to_string()));
-    ejecutar_comando_openfoam("decomposePar -force", dir_case, "decomposePar.log")?;
-    
-    let num_cores = num_cpus::get_physical();
-    
-    
-    let comando_snappy = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
-    
-    check_stop(stop)?;
-    let _ = sender.send(Message::Command(comando_snappy.clone()));
-    
-    ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
+    let cores = read_cores_from_case(dir_case)?;
+    let physical = num_cpus::get_physical();
+    if cores > physical {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            format!("El caso se generó para {} procesadores y esta máquina tiene {} físicos. Vuelve a generar los archivos con menos procesadores.", cores, physical),
+        ));
+    }
 
-    check_stop(stop)?;
-    let _ = sender.send(Message::Command("reconstructPar -withZero".to_string()));
+    if cores == 1 {
+        
+        check_stop(stop)?;
+        let comando_snappy = "snappyHexMesh -overwrite";
+        let _ = sender.send(Message::Command(comando_snappy.to_string()));
+        ejecutar_comando_openfoam(comando_snappy, dir_case, "snappyHexMesh.log")?;
+    } else{
 
-    ejecutar_comando_openfoam("reconstructPar -withZero", dir_case, "reconstructPar.log")?;
+        check_stop(stop)?;
+        let _ = sender.send(Message::Command("decomposePar -force".to_string()));
+        ejecutar_comando_openfoam("decomposePar -force", dir_case, "decomposePar.log")?;
+        
+        
+        let comando_snappy = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", cores);
+        
+        check_stop(stop)?;
+        let _ = sender.send(Message::Command(comando_snappy.clone()));
+        
+        ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
 
-    limpiar_carpetas_procesadores(dir_case)?;
-    
+        check_stop(stop)?;
+        let _ = sender.send(Message::Command("reconstructPar -withZero".to_string()));
+
+        ejecutar_comando_openfoam("reconstructPar -withZero", dir_case, "reconstructPar.log")?;
+
+        limpiar_carpetas_procesadores(dir_case)?;
+    }
     check_stop(stop)?;
     let _ = sender.send(Message::Command("checkMesh".to_string()));
     ejecutar_comando_openfoam("checkMesh", dir_case, "checkMesh.log")?;

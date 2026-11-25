@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use eframe::egui;
 
 use super::threads::{self, Message};
-use super::widgets::{Parameters, Thickness};
+use super::widgets::{Parameters, Thickness,AdvancedSettings};
 use crate::foam::runner::open_paraview;
 use crate::foam::runner::detener_mallado;
 use std::sync::{ Arc};
@@ -31,6 +31,7 @@ pub struct MyApp {
     pub(super) show_debug: bool,
     pub(super) historial_debug: Vec<String>,
     stop_flag: Arc<AtomicBool>,
+    pub(super) advanced: AdvancedSettings,  
 }
 
 impl Default for MyApp {
@@ -46,6 +47,7 @@ impl Default for MyApp {
             show_debug: false,
             historial_debug: Vec::new(),
             stop_flag: Arc::new(AtomicBool::new(false)),
+            advanced:AdvancedSettings::default(),
         }
     }
 }
@@ -94,6 +96,8 @@ impl MyApp {
             final_thick,
             p.n_layers,
             p.expansion_ratio,
+            self.advanced.max_cells,
+            self.advanced.cores,
         );
 
         match resultado {
@@ -166,13 +170,17 @@ impl eframe::App for MyApp {
             ui.set_min_size(ui.available_size());
             ui.style_mut().spacing.item_spacing = egui::vec2(10.0, 15.0);
             ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);
-
-            match self.state {
-                AppState::Configuration | AppState::Processing | AppState::Meshing => {
-                    self.configuration_view(ui)
+            egui::ScrollArea::vertical()
+            .auto_shrink([false, false])        
+            .show(ui, |ui| {
+                
+                match self.state {
+                    AppState::Configuration | AppState::Processing | AppState::Meshing => {
+                        self.configuration_view(ui)
+                    }
+                    AppState::MeshingApproved => self.confirmation_view(ui),
                 }
-                AppState::MeshingApproved => self.confirmation_view(ui),
-            }
+            });
         });
 
         if self.show_debug {

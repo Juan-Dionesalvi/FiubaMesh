@@ -6,7 +6,9 @@ use eframe::egui;
 use super::threads::{self, Message};
 use super::widgets::{Parameters, Thickness};
 use crate::foam::runner::open_paraview;
-
+use crate::foam::runner::detener_mallado;
+use std::sync::{ Arc};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(PartialEq)]
 pub(super) enum AppState {
@@ -28,6 +30,7 @@ pub struct MyApp {
 
     pub(super) show_debug: bool,
     pub(super) historial_debug: Vec<String>,
+    stop_flag: Arc<AtomicBool>,
 }
 
 impl Default for MyApp {
@@ -42,6 +45,7 @@ impl Default for MyApp {
             emisor_message: emisor,
             show_debug: false,
             historial_debug: Vec::new(),
+            stop_flag: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -102,7 +106,8 @@ impl MyApp {
     }
 
     pub(super) fn start_meshing(&mut self) {
-        match threads::start_meshing(self.emisor_message.clone()) {
+        self.stop_flag.store(false, Ordering::SeqCst);
+        match threads::start_meshing(self.emisor_message.clone(), self.stop_flag.clone()) {
             Ok(()) => {
                 self.state = AppState::Meshing;
                 self.current_msg = "Ejecutando OpenFOAM (esto tardará unos minutos)...".to_string();
@@ -114,6 +119,17 @@ impl MyApp {
         }
     }
 
+    pub(super) fn start_batch_meshing(&mut self, root: PathBuf) {
+    self.stop_flag.store(false, Ordering::SeqCst);
+    match threads::start_batch_meshing(self.emisor_message.clone(), root, self.stop_flag.clone()) {
+        Ok(()) => {
+            self.state = AppState::Meshing; // bloquea la UI y muestra STOP
+            self.current_msg = "Iniciando mallado por lotes...".to_string();
+        }
+        Err(error) => self.current_msg = error,
+    }
+}
+
     pub(super) fn open_paraview(&mut self) {
         let out_dir = PathBuf::from(threads::CASE_FOLDER);
         match open_paraview(&out_dir) {
@@ -124,6 +140,11 @@ impl MyApp {
                 self.current_msg = format!("Error: {}", mensaje_error);
             }
         }
+    }
+    pub(super) fn stop_meshing(&mut self) {
+        self.stop_flag.store(true, Ordering::SeqCst);  
+        detener_mallado(); 
+        self.current_msg = "Deteniendo procesos...".to_string();
     }
 }
 

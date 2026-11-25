@@ -3,7 +3,7 @@ use eframe::egui;
 use super::app::{AppState, MyApp};
 use super::threads;
 use super::widgets::{self, Action};
-use crate::foam::runner::detener_mallado;
+
 
 
 impl MyApp {
@@ -26,6 +26,10 @@ impl MyApp {
                 Some(Action::OpenParaview) => self.open_paraview(),
                 None => {}
             }
+            if let Some(folder) = widgets::batch_button(ui) {
+                self.start_batch_meshing(folder);
+            }
+            
         });
         self.state_bar(ui);
     }
@@ -39,7 +43,7 @@ impl MyApp {
 
                 let boton_detener = egui::Button::new("⏹ STOP").fill(egui::Color32::from_rgb(200, 50, 50));
                 if ui.add(boton_detener).clicked() {
-                    detener_mallado();
+                    self.stop_meshing();   
                     self.current_msg = "Deteniendo procesos...".to_string();
                 }
             } else if matches!(self.state, AppState::Processing) {

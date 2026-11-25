@@ -11,7 +11,9 @@ use crate::foam::writer::write_case;
 use crate::generic_error::GenericError;
 use crate::mesh::stl_parser::StlParser;
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
-
+use crate::meshing_queue::queue;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 
 pub const CASE_FOLDER: &str = "./case_openfoam";
@@ -68,15 +70,31 @@ pub fn start_config(
     })
 }
 
-pub fn start_meshing(emisor: Sender<Message>) -> Result<(), String> {
+pub fn start_meshing(emisor: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(), String> {
     start_thread("meshing", move || {
         let out_dir = PathBuf::from(CASE_FOLDER);
-        let result = match run_case(&out_dir, &emisor) {
+        let result = match run_case(&out_dir, &emisor, &stop) {
             Ok(_) => Message::MeshingFinished,
-            Err(e) => Message::Error(format!("Error ejecutando OpenFOAM: {:?}", e)),
+            Err(e) => Message::Error(format!("Error ejecutando OpenFOAM: {}", e)),
         };
         //let _ = print_mesh_results();
         send_final(&emisor, result);
+    })
+}
+pub fn start_batch_meshing(
+    sender: Sender<Message>,
+    root: PathBuf,
+    stop: Arc<AtomicBool>,
+) -> Result<(), String> {
+    start_thread("batch_meshing", move || {
+        let result = match queue::queue_mesh(&root, &sender, &stop) {
+            Ok(()) if stop.load(Ordering::SeqCst) => {
+                Message::Error("Error: mallado por lotes detenido por el usuario.".to_string())
+            }
+            Ok(()) => Message::MeshingFinished,
+            Err(e) => Message::Error(format!("Error: no se pudo leer la carpeta: {}", e)),
+        };
+        send_final(&sender, result);
     })
 }
 

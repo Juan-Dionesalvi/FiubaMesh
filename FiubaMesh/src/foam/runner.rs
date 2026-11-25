@@ -4,6 +4,8 @@ use crate::gui::threads::Message;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::io::Error;
+use std::io::ErrorKind;
+use std::sync::atomic::{AtomicBool, Ordering};
 extern crate num_cpus;
 
 
@@ -128,9 +130,15 @@ pub fn detener_mallado() {
         .arg("blockMesh")
         .output();
 }
+fn check_stop(stop: &AtomicBool) -> Result<(), Error> {
+    if stop.load(Ordering::SeqCst) {
+        return Err(Error::new(ErrorKind::Interrupted, "Mallado detenido por el usuario"));
+    }
+    Ok(())
+}
 
-pub fn run_case(dir_case: &Path,sender: &Sender<Message>) -> Result<(), Error> {
-    
+pub fn run_case(dir_case: &Path,sender: &Sender<Message>, stop: &AtomicBool) -> Result<(), Error> {
+    check_stop(stop)?;
     verificar_entorno_openfoam()?;
 
     let polymesh_dir = dir_case.join("constant").join("polyMesh");
@@ -138,12 +146,15 @@ pub fn run_case(dir_case: &Path,sender: &Sender<Message>) -> Result<(), Error> {
         println!("Preparando entorno de openFOAM...");
         fs::remove_dir_all(&polymesh_dir)?;
     }
+    check_stop(stop)?;
     let _ = sender.send(Message::Command("blockMesh".to_string()));
     ejecutar_comando_openfoam("blockMesh", dir_case, "blockMesh.log")?;
-    
+
+    check_stop(stop)?;
     let _ = sender.send(Message::Command("surfaceFeatures".to_string()));
     ejecutar_comando_openfoam("surfaceFeatures", dir_case, "surfaceFeature.log")?;
 
+    check_stop(stop)?;
     let _ = sender.send(Message::Command("decomposePar -force".to_string()));
     ejecutar_comando_openfoam("decomposePar -force", dir_case, "decomposePar.log")?;
     
@@ -152,16 +163,19 @@ pub fn run_case(dir_case: &Path,sender: &Sender<Message>) -> Result<(), Error> {
     
     let comando_snappy = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
     
+    check_stop(stop)?;
     let _ = sender.send(Message::Command(comando_snappy.clone()));
     
     ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
 
+    check_stop(stop)?;
     let _ = sender.send(Message::Command("reconstructPar -withZero".to_string()));
 
     ejecutar_comando_openfoam("reconstructPar -withZero", dir_case, "reconstructPar.log")?;
 
     limpiar_carpetas_procesadores(dir_case)?;
     
+    check_stop(stop)?;
     let _ = sender.send(Message::Command("checkMesh".to_string()));
     ejecutar_comando_openfoam("checkMesh", dir_case, "checkMesh.log")?;
     
@@ -195,6 +209,7 @@ mod tests {
 
     #[test]
     fn test_run_case_limpia_polymesh_y_crea_logs() {
+        use std::sync::atomic::{AtomicBool, Ordering};
         let dir_prueba = PathBuf::from("./test_run_case");
         let polymesh_dir = dir_prueba.join("constant").join("polyMesh");
         
@@ -203,7 +218,7 @@ mod tests {
         assert!(polymesh_dir.exists());
 
         
-        let resultado = run_case(&dir_prueba, &std::sync::mpsc::channel().0);
+        let resultado = run_case(&dir_prueba, &std::sync::mpsc::channel().0, &AtomicBool::new(false));
         
         assert!(resultado.is_ok());
         
@@ -255,6 +270,7 @@ fn test_integracion_multithread_real() {
     use std::fs;
     use std::path::PathBuf;
     use crate::gui::threads::Message;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use super::run_case;
 
     let dir_prueba = PathBuf::from("./test_caso_paralelo");
@@ -287,7 +303,7 @@ fn test_integracion_multithread_real() {
 
     
     let (sender, receiver) = std::sync::mpsc::channel::<Message>();
-    let resultado = run_case(&dir_prueba, &sender);
+    let resultado = run_case(&dir_prueba, &sender, &AtomicBool::new(false));
     assert!(resultado.is_ok());
 
     let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).expect("Fallo el test: No se pudo leer el archivo snappyHexMesh.log");

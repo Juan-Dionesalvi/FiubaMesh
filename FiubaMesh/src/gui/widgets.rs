@@ -1,4 +1,5 @@
 use eframe::egui;
+use std::path::PathBuf;
 use rfd::FileDialog;
 
 #[derive(PartialEq, Clone)]
@@ -148,4 +149,17 @@ pub fn buttons_action(ui: &mut egui::Ui, is_busy: bool, case_ready: bool) -> Opt
     });
 
     action
+}
+pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
+    let button = egui::Button::new("📂 Mallar en Grupos")
+        .fill(egui::Color32::from_rgb(43, 151, 115));
+    let response = ui.add(button).on_hover_text(
+        "Selecciona una carpeta cuyas subcarpetas sean casos de OpenFOAM ya configurados. \
+         Se mallará cada una.",
+    );
+
+    if response.clicked() {
+        return rfd::FileDialog::new().pick_folder();
+    }
+    None
 }

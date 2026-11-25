@@ -5,7 +5,6 @@ use std::fmt;
 pub enum EngineError {
     EmptyBoundingBox,
     InvalidTotalThickness(f64),
-    ExcesiveAmountOfCells,
     SmallDomainMargin,
     NonPositiveFiniteFloat(String),
     NonFiniteFloat(String),
@@ -16,9 +15,8 @@ pub enum EngineError {
     InvalidAmountOfCells,
     InvalidAmountOfCpus,
     InvalidNCellsBetweenLevels,
-    ZeroCellsRequired,
+    InsufficientAmountOfCells,
     InvalidRefinementLevels,
-    InvalidCellDeterminant(f64),
 }
  
 impl fmt::Display for EngineError {
@@ -29,9 +27,6 @@ impl fmt::Display for EngineError {
             }
             EngineError::InvalidTotalThickness(max_total_thickness_percentage) => {
                 write!(f, "The total thickness resulting from the user inputs is too big.\nThe total thickness should not be bigger than {:.0}% of the smallest axis of the bounding box", max_total_thickness_percentage * 100.0)
-            }
-            EngineError::ExcesiveAmountOfCells => {
-                write!(f, "The base mesh exceedes the maximum amount of cells allowed")
             }
             EngineError::SmallDomainMargin => {
                 write!(f, "The domain margin is too small to place a point outside the geometry")
@@ -63,14 +58,11 @@ impl fmt::Display for EngineError {
             EngineError::InvalidNCellsBetweenLevels => {
                 write!(f, "The amount of cells between levels must be greater than 1")
             }
-            EngineError::ZeroCellsRequired => {
-                write!(f, "The given parameters would require a domain without cells")
+            EngineError::InsufficientAmountOfCells => {
+                write!(f, "Could not find a configuration for the given cell budget, consider increasing the maximum amount of cells allowed")
             }
             EngineError::InvalidRefinementLevels => {
                 write!(f, "The minimum level of the refinement is bigger than the maximum")
-            }
-            EngineError::InvalidCellDeterminant(max_refined_cell_size) => {
-                write!(f, "The aspect ratio of the first layers will produce cells with invalid determinants\nTo avoid this, the maximum refined cell size would be: {}", max_refined_cell_size)
             }
         }
     }

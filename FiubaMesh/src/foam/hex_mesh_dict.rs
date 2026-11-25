@@ -39,6 +39,7 @@ pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -
     let loc = params.castellated.get_inside_point();
     let max_local = params.castellated.get_max_local_cells();
     let max_global = params.castellated.get_max_global_cells();
+    let n_cells_between_levels = params.castellated.get_n_cells_between_levels();
     let resolve_angle = params.castellated.get_resolve_feature_angle();
     let features_level = params.castellated.get_features_level();
     let refinement_surfaces_min_level = params.castellated.get_refinement_surfaces_min_level();
@@ -93,7 +94,7 @@ castellatedMeshControls
     maxGlobalCells {};
     minRefinementCells 0;
     maxLoadUnbalance 0.10;
-    nCellsBetweenLevels 4;
+    nCellsBetweenLevels {};
 
     features
     (
@@ -195,7 +196,7 @@ writeFlags
         // geometry
         stl_filename,stl_filename, stl_name,regiones_geometry,
         // castellatedMeshControls
-        max_local, max_global, 
+        max_local, max_global, n_cells_between_levels, 
         emesh_filename, features_level, stl_name, refinement_surfaces_max_level, refinement_surfaces_min_level, regiones, resolve_angle,
         loc[0], loc[1], loc[2],
         // addLayersControls

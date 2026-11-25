@@ -120,6 +120,10 @@ impl CastellatedParams {
     pub fn get_refinement_surfaces_min_level(&self) -> usize {
         self.refinement_surfaces_min_level
     }
+    
+    pub fn get_n_cells_between_levels(&self) -> usize {
+        self.n_cells_between_levels
+    }
 }
 
 /*

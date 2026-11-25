@@ -1,5 +1,6 @@
 pub mod mesher_params;
 pub mod engine_errors;
+mod domain_params;
 mod castellated_params;
 mod domain;
 mod layer_params;

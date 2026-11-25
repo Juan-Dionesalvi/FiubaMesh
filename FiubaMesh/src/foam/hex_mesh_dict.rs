@@ -26,7 +26,7 @@ pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -
         //Regiones
         regiones.push_str(&format!(
             "            {} {{ level ({} {}); }}\n",
-            name, min_level, max_level
+            name, max_level, min_level
         ));
         
         // Cantidad de capas por región
@@ -93,7 +93,7 @@ castellatedMeshControls
     maxGlobalCells {};
     minRefinementCells 0;
     maxLoadUnbalance 0.10;
-    nCellsBetweenLevels 2;
+    nCellsBetweenLevels 4;
 
     features
     (
@@ -131,9 +131,9 @@ snapControls
     nSolveIter 300;
     nRelaxIter 9;
     nFeatureSnapIter 10;
-    implicitFeatureSnap true;
+    implicitFeatureSnap false;
     explicitFeatureSnap true;
-    multiRegionFeatureSnap true;
+    multiRegionFeatureSnap false;
 }}
 
 addLayersControls
@@ -152,8 +152,8 @@ addLayersControls
     featureAngle {};
     slipFeatureAngle {};
     nRelaxIter 9;
-    nSmoothSurfaceNormals 3;
-    nSmoothNormals 5;
+    nSmoothSurfaceNormals 15;
+    nSmoothNormals 10;
     nSmoothThickness 10;
     maxFaceThicknessRatio 0.5;
     maxThicknessToMedialRatio 0.3;
@@ -164,7 +164,7 @@ addLayersControls
 
 meshQualityControls
 {{
-    maxNonOrtho 65;
+    maxNonOrtho 80;
     maxBoundarySkewness 20;
     maxInternalSkewness 4;
     maxConcave 80;
@@ -179,7 +179,7 @@ meshQualityControls
 
     relaxed
     {{
-        maxNonOrtho 75;
+        maxNonOrtho 85;
     }}
 }}
 
@@ -195,7 +195,8 @@ writeFlags
         // geometry
         stl_filename,stl_filename, stl_name,regiones_geometry,
         // castellatedMeshControls
-        max_local, max_global, emesh_filename, features_level, stl_name, refinement_surfaces_min_level, refinement_surfaces_max_level, regiones, resolve_angle,
+        max_local, max_global, 
+        emesh_filename, features_level, stl_name, refinement_surfaces_max_level, refinement_surfaces_min_level, regiones, resolve_angle,
         loc[0], loc[1], loc[2],
         // addLayersControls
         regiones_capas, exp_ratio, final_thick, min_thick, layer_angle, slip_feature_angle

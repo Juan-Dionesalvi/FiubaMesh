@@ -22,28 +22,14 @@ pub struct MesherParams {
 }
 
 impl MesherParams {
-    // Determines the free space between the STL and each face of the domain
-    // as a multiple of the longest dimension of the STL.
-    const DOMAIN_MARGIN_FACTOR: f64 = 1.0;
-    
-    // The total thickness of the layers should not be larger than 5% of the geometry size
-    // since they are meant to capture the smallest details in it
-    const MAX_TOTAL_THICKNESS_PERCENTAGE: f64 = 0.1;        
-
     const MIN_RESOLVE_FEATURE_ANGLE: usize = 20;
     const MAX_RESOLVE_FEATURE_ANGLE: usize = 60;
     
-    const MAX_EXPANSION_RATIO: f64 = 1.3;
-    
-    const MIN_CELLS_AT_BBOX_AXIS: f64 = 20.0;
-    
-    const MAX_FINAL_LAYER_THICKNESS_PROPORTION: f64 = 4.5;
+    const HIGH_REFINEMENT_REWARD: f64 = 100.0;
+    const BBOX_LOW_RESOLUTION_PUNISHMENT: f64 = 50.0;
     
     pub const MIN_REFINEMENT: usize = 3;
     pub const MAX_REFINEMENT: usize = 7;
-    
-    const HIGH_REFINEMENT_REWARD: f64 = 100.0;
-    const BBOX_LOW_RESOLUTION_PUNISHMENT: f64 = 50.0;
     
     pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
         let initial_layer_thickness = user_inputs.get_initial_layer_thickness();
@@ -65,9 +51,9 @@ impl MesherParams {
         println!("Refined_cell_size = final_layer_thickness * {}", refined_cell_size / final_layer_thickness);
         println!("================\n\n");
         
-        let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, bbox_length, refined_cell_size, n_layers, geometry_report.get_total_area(), program_inputs.get_max_global_cells());
+        let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, bbox_length, refined_cell_size, n_layers, geometry_report.get_total_area(), program_inputs.get_max_global_cells(), n_cells_between_levels);
         
-        Self::check_base_cells(n_cells, program_inputs.get_max_global_cells())?;
+        Self::check_cells_per_axis(n_cells)?;
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
@@ -90,12 +76,15 @@ impl MesherParams {
     }
     
     pub fn with_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: f64, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
+        const MAX_EXPANSION_RATIO: f64 = 1.3;
+        const MAX_FINAL_LAYER_THICKNESS_PROPORTION: f64 = 4.5;
+        
         Self::check_automatic_inputs(reynolds_number, initial_layer_thickness, boundary_layer_length, tbl_coverage)?;
         
         let mut expansion_ratio: f64 = 1.15;
-        let mut min_layers_to_cover_tbl: usize = 5;
+        let mut min_layers_to_cover_tbl: usize = 15;
         
-        while expansion_ratio <= Self::MAX_EXPANSION_RATIO {
+        while expansion_ratio <= MAX_EXPANSION_RATIO {
             let mut n_layers: usize = 1;
             let mut tbl_is_not_covered = true;
             
@@ -108,7 +97,7 @@ impl MesherParams {
                     min_layers_to_cover_tbl = n_layers;
                     tbl_is_not_covered = false;
                     
-                    if total_thickness / final_layer_thickness < Self::MAX_FINAL_LAYER_THICKNESS_PROPORTION {
+                    if total_thickness / final_layer_thickness < MAX_FINAL_LAYER_THICKNESS_PROPORTION {
                         let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, n_layers, expansion_ratio)?;
                         
                         return MesherParams::new(&user_inputs, geometry_report, program_inputs);
@@ -121,7 +110,7 @@ impl MesherParams {
             expansion_ratio += 0.05;
         }
 
-        let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, min_layers_to_cover_tbl, Self::MAX_EXPANSION_RATIO)?;
+        let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, min_layers_to_cover_tbl, MAX_EXPANSION_RATIO)?;
         MesherParams::new(&user_inputs, geometry_report, program_inputs)
     }
     
@@ -139,7 +128,9 @@ impl MesherParams {
     }
     
     fn get_tbl_to_cover(reynolds_number: f64, boundary_layer_length: f64, tbl_coverage: f64) -> f64 {
-        let turbulent_boundary_layer = (0.382 * boundary_layer_length) / (reynolds_number.powf(0.2));
+        const CORRELATION_COEFICIENT: f64 = 0.382;
+        
+        let turbulent_boundary_layer = (CORRELATION_COEFICIENT * boundary_layer_length) / (reynolds_number.powf(0.2));
         
         turbulent_boundary_layer * tbl_coverage
     }
@@ -169,27 +160,30 @@ impl MesherParams {
         (refined_cell_size, Self::get_n_cells_between_levels(total_thickness, refined_cell_size))
     }
     
-    fn get_total_cells(n_layers: usize, stl_area: f64, total_thickness: f64, refined_cell_size: f64) -> f64 {
+    fn get_partial_cells_estimate(n_layers: usize, stl_area: f64, total_thickness: f64, refined_cell_size: f64) -> f64 {
         let n_cells_between_levels = Self::get_n_cells_between_levels(total_thickness, refined_cell_size);
         
         (n_cells_between_levels as f64 + n_layers as f64) * (stl_area / refined_cell_size.powf(2.0))
     }
     
     // Returns the minimum size the surface cell of the mesh can have based on the cell budget
+    // Leaves 10% of the cell budget to the domain cells
     fn get_min_cell_size_allowed(n_layers: usize, max_cells: usize, stl_area: f64, total_thickness: f64, min_cell_size_in_regions: f64) -> f64 {
+        const SURFACE_CELLS_PERCENTAGE: f64 = 0.85;
+        
         let mut min_refined_cell_size: f64 = min_cell_size_in_regions;
         let mut max_refined_cell_size: f64 = min_refined_cell_size * 2.0;
+
+        let adjusted_max_cells = (max_cells as f64) * SURFACE_CELLS_PERCENTAGE;
         
-        let adjusted_max_cells = (max_cells as f64) * 0.95;
-        
-        while Self::get_total_cells(n_layers, stl_area, total_thickness, max_refined_cell_size) > adjusted_max_cells {
+        while Self::get_partial_cells_estimate(n_layers, stl_area, total_thickness, max_refined_cell_size) > adjusted_max_cells {
             max_refined_cell_size *= 2.0;
         }
         
         for _ in 0..60 {
             let center = 0.5 * (min_refined_cell_size + max_refined_cell_size);
             
-            if Self::get_total_cells(n_layers, stl_area, total_thickness, center) > adjusted_max_cells {
+            if Self::get_partial_cells_estimate(n_layers, stl_area, total_thickness, center) > adjusted_max_cells {
                 min_refined_cell_size = center;
             } else {
                 max_refined_cell_size = center;
@@ -212,14 +206,42 @@ impl MesherParams {
         min_cell_size
     }
 
+    fn get_refinement_cells(refined_cell_size: f64, base_cell_size: f64, stl_area: f64, n_cells_between_levels: usize) -> f64 {
+        let mut current_cell_size = refined_cell_size;
+        let mut refinement_cells = 0.0;
+        
+        while current_cell_size < base_cell_size * 0.99 {
+            let faces_at_level = stl_area / current_cell_size.powi(2);
+            
+            refinement_cells += (n_cells_between_levels as f64) * faces_at_level;
+            current_cell_size *= 2.0;
+        }
+        
+        refinement_cells
+    }
+
+    fn get_total_cells_estimate(base_cell_size: f64, refined_cell_size: f64, stl_area: f64, domain_volume: f64, n_layers: usize, n_cells_between_levels: usize) -> f64 {
+        let aproximate_layer_coverage = 0.92;
+        
+        let base_cells = domain_volume / base_cell_size.powi(3);
+        let surface_faces = stl_area / refined_cell_size.powi(2);
+        
+        let refinement_cells = Self::get_refinement_cells(refined_cell_size, base_cell_size, stl_area, n_cells_between_levels);
+        let layer_cells = (n_layers as f64) * aproximate_layer_coverage * surface_faces;
+        
+        base_cells + layer_cells + refinement_cells
+    }
+
     // Produces the characteristics of the domain, based on a particular refined cell size
     // It chooses the best option by rewarding a higher level of refinement, whilst punishing low cell definition at any bounding box axis
-    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], bbox_length: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64, max_cells: usize) -> ([f64; 3], [f64; 3], [usize;3], f64, usize) {
+    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], bbox_length: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64, max_cells: usize, n_cells_between_levels: usize) -> ([f64; 3], [f64; 3], [usize;3], f64, usize) {
+        const TOTAL_CELLS_PERCENTAGE: f64 = 0.97;
+        
+        let mut optimal_score = f64::NEG_INFINITY;
+        let mut optimal_n_cells: [usize; 3] = [0, 0, 0];
         let mut optimal_domain_min = [0.0; 3];
         let mut optimal_domain_max = [0.0; 3];
-        let mut optimal_n_cells: [usize; 3] = [0, 0, 0];
         let mut optimal_base_cell_size = 0.0;
-        let mut optimal_score = f64::NEG_INFINITY;
         let mut optimal_refinement_level: usize = Self::MIN_REFINEMENT;
         
         for refinement_level in Self::MIN_REFINEMENT..(Self::MAX_REFINEMENT + 1) {    
@@ -232,27 +254,22 @@ impl MesherParams {
             
             let (domain_min, domain_max, n_cells) = Self::get_domain_values(bbox_min, bbox_max, bbox_length, base_cell_size);
             
-            let domain_volume = (domain_max[0] - domain_min[0]) * 
-                                (domain_max[1] - domain_min[1]) * 
-                                (domain_max[2] - domain_min[2]);
+            let domain_volume = (domain_max[0] - domain_min[0]) * (domain_max[1] - domain_min[1]) * (domain_max[2] - domain_min[2]);
             
-            let total_cells = domain_volume / (base_cell_size.powf(3.0)) 
-                            + (RegionParams::CELLS_BETWEEN_LEVELS + n_layers as f64)
-                            * (stl_area / refined_cell_size.powf(2.0)); 
+            let total_cells = Self::get_total_cells_estimate(base_cell_size, refined_cell_size, stl_area, domain_volume, n_layers, n_cells_between_levels);
             
             println!("Total_cells: {}   ---  refinement_level: {}   --- score: {}", total_cells, refinement_level, score);
             
-            // Since the actual amount of cells is usually smaller, it increses the maximum amount of cells by 5%
-            if total_cells > max_cells as f64 * 1.05 {
+            if total_cells > (max_cells as f64) * TOTAL_CELLS_PERCENTAGE {
                 continue;
             }
             
             if score > optimal_score {
+                optimal_score = score;
+                optimal_n_cells = n_cells;
                 optimal_domain_min = domain_min;
                 optimal_domain_max = domain_max;
-                optimal_n_cells = n_cells;
                 optimal_base_cell_size = base_cell_size;
-                optimal_score = score;
                 optimal_refinement_level = refinement_level;
             }
         }
@@ -262,12 +279,14 @@ impl MesherParams {
     
     // Returns the domain produced by the bounding box and base cell size provided
     fn get_domain_values(bbox_min: [f64; 3], bbox_max: [f64; 3], bbox_length: [f64; 3], base_cell_size: f64) -> ([f64; 3], [f64; 3], [usize; 3]) {
+        const DOMAIN_MARGIN_FACTOR: f64 = 0.75;
+        
         let mut domain_min = [0.0; 3];
         let mut domain_max = [0.0; 3];
         let mut n_cells: [usize; 3] = [0, 0, 0];
         
         let max_length = bbox_length[0].max(bbox_length[1].max(bbox_length[2]));
-        let margin = Self::DOMAIN_MARGIN_FACTOR * max_length;
+        let margin = DOMAIN_MARGIN_FACTOR * max_length;
         
         for i in 0..3 {
                 let center = 0.5 * (bbox_min[i] + bbox_max[i]);
@@ -288,11 +307,13 @@ impl MesherParams {
     
     // Returns the punishment for low resolution at any bounding box axis
     fn get_bbox_coverage_punishment(bbox_length: [f64; 3], base_cell_size: f64) -> f64 {    
+        const MIN_CELLS_AT_BBOX_AXIS: f64 = 20.0;
+        
         let mut punishment: f64 = 0.0;
         
         for length in bbox_length {
-            if (length / base_cell_size) < Self::MIN_CELLS_AT_BBOX_AXIS  {
-                punishment += (Self::MIN_CELLS_AT_BBOX_AXIS - (length / base_cell_size)) * Self::BBOX_LOW_RESOLUTION_PUNISHMENT;
+            if (length / base_cell_size) < MIN_CELLS_AT_BBOX_AXIS  {
+                punishment += (MIN_CELLS_AT_BBOX_AXIS - (length / base_cell_size)) * Self::BBOX_LOW_RESOLUTION_PUNISHMENT;
             }
         }
         
@@ -300,18 +321,14 @@ impl MesherParams {
     }
     
     // Ensures a valid amount of base cells
-    fn check_base_cells(n_cells: [usize; 3], max_cells: usize) -> Result<usize, EngineError> {
+    fn check_cells_per_axis(n_cells: [usize; 3]) -> Result<usize, EngineError> {
         for amount_of_cells in n_cells {
             if amount_of_cells < 1 {
                 return Err(EngineError::ZeroCellsRequired.into());
             }
         }
         
-        let base_cells: usize = n_cells.iter().product();
-        if base_cells >= max_cells {
-            return Err(EngineError::ExcesiveAmountOfCells.into());
-        }
-        Ok(base_cells)
+        Ok(0)
     }
     
     // Returns the vertices of the domain in the order required by the blockMesh dictionary
@@ -343,6 +360,8 @@ impl MesherParams {
     // It produces an error if the resulting bounding box is empty at any axis
     // It produces an error if the total thickness of the layers is bigger than MAX_TOTAL_THICKNESS_PERCENTAGE of the smallest axis of the bounding box
     fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Result<([f64; 3], [f64; 3], [f64; 3]), EngineError> {        
+        const MAX_TOTAL_THICKNESS_PERCENTAGE: f64 = 0.1; 
+        
         let bbox_min = [geometry_report.bbox.x_min, geometry_report.bbox.y_min, geometry_report.bbox.z_min];
         let bbox_max = [geometry_report.bbox.x_max, geometry_report.bbox.y_max, geometry_report.bbox.z_max];
         
@@ -354,8 +373,8 @@ impl MesherParams {
         
         if bbox_length.iter().any(|&length| length <= 0.0) {
             return Err(EngineError::EmptyBoundingBox.into());
-        } else if total_thickness > Self::MAX_TOTAL_THICKNESS_PERCENTAGE * min_length {
-            return Err(EngineError::InvalidTotalThickness((Self::MAX_TOTAL_THICKNESS_PERCENTAGE).into()));
+        } else if total_thickness > MAX_TOTAL_THICKNESS_PERCENTAGE * min_length {
+            return Err(EngineError::InvalidTotalThickness((MAX_TOTAL_THICKNESS_PERCENTAGE).into()));
         }
         
         Ok((bbox_min, bbox_max, bbox_length))

@@ -15,7 +15,6 @@ pub struct RegionParams {
 
 
 impl RegionParams {
-        
     const MAX_SEPARATION_TO_MAX_LEVEL: usize = 3;
     
     const SMALL_QUANTILE: usize = 5;
@@ -24,20 +23,11 @@ impl RegionParams {
     const MIN_TOTAL_THICKNESS_RATIO: f64 = 0.28;
     const MAX_TOTAL_THICKNESS_RATIO: f64 = 3.5;
 
-    // SHOULD THIS BE MORE FLEXIBLE????
-    // This probably makes all meshes have min_level = max_level
     const MAX_FINAL_LAYER_THICKNESS_RATIO: f64 = 2.5;
-    
-    // Indicates how many cells are required to mesh the thinnest parts of the geometry
-    const CELLS_TO_RESOLVE_THICKNESS: f64 = 3.0;
-    
-    // Indicates how many cells are required to mesh the thinnest gaps of the geometry
+
+    const CELLS_TO_RESOLVE_THICKNESS: f64 = 3.0;    
     const CELLS_TO_RESOLVE_GAPS: f64 = 5.0;
-    
-    // Indicates how many cells are required to mesh a curvature of 90 degrees
     const CELLS_PER_90_DEGREES: f64 = 4.0;
-    
-    pub const CELLS_BETWEEN_LEVELS: f64 = 4.0;
     
     // Creates a new struct with the parameters for the stl regions
     pub fn new(name: String, min_level: usize, max_level: usize, n_layers: usize) -> Result<RegionParams, EngineError> {

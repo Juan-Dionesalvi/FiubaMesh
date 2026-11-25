@@ -35,7 +35,7 @@ impl MesherParams {
     
         let (bbox_min, bbox_max) = Self::get_bbox_values(geometry_report, total_thickness)?;
         
-        let domain_params = DomainParams::new(final_layer_thickness, total_thickness, n_layers, program_inputs.get_max_global_cells(), bbox_max, bbox_min, geometry_report)?;
+        let domain_params = DomainParams::new(final_layer_thickness, total_thickness, n_layers, program_inputs.get_max_global_cells(), bbox_max, bbox_min, geometry_report, program_inputs)?;
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         

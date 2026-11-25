@@ -17,6 +17,7 @@ pub enum EngineError {
     InvalidNCellsBetweenLevels,
     InsufficientAmountOfCells,
     InvalidRefinementLevels,
+    InvalidCellsAtBboxAxis,
 }
  
 impl fmt::Display for EngineError {
@@ -54,6 +55,9 @@ impl fmt::Display for EngineError {
             }
             EngineError::InvalidAmountOfCpus => {
                 write!(f, "The amount of cpus must be greater than 1")
+            }
+            EngineError::InvalidCellsAtBboxAxis => {
+                write!(f, "The minimum amount of cells at any bounding box axis must be greater than 1")
             }
             EngineError::InvalidNCellsBetweenLevels => {
                 write!(f, "The amount of cells between levels must be greater than 1")

@@ -33,15 +33,6 @@ impl DomainParams {
         
         let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, refined_cell_size, n_layers, geometry_report.get_total_area(), max_cells, n_cells_between_levels, program_inputs)?;
         
-        println!("\n\n================");
-        println!("Base cell size: {}", base_cell_size);
-        println!("refined_cell_size: {}", (base_cell_size / 2.0_f64.powf(max_refinement_level as f64)));
-        //println!("n_cells_between_levels: {}", n_cells_between_levels);
-        //println!("final_layer_thickness: {}", final_layer_thickness);
-        //println!("Total_thickness = refined_cell_size * {}", total_thickness / refined_cell_size);
-        //println!("Refined_cell_size = final_layer_thickness * {}", refined_cell_size / final_layer_thickness);
-        println!("================\n\n");
-        
         Ok(DomainParams {
             base_cell_size,
             max_refinement_level,
@@ -245,8 +236,6 @@ impl DomainParams {
             let (domain_min, domain_max, n_cells, domain_volume) = Self::get_adjusted_domain_values(domain_min, domain_max, base_cell_size);
             
             let total_cells = Self::get_total_cells_estimate(base_cell_size, refined_cell_size, stl_area, domain_volume, n_layers, n_cells_between_levels);
-            
-            println!("Total_cells: {}   ---  refinement_level: {}   --- score: {}", total_cells, refinement_level, score);
             
             if total_cells > (max_cells as f64) * TOTAL_CELLS_PERCENTAGE {
                 if refinement_level == Self::MAX_REFINEMENT {

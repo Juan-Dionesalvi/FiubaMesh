@@ -14,6 +14,7 @@ pub enum EngineError {
     InvalidFeatureAngle,
     InvalidAmountOfCells,
     InvalidAmountOfCpus,
+    InvalidRefinedCellSize,
     InvalidNCellsBetweenLevels,
     InsufficientAmountOfCells,
     InvalidRefinementLevels,
@@ -58,6 +59,9 @@ impl fmt::Display for EngineError {
             }
             EngineError::InvalidCellsAtBboxAxis => {
                 write!(f, "The minimum amount of cells at any bounding box axis must be greater than 1")
+            }
+            EngineError::InvalidRefinedCellSize => {
+                write!(f, "It is not possible to mesh with the specified refined cell size, consider increasing the maximum amount of cells allowed")
             }
             EngineError::InvalidNCellsBetweenLevels => {
                 write!(f, "The amount of cells between levels must be greater than 1")

@@ -25,19 +25,19 @@ impl DomainParams {
     
     pub fn new(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, bbox_max: [f64; 3], bbox_min: [f64; 3], geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<DomainParams, EngineError> {
         
-        let refined_cell_size = Self::get_refined_cell_size_and_n_cells_between_levels(final_layer_thickness, total_thickness, n_layers, max_cells, geometry_report);
+        let refined_cell_size = Self::calculate_refined_cell_size(final_layer_thickness, total_thickness, n_layers, max_cells, geometry_report, program_inputs)?;
         
         let n_cells_between_levels = Self::calculate_n_cells_between_levels(total_thickness, refined_cell_size);
         
-        let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, refined_cell_size, n_layers, geometry_report.get_total_area(), max_cells, n_cells_between_levels, program_inputs.get_min_cells_at_bbox_axis())?;
+        let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, refined_cell_size, n_layers, geometry_report.get_total_area(), max_cells, n_cells_between_levels, program_inputs)?;
         
         println!("\n\n================");
-        println!("refined_cell_size: {}", refined_cell_size);
-        println!("n_cells_between_levels: {}", n_cells_between_levels);
-        println!("final_layer_thickness: {}", final_layer_thickness);
-        println!("Total_thickness = refined_cell_size * {}", total_thickness / refined_cell_size);
-        println!("Refined_cell_size = final_layer_thickness * {}", refined_cell_size / final_layer_thickness);
         println!("Base cell size: {}", base_cell_size);
+        println!("refined_cell_size: {}", refined_cell_size);
+        //println!("n_cells_between_levels: {}", n_cells_between_levels);
+        //println!("final_layer_thickness: {}", final_layer_thickness);
+        //println!("Total_thickness = refined_cell_size * {}", total_thickness / refined_cell_size);
+        //println!("Refined_cell_size = final_layer_thickness * {}", refined_cell_size / final_layer_thickness);
         println!("================\n\n");
         
         Ok(DomainParams {
@@ -50,21 +50,78 @@ impl DomainParams {
         })
     }
     
+    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64, max_cells: usize, n_cells_between_levels: usize, program_inputs: &ProgramInputs) -> Result<([f64; 3], [f64; 3], [usize;3], f64, usize), EngineError> {
+        let given_domain_min = program_inputs.get_domain_min();
+        let given_domain_max = program_inputs.get_domain_max();
+        let given_base_cell_size = program_inputs.get_base_cell_size();
+        let given_refined_cell_size = program_inputs.get_refined_cell_size();
+        
+        let mut domain_min: [f64; 3];
+        let mut domain_max: [f64; 3];
+        let mut n_cells: [usize; 3];
+        
+        (domain_min, domain_max) = match (given_domain_min, given_domain_max) {
+            (Some(min), Some(max)) => (min, max),
+            (_, _) => Self::get_domain_points_from_bbox(bbox_min, bbox_max),
+        };
+        
+        match given_base_cell_size {
+            Some(base_cell_size) => {
+                (domain_min, domain_max, n_cells, _) = Self::get_adjusted_domain_values(domain_min, domain_max, base_cell_size);
+                
+                let max_refinement_level = Self::calculate_max_refinement_level(base_cell_size, given_refined_cell_size, refined_cell_size);
+                
+                return Ok((domain_min, domain_max, n_cells, base_cell_size, max_refinement_level));
+            }, 
+            None => {
+                println!("flkfsdjlafkjl");
+                return Self::build_domain_from_refined_cell_size(domain_min, domain_max, Self::get_axes_lengths(bbox_min, bbox_max), refined_cell_size, n_layers, stl_area, max_cells, n_cells_between_levels, program_inputs.get_min_cells_at_bbox_axis());
+            },
+        };
+    }
+    
+    fn calculate_max_refinement_level(base_cell_size: f64, given_refined_cell_size: Option<f64>, refined_cell_size: f64) -> usize {
+        let mut max_refinement_level = 0;
+        
+        match given_refined_cell_size {
+            Some(_) => {
+                max_refinement_level = (base_cell_size / refined_cell_size).log2().round() as usize;
+            },
+            None =>  {
+                let mut current_cell_size = base_cell_size;
+            
+                while current_cell_size > refined_cell_size {
+                    max_refinement_level += 1;
+                    current_cell_size /= 2.0;
+                }
+            },
+        };
+        
+        max_refinement_level
+    }
+    
     fn calculate_n_cells_between_levels(total_thickness: f64, refined_cell_size: f64) -> usize {
         (total_thickness / refined_cell_size).ceil() as usize
     }
     
     // Returns the smallest refined cell size for the mesh, based on the geometry of the stl and the amount of cells available
-    fn get_refined_cell_size_and_n_cells_between_levels(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, geometry_report: &GeometryReport) -> f64 {
+    fn calculate_refined_cell_size(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<f64, EngineError> {
         let refined_cell_size_per_region = RegionParams::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, true);
         
         let min_cell_size_in_regions = Self::get_min_cell_size_in_regions(refined_cell_size_per_region);
         
         let min_cell_size_allowed = Self::get_min_cell_size_allowed(n_layers, max_cells, geometry_report.get_total_area(), total_thickness, min_cell_size_in_regions);
         
-        let refined_cell_size = min_cell_size_allowed.max(min_cell_size_in_regions);
+        if program_inputs.get_refined_cell_size().is_some_and(|wanted_size| wanted_size < min_cell_size_allowed) {
+            return Err(EngineError::InvalidRefinedCellSize.into());
+        }
         
-        refined_cell_size
+        let wanted_refined_cell_size = match program_inputs.get_refined_cell_size() {
+            Some(size) => size,
+            None => min_cell_size_allowed,
+        };
+        
+        Ok(wanted_refined_cell_size.max(min_cell_size_allowed.max(min_cell_size_in_regions)))
     }
     
     fn get_partial_cells_estimate(n_layers: usize, stl_area: f64, total_thickness: f64, refined_cell_size: f64) -> f64 {
@@ -139,12 +196,14 @@ impl DomainParams {
         base_cells + layer_cells + refinement_cells
     }
 
+    fn get_axes_lengths(min_coordinates: [f64; 3], max_coordinates: [f64; 3]) -> [f64; 3] {
+        [max_coordinates[0] - min_coordinates[0], max_coordinates[1] - min_coordinates[1], max_coordinates[2] - min_coordinates[2]]
+    }
+
     // Produces the characteristics of the domain, based on a particular refined cell size
     // It chooses the best option by rewarding a higher level of refinement, whilst punishing low cell definition at any bounding box axis
-    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64, max_cells: usize, n_cells_between_levels: usize, min_cells_at_bbox_axis: Option<usize>) -> Result<([f64; 3], [f64; 3], [usize;3], f64, usize), EngineError> {
+    fn build_domain_from_refined_cell_size(domain_min: [f64; 3], domain_max: [f64; 3], bbox_length: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64, max_cells: usize, n_cells_between_levels: usize, min_cells_at_bbox_axis: Option<usize>) -> Result<([f64; 3], [f64; 3], [usize;3], f64, usize), EngineError> {
         const TOTAL_CELLS_PERCENTAGE: f64 = 0.97;
-        
-        let bbox_length = [bbox_max[0] - bbox_min[0], bbox_max[1] - bbox_min[1], bbox_max[2] - bbox_min[2]];
         
         let mut optimal_score = f64::NEG_INFINITY;
         let mut optimal_n_cells: [usize; 3] = [0, 0, 0];
@@ -154,12 +213,11 @@ impl DomainParams {
         let mut optimal_refinement_level: usize = Self::MIN_REFINEMENT;
         
         for refinement_level in Self::MIN_REFINEMENT..(Self::MAX_REFINEMENT + 1) {    
-            
             let base_cell_size = refined_cell_size * 2.0_f64.powf(refinement_level as f64);
             
             let score = (refinement_level as f64 * Self::HIGH_REFINEMENT_REWARD) - Self::get_bbox_coverage_punishment(bbox_length, base_cell_size, min_cells_at_bbox_axis);
             
-            let (domain_min, domain_max, n_cells, domain_volume) = Self::get_domain_values(bbox_min, bbox_max, bbox_length, base_cell_size);
+            let (domain_min, domain_max, n_cells, domain_volume) = Self::get_adjusted_domain_values(domain_min, domain_max, base_cell_size);
             
             let total_cells = Self::get_total_cells_estimate(base_cell_size, refined_cell_size, stl_area, domain_volume, n_layers, n_cells_between_levels);
             
@@ -186,21 +244,32 @@ impl DomainParams {
         Ok((optimal_domain_min, optimal_domain_max, optimal_n_cells, optimal_base_cell_size, optimal_refinement_level))
     }
     
-    // Returns the domain produced by the bounding box and base cell size provided
-    fn get_domain_values(bbox_min: [f64; 3], bbox_max: [f64; 3], bbox_length: [f64; 3], base_cell_size: f64) -> ([f64; 3], [f64; 3], [usize; 3], f64) {
+    fn get_domain_points_from_bbox(bbox_min: [f64; 3], bbox_max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
         const DOMAIN_MARGIN_FACTOR: f64 = 0.75;
+        
+        let bbox_length = Self::get_axes_lengths(bbox_min, bbox_max);
+        let max_length = bbox_length[0].max(bbox_length[1].max(bbox_length[2]));
+        let margin = DOMAIN_MARGIN_FACTOR * max_length;
+        
+        let domain_min = [bbox_min[0] - margin, bbox_min[1] - margin, bbox_min[2] - margin];
+        
+        let domain_max = [bbox_max[0] + margin, bbox_max[1] + margin, bbox_max[2] + margin];
+        
+        (domain_min, domain_max)
+        
+    }
+    
+    // Returns the domain produced by the bounding box and base cell size provided
+    fn get_adjusted_domain_values(given_domain_min: [f64; 3], given_domain_max: [f64; 3], base_cell_size: f64) -> ([f64; 3], [f64; 3], [usize; 3], f64) {
         const AXIS_AMOUNT: usize = 3;
         
         let mut domain_min = [0.0; 3];
         let mut domain_max = [0.0; 3];
         let mut n_cells: [usize; 3] = [0, 0, 0];
         
-        let max_length = bbox_length[0].max(bbox_length[1].max(bbox_length[2]));
-        let margin = DOMAIN_MARGIN_FACTOR * max_length;
-        
         for axis_index in 0..AXIS_AMOUNT {
-                let center = 0.5 * (bbox_min[axis_index] + bbox_max[axis_index]);
-                let wanted_length = (bbox_max[axis_index] - bbox_min[axis_index]) + 2.0 * margin;
+                let center = 0.5 * (given_domain_min[axis_index] + given_domain_max[axis_index]);
+                let wanted_length = (given_domain_max[axis_index] - given_domain_min[axis_index]);
                 
                 // The substraction prevents an extra cell if the division is exact
                 // and the floating point gives a result like 60.00000000000001

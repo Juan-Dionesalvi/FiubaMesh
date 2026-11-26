@@ -1,4 +1,5 @@
 
+use crate::engine::validators::ValidateFloat;
 use crate::ProgramInputs;
 use crate::engine::region_params::RegionParams;
 use crate::GeometryReport;
@@ -24,6 +25,7 @@ impl DomainParams {
     pub const MAX_REFINEMENT: usize = 7;
     
     pub fn new(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, bbox_max: [f64; 3], bbox_min: [f64; 3], geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<DomainParams, EngineError> {
+        Self::check_valid_parameters(final_layer_thickness, total_thickness, n_layers, max_cells, bbox_max, bbox_min)?;
         
         let refined_cell_size = Self::calculate_refined_cell_size(final_layer_thickness, total_thickness, n_layers, max_cells, geometry_report, program_inputs)?;
         
@@ -33,7 +35,7 @@ impl DomainParams {
         
         println!("\n\n================");
         println!("Base cell size: {}", base_cell_size);
-        println!("refined_cell_size: {}", refined_cell_size);
+        println!("refined_cell_size: {}", (base_cell_size / 2.0_f64.powf(max_refinement_level as f64)));
         //println!("n_cells_between_levels: {}", n_cells_between_levels);
         //println!("final_layer_thickness: {}", final_layer_thickness);
         //println!("Total_thickness = refined_cell_size * {}", total_thickness / refined_cell_size);
@@ -74,30 +76,53 @@ impl DomainParams {
                 return Ok((domain_min, domain_max, n_cells, base_cell_size, max_refinement_level));
             }, 
             None => {
-                println!("flkfsdjlafkjl");
                 return Self::build_domain_from_refined_cell_size(domain_min, domain_max, Self::get_axes_lengths(bbox_min, bbox_max), refined_cell_size, n_layers, stl_area, max_cells, n_cells_between_levels, program_inputs.get_min_cells_at_bbox_axis());
             },
         };
     }
     
-    fn calculate_max_refinement_level(base_cell_size: f64, given_refined_cell_size: Option<f64>, refined_cell_size: f64) -> usize {
-        let mut max_refinement_level = 0;
+    fn check_valid_parameters(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, bbox_max: [f64; 3], bbox_min: [f64; 3]) -> Result<usize, EngineError> {
+        final_layer_thickness.ensure_positive_finite("Final layer thickness")?;
+        total_thickness.ensure_positive_finite("Total thickness")?;
         
+        for axis in 0..3 {
+            if !bbox_max[axis].is_finite() || !bbox_min[axis].is_finite() {
+                return Err(EngineError::NonFiniteFloat("Bounding box coordinate".into()));
+            }
+            
+            if bbox_max[axis] < bbox_min[axis] || bbox_max[axis] - bbox_min[axis] <= 0.0 {
+                return Err(EngineError::EmptyBoundingBox.into());
+            }   
+        }
+        
+        if n_layers < 1 {
+            return Err(EngineError::InvalidAmountOfLayers.into());
+        } else if max_cells < 1 {
+            return Err(EngineError::InvalidAmountOfCells.into());
+        }
+        
+        Ok(0)
+    }
+    
+    fn calculate_max_refinement_level(base_cell_size: f64, given_refined_cell_size: Option<f64>, refined_cell_size: f64) -> usize {
+        if base_cell_size <= refined_cell_size {
+            return 0;
+        }
+    
         match given_refined_cell_size {
-            Some(_) => {
-                max_refinement_level = (base_cell_size / refined_cell_size).log2().round() as usize;
-            },
+            Some(_) => (base_cell_size / refined_cell_size).log2().round() as usize,
             None =>  {
+                let mut max_refinement_level: usize = 0;
                 let mut current_cell_size = base_cell_size;
             
                 while current_cell_size > refined_cell_size {
                     max_refinement_level += 1;
                     current_cell_size /= 2.0;
                 }
+                
+                max_refinement_level.saturating_sub(1)
             },
-        };
-        
-        max_refinement_level
+        }
     }
     
     fn calculate_n_cells_between_levels(total_thickness: f64, refined_cell_size: f64) -> usize {
@@ -138,16 +163,16 @@ impl DomainParams {
         let mut min_refined_cell_size: f64 = min_cell_size_in_regions;
         let mut max_refined_cell_size: f64 = min_refined_cell_size * 2.0;
 
-        let adjusted_max_cells = (max_cells as f64) * SURFACE_CELLS_PERCENTAGE;
+        let wanted_surface_cells = (max_cells as f64) * SURFACE_CELLS_PERCENTAGE;
         
-        while Self::get_partial_cells_estimate(n_layers, stl_area, total_thickness, max_refined_cell_size) > adjusted_max_cells {
+        while Self::get_partial_cells_estimate(n_layers, stl_area, total_thickness, max_refined_cell_size) > wanted_surface_cells {
             max_refined_cell_size *= 2.0;
         }
         
         for _ in 0..60 {
             let center = 0.5 * (min_refined_cell_size + max_refined_cell_size);
             
-            if Self::get_partial_cells_estimate(n_layers, stl_area, total_thickness, center) > adjusted_max_cells {
+            if Self::get_partial_cells_estimate(n_layers, stl_area, total_thickness, center) > wanted_surface_cells {
                 min_refined_cell_size = center;
             } else {
                 max_refined_cell_size = center;
@@ -328,6 +353,395 @@ impl DomainParams {
     pub fn get_n_cells(&self) -> [usize; 3] {
         self.n_cells
     }
-
    
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mesh::{Point, Region, SurfaceMesh, Topology};
+
+    const EPSILON: f64 = 1e-8;
+    const BBOX_MIN: [f64; 3] = [0.0, 0.0, 0.0];
+    const BBOX_MAX: [f64; 3] = [10.0, 10.0, 10.0];
+    const VALID_FINAL_THICKNESS: f64 = 0.0072;
+    const VALID_TOTAL_THICKNESS: f64 = 0.0182;
+    const VALID_N_LAYERS: usize = 3;
+    const VALID_MAX_CELLS: usize = 4_000_000;
+
+    fn create_default_program_inputs() -> ProgramInputs {
+        match ProgramInputs::new(Some(VALID_MAX_CELLS), 4, false, None, None, None, None) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
+        }
+    }
+
+    fn create_geometry_report(min: [f64; 3], max: [f64; 3]) -> GeometryReport {
+        let mut mesh = SurfaceMesh::new();
+
+        let point_a = mesh.add_vertex(Point::new(min[0], min[1], min[2]));
+        let point_b = mesh.add_vertex(Point::new(max[0], min[1], min[2]));
+        let point_c = mesh.add_vertex(Point::new(min[0], max[1], max[2]));
+        let point_d = mesh.add_vertex(Point::new(max[0], max[1], max[2]));
+
+        match mesh.add_triangle([point_a, point_b, point_c]) {
+            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
+            _ => {}
+        };
+
+        match mesh.add_triangle([point_b, point_a, point_d]) {
+            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
+            _ => {}
+        };
+
+        mesh.add_region(Region::new(&"region".to_string(), 0, 2));
+
+        let topology = Topology::new(&mesh);
+
+        match GeometryReport::new(&mesh, topology) {
+            Ok(result) => result,
+            Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
+        }
+    }
+
+    fn create_domain_vertices(min: [f64; 3], max: [f64; 3]) -> [[f64; 3]; 8] {
+        [
+            [min[0], min[1], min[2]],
+            [max[0], min[1], min[2]],
+            [max[0], max[1], min[2]],
+            [min[0], max[1], min[2]],
+            [min[0], min[1], max[2]],
+            [max[0], min[1], max[2]],
+            [max[0], max[1], max[2]],
+            [min[0], max[1], max[2]],
+        ]
+    }
+
+    #[test]
+    fn domain_params_gets_successfully_created_automatically() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let program_inputs = create_default_program_inputs();
+
+        let params = match DomainParams::new(
+            VALID_FINAL_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            VALID_N_LAYERS,
+            VALID_MAX_CELLS,
+            BBOX_MAX,
+            BBOX_MIN,
+            &report,
+            &program_inputs,
+        ) {
+            Ok(params) => params,
+            Err(error) => panic!("Could not create the domain params needed for the test: {error}"),
+        };
+
+        assert!(params.get_base_cell_size() > 0.0);
+        assert!(params.get_max_refinement_level() >= DomainParams::MIN_REFINEMENT);
+        assert!(params.get_max_refinement_level() <= DomainParams::MAX_REFINEMENT);
+        assert!(params.get_n_cells_between_levels() >= 1);
+
+        let domain_min = params.get_domain_min();
+        let domain_max = params.get_domain_max();
+        let n_cells = params.get_n_cells();
+
+        for i in 0..3 {
+            assert!(n_cells[i] > 0);
+            assert!(domain_min[i] < BBOX_MIN[i]);
+            assert!(domain_max[i] > BBOX_MAX[i]);
+            let expected_length = n_cells[i] as f64 * params.get_base_cell_size();
+            assert!(((domain_max[i] - domain_min[i]) - expected_length).abs() < EPSILON);
+        }
+    }
+
+    #[test]
+    fn domain_params_respects_custom_domain_and_base_cell_size() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let custom_domain = create_domain_vertices([-5.0, -5.0, -5.0], [15.0, 15.0, 15.0]);
+        let program_inputs = match ProgramInputs::new(
+            Some(VALID_MAX_CELLS),
+            4,
+            false,
+            None,
+            Some(2.0),
+            Some(0.25),
+            Some(custom_domain),
+        ) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
+        };
+
+        let params = match DomainParams::new(
+            VALID_FINAL_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            VALID_N_LAYERS,
+            VALID_MAX_CELLS,
+            BBOX_MAX,
+            BBOX_MIN,
+            &report,
+            &program_inputs,
+        ) {
+            Ok(params) => params,
+            Err(error) => panic!("Could not create the domain params needed for the test: {error}"),
+        };
+
+        assert!((params.get_base_cell_size() - 2.0).abs() < EPSILON);
+        assert_eq!(params.get_n_cells(), [10, 10, 10]);
+        assert!(params.get_max_refinement_level() >= 1);
+
+        for i in 0..3 {
+            assert!((params.get_domain_min()[i] - (-5.0)).abs() < EPSILON);
+            assert!((params.get_domain_max()[i] - 15.0).abs() < EPSILON);
+        }
+    }
+
+    #[test]
+    fn domain_params_respects_custom_refined_cell_size() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let wanted_refined = 0.1;
+        let program_inputs = match ProgramInputs::new(
+            Some(VALID_MAX_CELLS),
+            4,
+            false,
+            Some(10),
+            None,
+            Some(wanted_refined),
+            None,
+        ) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
+        };
+
+        let params = match DomainParams::new(
+            VALID_FINAL_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            VALID_N_LAYERS,
+            VALID_MAX_CELLS,
+            BBOX_MAX,
+            BBOX_MIN,
+            &report,
+            &program_inputs,
+        ) {
+            Ok(params) => params,
+            Err(error) => panic!("Could not create the domain params needed for the test: {error}"),
+        };
+
+        let effective_refined = params.get_base_cell_size() / 2.0_f64.powf(params.get_max_refinement_level() as f64);
+        assert!((effective_refined - wanted_refined).abs() < EPSILON);
+    }
+
+    #[test]
+    fn can_not_create_with_refined_cell_size_below_budget() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let program_inputs = match ProgramInputs::new(
+            Some(VALID_MAX_CELLS),
+            4,
+            false,
+            None,
+            None,
+            Some(1e-6),
+            None,
+        ) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
+        };
+
+        let result = DomainParams::new(
+            VALID_FINAL_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            VALID_N_LAYERS,
+            VALID_MAX_CELLS,
+            BBOX_MAX,
+            BBOX_MIN,
+            &report,
+            &program_inputs,
+        );
+
+        assert!(matches!(result, Err(EngineError::InvalidRefinedCellSize)));
+    }
+
+    #[test]
+    fn can_not_create_with_insufficient_amount_of_cells() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let program_inputs = match ProgramInputs::new(Some(1), 1, false, None, None, None, None) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
+        };
+
+        let result = DomainParams::new(
+            VALID_FINAL_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            VALID_N_LAYERS,
+            1,
+            BBOX_MAX,
+            BBOX_MIN,
+            &report,
+            &program_inputs,
+        );
+
+        assert!(matches!(result, Err(EngineError::InsufficientAmountOfCells)));
+    }
+
+    #[test]
+    fn can_not_create_with_invalid_final_layer_thickness() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let program_inputs = create_default_program_inputs();
+
+        for invalid_thickness in [0.0, -0.01, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            let result = DomainParams::new(
+                invalid_thickness,
+                VALID_TOTAL_THICKNESS,
+                VALID_N_LAYERS,
+                VALID_MAX_CELLS,
+                BBOX_MAX,
+                BBOX_MIN,
+                &report,
+                &program_inputs,
+            );
+
+            assert!(matches!(result, Err(EngineError::NonPositiveFiniteFloat(..))));
+        }
+    }
+
+    #[test]
+    fn can_not_create_with_invalid_total_thickness() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let program_inputs = create_default_program_inputs();
+
+        for invalid_thickness in [0.0, -0.5, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            let result = DomainParams::new(
+                VALID_FINAL_THICKNESS,
+                invalid_thickness,
+                VALID_N_LAYERS,
+                VALID_MAX_CELLS,
+                BBOX_MAX,
+                BBOX_MIN,
+                &report,
+                &program_inputs,
+            );
+
+            assert!(matches!(result, Err(EngineError::NonPositiveFiniteFloat(..))));
+        }
+    }
+
+    #[test]
+    fn can_not_create_with_invalid_n_layers() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let program_inputs = create_default_program_inputs();
+
+        let result = DomainParams::new(
+            VALID_FINAL_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            0,
+            VALID_MAX_CELLS,
+            BBOX_MAX,
+            BBOX_MIN,
+            &report,
+            &program_inputs,
+        );
+
+        assert!(matches!(result, Err(EngineError::InvalidAmountOfLayers)));
+    }
+
+    #[test]
+    fn can_not_create_with_zero_max_cells() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let program_inputs = create_default_program_inputs();
+
+        let result = DomainParams::new(
+            VALID_FINAL_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            VALID_N_LAYERS,
+            0,
+            BBOX_MAX,
+            BBOX_MIN,
+            &report,
+            &program_inputs,
+        );
+
+        assert!(matches!(result, Err(EngineError::InvalidAmountOfCells)));
+    }
+
+    #[test]
+    fn can_not_create_with_non_finite_bbox_max() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let program_inputs = create_default_program_inputs();
+
+        let invalid_bboxes = [
+            [f64::NAN, 10.0, 10.0],
+            [10.0, f64::INFINITY, 10.0],
+            [10.0, 10.0, f64::NEG_INFINITY],
+        ];
+
+        for invalid_bbox_max in invalid_bboxes {
+            let result = DomainParams::new(
+                VALID_FINAL_THICKNESS,
+                VALID_TOTAL_THICKNESS,
+                VALID_N_LAYERS,
+                VALID_MAX_CELLS,
+                invalid_bbox_max,
+                BBOX_MIN,
+                &report,
+                &program_inputs,
+            );
+
+            assert!(matches!(result, Err(EngineError::NonFiniteFloat(..))));
+        }
+    }
+
+    #[test]
+    fn can_not_create_with_non_finite_bbox_min() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let program_inputs = create_default_program_inputs();
+
+        let invalid_bboxes = [
+            [f64::NAN, 0.0, 0.0],
+            [0.0, f64::INFINITY, 0.0],
+            [0.0, 0.0, f64::NEG_INFINITY],
+        ];
+
+        for invalid_bbox_min in invalid_bboxes {
+            let result = DomainParams::new(
+                VALID_FINAL_THICKNESS,
+                VALID_TOTAL_THICKNESS,
+                VALID_N_LAYERS,
+                VALID_MAX_CELLS,
+                BBOX_MAX,
+                invalid_bbox_min,
+                &report,
+                &program_inputs,
+            );
+
+            assert!(matches!(result, Err(EngineError::NonFiniteFloat(..))));
+        }
+    }
+
+    #[test]
+    fn can_not_create_with_empty_or_inverted_bbox() {
+        let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
+        let program_inputs = create_default_program_inputs();
+
+        let invalid_pairs = [
+            ([0.0, 0.0, 0.0], [0.0, 10.0, 10.0]),
+            ([0.0, 10.0, 0.0], [10.0, 10.0, 10.0]),
+            ([12.0, 0.0, 0.0], [10.0, 10.0, 10.0]),
+            ([0.0, 0.0, 15.0], [10.0, 10.0, 10.0]),
+        ];
+
+        for (bbox_min, bbox_max) in invalid_pairs {
+            let result = DomainParams::new(
+                VALID_FINAL_THICKNESS,
+                VALID_TOTAL_THICKNESS,
+                VALID_N_LAYERS,
+                VALID_MAX_CELLS,
+                bbox_max,
+                bbox_min,
+                &report,
+                &program_inputs,
+            );
+
+            assert!(matches!(result, Err(EngineError::EmptyBoundingBox)));
+        }
+    }
 }

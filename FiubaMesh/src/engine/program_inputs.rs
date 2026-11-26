@@ -20,8 +20,8 @@ impl ProgramInputs {
     const DEFAULT_MAX_GLOBAL_CELLS: usize = 4_000_000;
     
     pub fn new(max_global_cells_given: Option<usize>, n_cpus: usize, use_fewer_cells: bool, min_cells_at_bbox_axis: Option<usize>, base_cell_size: Option<f64>, refined_cell_size: Option<f64>, domain: Option<[[f64; 3]; 8]>) -> Result<ProgramInputs, EngineError> {    
-        refined_cell_size.ensure_positive_finite("Refined cell size");
-        base_cell_size.ensure_positive_finite("Base cell size");
+        refined_cell_size.ensure_positive_finite("Refined cell size")?;
+        base_cell_size.ensure_positive_finite("Base cell size")?;
         
         let max_global_cells = match max_global_cells_given {
             Some(global_cells) => global_cells,
@@ -65,11 +65,8 @@ impl ProgramInputs {
                     return Err(EngineError::NonFiniteFloat("The domain points".into()));
                 }
                 
-                if point[axis_index] < domain_min[axis_index] {
-                    domain_min[axis_index] = point[axis_index];
-                } else if point[axis_index] > domain_max[axis_index] {
-                    domain_max[axis_index] = point[axis_index];
-                }
+                domain_min[axis_index] = point[axis_index].min(domain_min[axis_index]);
+                domain_max[axis_index] = point[axis_index].max(domain_max[axis_index]);
             }
         }
         
@@ -109,3 +106,112 @@ impl ProgramInputs {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EPSILON: f64 = 1e-8;
+    const VALID_N_CPUS: usize = 4;
+
+    fn create_valid_domain(min: [f64; 3], max: [f64; 3]) -> [[f64; 3]; 8] {
+        [
+            [min[0], min[1], min[2]],
+            [max[0], min[1], min[2]],
+            [max[0], max[1], min[2]],
+            [min[0], max[1], min[2]],
+            [min[0], min[1], max[2]],
+            [max[0], min[1], max[2]],
+            [max[0], max[1], max[2]],
+            [min[0], max[1], max[2]],
+        ]
+    }
+
+    #[test]
+    fn program_inputs_uses_default_values_when_options_are_none() {
+        let inputs = match ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, None) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the program inputs needed for the test: {error}")
+        };
+
+        assert_eq!(inputs.get_max_global_cells(), ProgramInputs::DEFAULT_MAX_GLOBAL_CELLS);
+        assert!(inputs.get_max_local_cells() <= inputs.get_max_global_cells());
+        assert!(!inputs.uses_fewer_cells());
+        assert_eq!(inputs.get_min_cells_at_bbox_axis(), None);
+        assert_eq!(inputs.get_base_cell_size(), None);
+        assert_eq!(inputs.get_refined_cell_size(), None);
+        assert_eq!(inputs.get_domain_min(), None);
+        assert_eq!(inputs.get_domain_max(), None);
+    }
+
+    #[test]
+    fn program_inputs_stores_explicit_values_and_domain_bounds() {
+        let domain = create_valid_domain([-5.0, -2.0, -1.0], [10.0, 8.0, 6.0]);
+
+        let inputs = match ProgramInputs::new(Some(2_000_000), 2, true, Some(15), Some(1.0), Some(0.125), Some(domain)) {
+            Ok(inputs) => inputs,
+            Err(error) => panic!("Could not create the program inputs needed for the test: {error}")
+        };
+        
+        assert_eq!(inputs.get_max_global_cells(), 2_000_000);
+        assert!(inputs.get_max_local_cells() <= inputs.get_max_global_cells());
+        assert!(inputs.uses_fewer_cells());
+        assert_eq!(inputs.get_min_cells_at_bbox_axis(), Some(15));
+        
+        match inputs.get_base_cell_size() {
+            Some(size) => assert!((size - 1.0).abs() < EPSILON),
+            None => panic!("Base cell size is None when it should be Some(...)"),
+        };
+        
+        match inputs.get_refined_cell_size() {
+            Some(size) => assert!((size - 0.125).abs() < EPSILON),
+            None => panic!("Refined cell size is None when it should be Some(...)"),
+        };
+        
+        assert_eq!(inputs.get_domain_min(), Some([-5.0, -2.0, -1.0]));
+        assert_eq!(inputs.get_domain_max(), Some([10.0, 8.0, 6.0]));
+    }
+
+    #[test]
+    fn can_not_create_with_zero_max_global_cells() {
+        let result = ProgramInputs::new(Some(0), VALID_N_CPUS, false, None, None, None, None);
+        assert!(matches!(result, Err(EngineError::InvalidAmountOfCells)));
+    }
+
+    #[test]
+    fn can_not_create_with_zero_cpus() {
+        let result = ProgramInputs::new(None, 0, false, None, None, None, None);
+        assert!(matches!(result, Err(EngineError::InvalidAmountOfCpus)));
+    }
+
+    #[test]
+    fn can_not_create_with_zero_min_cells_at_bbox_axis() {
+        let result = ProgramInputs::new(None, VALID_N_CPUS, false, Some(0), None, None, None);
+        assert!(matches!(result, Err(EngineError::InvalidCellsAtBboxAxis)));
+    }
+
+    #[test]
+    fn can_not_create_with_invalid_cell_sizes() {
+        for invalid in [0.0, -1.0, f64::INFINITY, f64::NAN] {
+            let res_base = ProgramInputs::new(None, VALID_N_CPUS, false, None, Some(invalid), None, None);
+            assert!(matches!(res_base, Err(EngineError::NonPositiveFiniteFloat(..))));
+
+            let res_refined = ProgramInputs::new(None, VALID_N_CPUS, false, None, None, Some(invalid), None);
+            assert!(matches!(res_refined, Err(EngineError::NonPositiveFiniteFloat(..))));
+        }
+    }
+
+    #[test]
+    fn can_not_create_with_non_finite_domain_points() {
+        let mut domain_nan = create_valid_domain([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
+        domain_nan[3][1] = f64::NAN;
+
+        let res_nan = ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, Some(domain_nan));
+        assert!(matches!(res_nan, Err(EngineError::NonFiniteFloat(..))));
+
+        let mut domain_inf = create_valid_domain([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
+        domain_inf[5][2] = f64::INFINITY;
+
+        let res_inf = ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, Some(domain_inf));
+        assert!(matches!(res_inf, Err(EngineError::NonFiniteFloat(..))));
+    }
+}

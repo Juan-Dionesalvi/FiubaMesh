@@ -228,23 +228,21 @@ impl RegionParams {
     }
 }
 
-/*
-#[cfg(test)]
 
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::{SurfaceMesh, Topology, Region, Point};
     use crate::analysis::geometry_report::GeometryReport;
-    
-    const MIN_LEVEL: usize = 1;
-    const MAX_LEVEL: usize = 3;
-    const N_LAYERS: usize = 5;
-    const FINAL_LAYER_THICKNESS: f64 = 0.5;
-    const TOTAL_THICKNESS: f64 = 2.0;
-    const BASE_CELL_SIZE: f64 = 1.0;
-    const MAX_REFINEMENT_LEVEL: usize = 3;
-    
-    
+    use crate::mesh::{Point, Region, SurfaceMesh, Topology};
+
+    const VALID_MIN_LEVEL: usize = 1;
+    const VALID_MAX_LEVEL: usize = 3;
+    const VALID_N_LAYERS: usize = 5;
+    const VALID_FINAL_LAYER_THICKNESS: f64 = 0.5;
+    const VALID_TOTAL_THICKNESS: f64 = 2.0;
+    const VALID_BASE_CELL_SIZE: f64 = 1.0;
+    const VALID_MAX_REFINEMENT_LEVEL: usize = 3;
+
     fn create_geometry_report_with_unitary_cube() -> GeometryReport {
         let vertices = vec![
             Point::new(0.0, 0.0, 0.0),
@@ -256,109 +254,170 @@ mod tests {
             Point::new(1.0, 1.0, 1.0),
             Point::new(0.0, 1.0, 1.0),
         ];
-        
+
         let triangles = vec![
-            [0, 4, 7], 
+            [0, 4, 7],
             [0, 7, 3],
             [0, 1, 5],
             [0, 5, 4],
             [0, 2, 1],
             [0, 3, 2],
         ];
-        
+
         let mut mesh = SurfaceMesh::new();
-        
+
         for vertex in vertices {
             mesh.add_vertex(vertex);
         }
-        
+
         for triangle in triangles {
             match mesh.add_triangle(triangle) {
-                Ok(_) => (),
-                Err(error) => panic!("Could not create the mesh to perform the test: {}", error),
-            }
+                Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
+                _ => {}
+            };
         }
-        
+
         mesh.add_region(Region::new(&String::from("region"), 0, 6));
-        
+
         let topology = Topology::new(&mesh);
-        
         match GeometryReport::new(&mesh, topology) {
-            Ok(report) => report,
-            Err(error) => panic!("Could not create the geometry report needed for the test: {}", error),
+            Ok(result) => result,
+            Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
         }
     }
-    
+
     #[test]
     fn region_params_gets_successfully_created() {
-        let name = String::from("region");
-        
-        let params = match RegionParams::new(name.clone(), MIN_LEVEL, MAX_LEVEL, N_LAYERS) {
+        let params = match RegionParams::new(String::from("region"), VALID_MIN_LEVEL, VALID_MAX_LEVEL, VALID_N_LAYERS) {
             Ok(result) => result,
-            Err(error) => panic!("Could not create the parameters of a region: {}", error),
+            Err(error) => panic!("Could not create the region params needed for the test: {error}"),
         };
-        
+
         assert_eq!(params.get_name(), "region");
-        assert_eq!(params.get_min_level(), MIN_LEVEL);
-        assert_eq!(params.get_max_level(), MAX_LEVEL);
-        assert_eq!(params.get_n_layers(), N_LAYERS);
+        assert_eq!(params.get_min_level(), VALID_MIN_LEVEL);
+        assert_eq!(params.get_max_level(), VALID_MAX_LEVEL);
+        assert_eq!(params.get_n_layers(), VALID_N_LAYERS);
     }
-    
+
     #[test]
-    fn region_params_from_geometry_report_get_successfully_created() {
+    fn region_params_from_geometry_report_maximum_quality_mode() {
         let report = create_geometry_report_with_unitary_cube();
-        
-        let regions = match RegionParams::create_regions_from_geometry_report(FINAL_LAYER_THICKNESS, TOTAL_THICKNESS, BASE_CELL_SIZE, MAX_REFINEMENT_LEVEL, N_LAYERS, &report) {
+
+        let regions = match RegionParams::create_regions_from_geometry_report(
+            VALID_FINAL_LAYER_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            VALID_BASE_CELL_SIZE,
+            VALID_MAX_REFINEMENT_LEVEL,
+            VALID_N_LAYERS,
+            false,
+            &report,
+        ) {
             Ok(result) => result,
-            Err(error) => panic!("Could not create region params from geometry report: {}", error),
+            Err(error) => panic!("Could not create the region params needed for the test: {error}"),
         };
-        
+
         assert_eq!(regions.len(), 1);
         assert_eq!(regions[0].get_name(), "region");
-        assert_eq!(regions[0].get_n_layers(), N_LAYERS);
+        assert_eq!(regions[0].get_n_layers(), VALID_N_LAYERS);
+        assert_eq!(regions[0].get_min_level(), regions[0].get_max_level());
+        assert!(regions[0].get_max_level() >= 1 && regions[0].get_max_level() <= VALID_MAX_REFINEMENT_LEVEL);
     }
-    
+
+    #[test]
+    fn region_params_from_geometry_report_fewer_cells_mode() {
+        let report = create_geometry_report_with_unitary_cube();
+
+        let regions = match RegionParams::create_regions_from_geometry_report(
+            VALID_FINAL_LAYER_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            VALID_BASE_CELL_SIZE,
+            VALID_MAX_REFINEMENT_LEVEL,
+            VALID_N_LAYERS,
+            true,
+            &report,
+        ) {
+            Ok(result) => result,
+            Err(error) => panic!("Could not create the region params needed for the test: {error}"),
+        };
+
+        assert_eq!(regions.len(), 1);
+        assert_eq!(regions[0].get_name(), "region");
+        assert_eq!(regions[0].get_n_layers(), VALID_N_LAYERS);
+        assert!(regions[0].get_min_level() <= regions[0].get_max_level());
+        assert!(regions[0].get_max_level() - regions[0].get_min_level() <= RegionParams::MAX_SEPARATION_TO_MAX_LEVEL);
+    }
+
     #[test]
     fn cell_sizes_per_region_are_valid_values() {
         let report = create_geometry_report_with_unitary_cube();
-        
-        let cell_sizes_refined = RegionParams::get_cell_size_per_region(FINAL_LAYER_THICKNESS, TOTAL_THICKNESS, &report, true);
-        let cell_sizes_unrefined = RegionParams::get_cell_size_per_region(FINAL_LAYER_THICKNESS, TOTAL_THICKNESS, &report, false);
-        
+
+        let cell_sizes_refined = RegionParams::get_cell_size_per_region(VALID_FINAL_LAYER_THICKNESS, VALID_TOTAL_THICKNESS, &report, true);
+        let cell_sizes_unrefined = RegionParams::get_cell_size_per_region(VALID_FINAL_LAYER_THICKNESS, VALID_TOTAL_THICKNESS, &report, false);
+
         assert!(cell_sizes_refined.contains_key("region"));
         assert!(cell_sizes_unrefined.contains_key("region"));
-        
-        assert!(cell_sizes_refined["region"] > 0.0 &&  cell_sizes_unrefined["region"] > 0.0);
+        assert!(cell_sizes_refined["region"] > 0.0 && cell_sizes_unrefined["region"] > 0.0);
     }
-    
-    
+
     #[test]
     fn can_not_create_with_invalid_refinement_levels() {
-        let name = String::from("region");
-        
-        let result = RegionParams::new(name.clone(), 5, 4, N_LAYERS);
-        assert!(matches!(result, Err(EngineError::InvalidRefinementLevels)));    
+        let result = RegionParams::new(String::from("region"), 5, 4, VALID_N_LAYERS);
+        assert!(matches!(result, Err(EngineError::InvalidRefinementLevels)));
     }
-    
+
     #[test]
     fn can_not_create_with_invalid_amount_of_layers() {
-        let report = create_geometry_report_with_unitary_cube();
-        
-        let result = RegionParams::create_regions_from_geometry_report(FINAL_LAYER_THICKNESS, TOTAL_THICKNESS, BASE_CELL_SIZE, MAX_REFINEMENT_LEVEL, 0, &report); 
-        assert!(matches!(result, Err(EngineError::InvalidAmountOfLayers)));
-    }
-    
-    #[test]
-    fn can_not_create_with_invalid_thickness() {
-        let report = create_geometry_report_with_unitary_cube();
-        
-        let result = RegionParams::create_regions_from_geometry_report(FINAL_LAYER_THICKNESS, -2.0, BASE_CELL_SIZE, MAX_REFINEMENT_LEVEL, N_LAYERS, &report);
-        assert!(matches!(result, Err(EngineError::NonPositiveFiniteFloat( .. ))));
-        
-        let result = RegionParams::create_regions_from_geometry_report(-0.5, TOTAL_THICKNESS, BASE_CELL_SIZE, MAX_REFINEMENT_LEVEL, N_LAYERS, &report);
-        assert!(matches!(result, Err(EngineError::NonPositiveFiniteFloat( .. ))));
-    }
-    
-}
+        let direct = RegionParams::new(String::from("region"), VALID_MIN_LEVEL, VALID_MAX_LEVEL, 0);
+        assert!(matches!(direct, Err(EngineError::InvalidAmountOfLayers)));
 
-*/
+        let report = create_geometry_report_with_unitary_cube();
+        let params = RegionParams::create_regions_from_geometry_report(
+            VALID_FINAL_LAYER_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            VALID_BASE_CELL_SIZE,
+            VALID_MAX_REFINEMENT_LEVEL,
+            0,
+            false,
+            &report,
+        );
+        assert!(matches!(params, Err(EngineError::InvalidAmountOfLayers)));
+    }
+
+    #[test]
+    fn can_not_create_with_invalid_thickness_or_base_cell_size() {
+        let report = create_geometry_report_with_unitary_cube();
+
+        let invalid_total_thickness = RegionParams::create_regions_from_geometry_report(
+            VALID_FINAL_LAYER_THICKNESS,
+            -2.0,
+            VALID_BASE_CELL_SIZE,
+            VALID_MAX_REFINEMENT_LEVEL,
+            VALID_N_LAYERS,
+            false,
+            &report,
+        );
+        assert!(matches!(invalid_total_thickness, Err(EngineError::NonPositiveFiniteFloat(..))));
+
+        let invalid_final_layer_thickness = RegionParams::create_regions_from_geometry_report(
+            -0.5,
+            VALID_TOTAL_THICKNESS,
+            VALID_BASE_CELL_SIZE,
+            VALID_MAX_REFINEMENT_LEVEL,
+            VALID_N_LAYERS,
+            false,
+            &report,
+        );
+        assert!(matches!(invalid_final_layer_thickness, Err(EngineError::NonPositiveFiniteFloat(..))));
+
+        let invalid_base_cell_size = RegionParams::create_regions_from_geometry_report(
+            VALID_FINAL_LAYER_THICKNESS,
+            VALID_TOTAL_THICKNESS,
+            0.0,
+            VALID_MAX_REFINEMENT_LEVEL,
+            VALID_N_LAYERS,
+            true,
+            &report,
+        );
+        assert!(matches!(invalid_base_cell_size, Err(EngineError::NonPositiveFiniteFloat(..))));
+    }
+}

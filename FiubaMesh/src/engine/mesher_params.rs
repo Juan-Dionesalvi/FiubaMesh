@@ -148,15 +148,17 @@ impl MesherParams {
         total_thickness
     }
 
+
     // Returns the bounding box minimum and maximum coordinates and the length of each axis
     // It produces an error if the resulting bounding box is empty at any axis
     // It produces an error if the total thickness of the layers is bigger than MAX_TOTAL_THICKNESS_PERCENTAGE of the smallest axis of the bounding box
     fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Result<([f64; 3], [f64; 3]), EngineError> {        
         const MAX_TOTAL_THICKNESS_PERCENTAGE: f64 = 0.1; 
+        let [min, max] = geometry_report.get_bbox_extrema();
         
-        let bbox_min = [geometry_report.bbox.x_min, geometry_report.bbox.y_min, geometry_report.bbox.z_min];
-        let bbox_max = [geometry_report.bbox.x_max, geometry_report.bbox.y_max, geometry_report.bbox.z_max];
-        
+        let bbox_min = [min.x, min.y, min.z];
+        let bbox_max = [max.x, max.y, max.z];
+
         let bbox_length = [bbox_max[0] - bbox_min[0],
                             bbox_max[1] - bbox_min[1],
                             bbox_max[2] - bbox_min[2]];
@@ -213,7 +215,7 @@ mod tests {
 
         let topology = Topology::new(&mesh);
         
-        match GeometryReport::new(&mesh, topology) {
+        match GeometryReport::new(&mesh, &topology) {
             Ok(result) => result,
             Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
         }
@@ -240,7 +242,8 @@ mod tests {
         mesh.add_region(Region::new(&"region".to_string(), 0, 2));
 
         let topology = Topology::new(&mesh);
-        match GeometryReport::new(&mesh, topology) {
+
+        match GeometryReport::new(&mesh, &topology) {
             Ok(result) => result,
             Err(error) => panic!("Could not create the geometry report needed for the test: {error}")
         }

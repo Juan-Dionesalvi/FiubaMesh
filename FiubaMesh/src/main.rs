@@ -3,8 +3,10 @@ mod analysis;
 mod engine;
 mod generic_error;
 mod foam;
+mod meshing_queue;
+mod run_report;
 
-
+use crate::engine::program_inputs::ProgramInputs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -16,6 +18,8 @@ use crate::foam::runner::run_case;
 use crate::mesh::stl_parser::{StlParser};
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::engine::user_inputs::{UserInputs};
+use crate::meshing_queue::queue::queue_mesh;
+use crate::run_report::SnappyReport;
 use generic_error::GenericError;
 
 fn get_path_from_user_input() -> PathBuf {
@@ -36,7 +40,7 @@ fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), Generic
     }
 } 
 
-fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: Topology) -> Result<GeometryReport, GenericError> {
+fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: &Topology) -> Result<GeometryReport, GenericError> {
     println!("Creating geometry report");
     match GeometryReport::new(surface_mesh, topology) {
         Ok(report) => return Ok(report),
@@ -94,10 +98,17 @@ fn get_user_inputs() -> Result<UserInputs, GenericError> {
 
 fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, GenericError> {
     println!("Calculating mesher parameters");
-    match MesherParams::new(user_inputs, geometry_report) {
+    
+    let program_inputs = match ProgramInputs::new(Some(9_500_000), 4, false, None, None, None, None) {
+        Ok(inputs) => inputs,
+        Err(error) => return Err(GenericError::SystemFailureError(error.to_string())),
+    };
+    
+    match MesherParams::new(user_inputs, geometry_report, &program_inputs) {
         Ok(mesher_params) => return Ok(mesher_params),
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
     }
+    
 }
 
 fn print_mesher_params(mesher_params: &MesherParams) {
@@ -168,41 +179,90 @@ fn print_mesher_params(mesher_params: &MesherParams) {
     println!("==================================================================");
 }
 
-fn preguntar_mallado() -> Result<bool,GenericError> {
+fn ask_binary_option(question: &str) -> bool {
+    let prompt = format!("{} (y/n): ", question);
+
     loop {
-        let respuesta = read_line("¿Desea ejecutar OpenFOAM para generar la malla? (y/n): ")?;
-        match respuesta.to_lowercase().as_str() {
-            "y" => return Ok(true),
-            "n" => return Ok(false),
-            _ => println!("Respuesta inválida. Por favor, ingrese 'y' o 'n'."),
+        let answer = read_line(&prompt).expect("Error leyendo el input del usuario");
+
+        match answer.trim().to_lowercase().as_str() {
+            "y" => return true,
+            "n" => return false,
+            _ => println!("Respuesta inválida. Por favor ingrese 'y' o 'n'."),
         }
     }
 }
 
-fn main() -> Result<(), GenericError> {
-    let path = get_path_from_user_input();
-    
-    let (surface_mesh, topology, load_report) = parse_stl(&path)?;
+fn print_mesh_results() -> io::Result<()> {
+    let path = Path::new("case_openfoam/snappyHexMesh.log");
+    let report =  SnappyReport::get_log_information(path)?;
 
-    let geometry_report = create_geometry_report(&surface_mesh, topology)?;
-    
-    let user_inputs = get_user_inputs()?;
-
-    let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
-
-    print_mesher_params(&mesher_params);
-
-    let out_dir = PathBuf::from("./case_openfoam");
-    write_case(&mesher_params, &path, &out_dir, &surface_mesh)
-    .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
-
-    
-    if preguntar_mallado()? {
-        println!("Iniciando OpenFOAM...");
-        run_case(&out_dir)
-        .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
-    } else {
-        println!("Ejecución cancelada. Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
+    if let Some(finished_ok) = report.get_finished_ok() {
+        if finished_ok {
+            println!("El mallado finalizó exitosamente");
+        } else {
+            println!("El mallado no finalizó exitosamente");
+        }
     }
+
+    if let Some(total_time) = report.get_total_time() {
+        println!("El mallado duró: {} segundos", total_time);
+    }
+
+    if let Some(illegal_faces) = report.get_illegal_faces() {
+        println!("Hubo {} caras ilegales", illegal_faces);
+    }
+
+    if let Some(layers_report) = report.get_layers_report() {
+        println!("{:<10} {:<8} {:<7} {:<9} {}", "regiones", "caras", "capas", "espesor", "porcentaje del objetivo");
+        for patch in layers_report {
+            println!("{:<10} {:<8} {:<7} {:<9} {}",
+                patch.get_patch_name(),
+                patch.get_total_faces(),
+                patch.get_total_layers(),
+                patch.get_thickness_m(),
+                patch.get_thickness_pct()
+            )
+        }
+
+    }
+
+    Ok(())
+}
+
+fn main() -> Result<(), GenericError> {
+    if ask_binary_option("¿Desea ejecutar un mallado en cola?") {
+        queue_mesh();
+    } else {
+        let path = get_path_from_user_input();
+        
+        let (surface_mesh, topology, load_report) = parse_stl(&path)?;
+    
+        let geometry_report = create_geometry_report(&surface_mesh, &topology)?;
+        
+        let user_inputs = get_user_inputs()?;
+    
+        let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
+    
+        print_mesher_params(&mesher_params);
+    
+        let out_dir = PathBuf::from("./case_openfoam");
+        write_case(&mesher_params, &path, &out_dir, &surface_mesh)
+        .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
+    
+        drop(surface_mesh);
+        drop(topology);
+        drop(geometry_report);
+        
+        if ask_binary_option("¿Desea ejecutar OpenFOAM para generar la malla?") {
+            println!("Iniciando OpenFOAM...");
+            run_case(&out_dir)
+            .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
+            let _ = print_mesh_results();
+        } else {
+            println!("Ejecución cancelada. Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
+        }
+    }
+
     Ok(())
 }

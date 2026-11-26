@@ -118,7 +118,7 @@ mod tests {
         mesh.add_region(Region::new(&String::from(CUBE_1), 0, 6));
         mesh.add_region(Region::new(&String::from(CUBE_2), 6, 12));
 
-        GeometryReport::new(&mesh, topology)
+        GeometryReport::new(&mesh, &topology)
             .expect("Error produced when creating the GeometryReport")
     }
 

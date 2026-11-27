@@ -207,9 +207,9 @@ mod tests {
                 assert!(dist.median() == 4999.0);
                 assert!(dist.min() == 0.0);
                 assert!(dist.max() == 9999.0);
-                assert!(dist.quantile(10).unwrap() == 999.0);
-                assert!(dist.quantile(25).unwrap() == 2499.0);
-                assert!(dist.quantile(70).unwrap() == 6999.0);
+                assert!(dist.quantile(10) == Ok(999.0));
+                assert!(dist.quantile(25) == Ok(2499.0));
+                assert!(dist.quantile(70) == Ok(6999.0));
                 assert!(dist.fraction_below(7900.0) == 79);
             },
             Err(_) => panic!("Error while instancing the distribution")

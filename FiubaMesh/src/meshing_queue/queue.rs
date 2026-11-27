@@ -1,17 +1,17 @@
 use std::path::{Path, PathBuf};
 use std::{io, fs};
-use std::io::Write;
+use std::io::{Error, Write};
 
 use crate::foam::runner::run_case;
 
-fn get_path_from_user_input() -> PathBuf {
+fn get_path_from_user_input() -> Result<PathBuf, Error> {
     print!("Ingrese la ruta de la carpeta con las subcarpetas de configuracion: ");
     let _ = io::stdout().flush();
 
     let mut input = String::new();
-    io::stdin().read_line(&mut input).unwrap();
+    io::stdin().read_line(&mut input)?;
 
-    PathBuf::from(input.trim())
+    Ok(PathBuf::from(input.trim()))
 }
 
 fn process_directories(path: &Path) -> io::Result<()> {
@@ -47,7 +47,13 @@ fn process_directories(path: &Path) -> io::Result<()> {
 }
 
 pub fn queue_mesh() -> io::Result<()> {
-    let path = get_path_from_user_input();
+    let path = match get_path_from_user_input() {
+        Ok(path) => path,
+        Err(e) => {
+            eprintln!("{}: {}", "Algo salio mal, no se pudo leer el stdin: ", e.to_string());
+            return Ok(()); //temporal, esta porción de codigo deberia ser eliminada al integrar GUI
+        },
+    };
 
     if let Err(e) = process_directories(&path) {
         eprintln!("{}: {}", "Algo salio mal, no se pudo leer el directorio: ", e.to_string());

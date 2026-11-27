@@ -133,7 +133,7 @@ mod tests {
         let n2 = Point::new(0.0, 0.0, 1.0); 
         let curvature = calculate_neighbor_curvature(c1, c2, n1, n2);
 
-        assert_eq!(curvature.unwrap(), 0.0);
+        assert_eq!(curvature, Some(0.0));
     }
 
     #[test]
@@ -146,7 +146,7 @@ mod tests {
 
         let curvature = calculate_neighbor_curvature(c1, c2, n1, n2);
 
-        assert_eq!(curvature.unwrap(), 45.0);
+        assert_eq!(curvature, Some(45.0));
     }
 
     fn create_flat_mesh() -> (Vec<Point>, Vec<[u32; 3]>, Topology) {
@@ -166,7 +166,9 @@ mod tests {
             mesh.add_vertex(*v);
         }
         for t in &triangles {
-            mesh.add_triangle(*t).unwrap();
+            if let Err(e) = mesh.add_triangle(*t) {
+                panic!("No se pudo agregar el triangulo, {e}");
+            }
         }
         let topology = Topology::new(&mesh);
 
@@ -209,7 +211,9 @@ mod tests {
             mesh.add_vertex(*v);
         }
         for t in &triangles {
-            mesh.add_triangle(*t).unwrap();
+            if let Err(e) = mesh.add_triangle(*t) {
+                panic!("No se pudo agregar el triangulo, {e}");
+            }
         }
         let topology = Topology::new(&mesh);
 

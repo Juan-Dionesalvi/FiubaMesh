@@ -32,9 +32,9 @@ impl RegionParams {
     // Creates a new struct with the parameters for the stl regions
     pub fn new(name: String, min_level: usize, max_level: usize, n_layers: usize) -> Result<RegionParams, EngineError> {
         if min_level > max_level {
-            return Err(EngineError::InvalidRefinementLevels.into());
+            return Err(EngineError::InvalidRefinementLevels);
         } else if n_layers < 1 {
-            return Err(EngineError::InvalidAmountOfLayers.into());
+            return Err(EngineError::InvalidAmountOfLayers);
         }
         
         Ok(RegionParams { name, min_level, max_level, n_layers })
@@ -47,7 +47,7 @@ impl RegionParams {
         let base_cell_size = base_cell_size.ensure_positive_finite("Base cell size")?;
         
         if n_layers < 1 {
-            return Err(EngineError::InvalidAmountOfLayers.into());
+            return Err(EngineError::InvalidAmountOfLayers);
         }
         
         if use_fewer_cells {
@@ -155,19 +155,19 @@ impl RegionParams {
             (Self::HIGH_QUANTILE, Self::SMALL_QUANTILE) 
         };
         
-        if let Some(curvature) = Self::get_quantile(geometry_report.get_curvature_distribution_in_region(&region_name), curvature_quantile) {
+        if let Some(curvature) = Self::get_quantile(geometry_report.get_curvature_distribution_in_region(region_name), curvature_quantile) {
             (desired_cell_size, updated) = Self::update_cell_size_with_min(desired_cell_size, updated, 90.0 / (curvature * Self::CELLS_PER_90_DEGREES));
         }
         
-        if let Some(thickness) = Self::get_quantile_for_thickness_or_gap(geometry_report.get_thickness_distribution_in_region(&region_name), thickness_gap_edge_quantile) {
+        if let Some(thickness) = Self::get_quantile_for_thickness_or_gap(geometry_report.get_thickness_distribution_in_region(region_name), thickness_gap_edge_quantile) {
             (desired_cell_size, updated) = Self::update_cell_size_with_min(desired_cell_size, updated, thickness / Self::CELLS_TO_RESOLVE_THICKNESS);    
         }
         
-        if let Some(gap) = Self::get_quantile_for_thickness_or_gap(geometry_report.get_gap_distribution_in_region(&region_name), thickness_gap_edge_quantile) {
+        if let Some(gap) = Self::get_quantile_for_thickness_or_gap(geometry_report.get_gap_distribution_in_region(region_name), thickness_gap_edge_quantile) {
             (desired_cell_size, updated) = Self::update_cell_size_with_min(desired_cell_size, updated, gap / Self::CELLS_TO_RESOLVE_GAPS);    
         }
         
-        if let Some(edge_length) = Self::get_quantile(geometry_report.get_edge_length_distribution_in_region(&region_name), thickness_gap_edge_quantile) {
+        if let Some(edge_length) = Self::get_quantile(geometry_report.get_edge_length_distribution_in_region(region_name), thickness_gap_edge_quantile) {
             desired_cell_size = desired_cell_size.max(edge_length);
             updated = true;
         }
@@ -190,30 +190,24 @@ impl RegionParams {
     // Returns the quantile wanted from the distribution received, enclosed in an Option
     // If it can not get the quantile, returns None
     fn get_quantile(distribution_received: Result<&Distribution, AnalysisError>, quantile: usize) -> Option<f64> {
-        return match distribution_received {
+        match distribution_received {
                 Ok(distribution) => {
-                    let quantile = match distribution.quantile(quantile) {
-                        Ok(result) => Some(result),
-                        Err(_) => None,
-                    };
-                    quantile
+                    
+                    distribution.quantile(quantile).ok()
                 },
                 Err(_) => None,
-        };
+        }
     }
     
     // Same as get_quantile but takes into consideration that the thickness and gap distributions can be None
     fn get_quantile_for_thickness_or_gap(distribution_received: Result<Option<&Distribution>, AnalysisError>, quantile: usize) -> Option<f64> {
-        return match distribution_received {
+        match distribution_received {
                 Ok(distribution) => {
-                    let quantile = match distribution?.quantile(quantile) {
-                        Ok(result) => Some(result),
-                        Err(_) => None,
-                    };
-                    quantile
+                    
+                    distribution?.quantile(quantile).ok()
                 },
                 Err(_) => None,
-        };
+        }
     }
     
     pub fn get_name(&self) -> &str {

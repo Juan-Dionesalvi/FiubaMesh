@@ -23,14 +23,14 @@ impl UserInputs {
         let initial_layer_thickness_given = initial_layer_thickness_given.ensure_positive_finite("Initial layer thickness")?;
         
         if n_layers < 1 {
-            return Err(EngineError::InvalidAmountOfLayers.into());
+            return Err(EngineError::InvalidAmountOfLayers);
         } else if expansion_ratio <= 1.0 {
             return Err(EngineError::ValueSmallerThan("ratio de expansion".into(), "1".into()));
         }
         
         let (initial_layer_thickness, final_layer_thickness) = match (initial_layer_thickness_given, final_layer_thickness_given) {
-            (Some(_), Some(_)) => return Err(EngineError::InvalidLayerInputs.into()),
-            (None, None) => return Err(EngineError::InvalidLayerInputs.into()),
+            (Some(_), Some(_)) => return Err(EngineError::InvalidLayerInputs),
+            (None, None) => return Err(EngineError::InvalidLayerInputs),
             
             (Some(initial_thickness), _) => (
                 initial_thickness, 

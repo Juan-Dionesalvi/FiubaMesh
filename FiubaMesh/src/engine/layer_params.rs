@@ -30,7 +30,7 @@ impl LayerParams {
         if expansion_ratio <= 1.0 {
             return Err(EngineError::ValueSmallerThan("ratio de expansion".into(), "1".into()));
         } else if feature_angle > Self::MAX_FEATURE_ANGLE {
-            return Err(EngineError::InvalidFeatureAngle.into());
+            return Err(EngineError::InvalidFeatureAngle);
         }
         
         let min_thickness = Self::MIN_THICKNESS_FRACTION * initial_layer_thickness;

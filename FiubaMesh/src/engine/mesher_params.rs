@@ -41,7 +41,7 @@ impl MesherParams {
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
-        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, domain_params.get_base_cell_size(), domain_params.get_max_refinement_level(), n_layers as usize, program_inputs.uses_fewer_cells(), geometry_report)?;
+        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, domain_params.get_base_cell_size(), domain_params.get_max_refinement_level(), n_layers, program_inputs.uses_fewer_cells(), geometry_report)?;
         
         Ok(MesherParams {
             domain: Domain {
@@ -49,7 +49,7 @@ impl MesherParams {
                 n_cells: domain_params.get_n_cells(),
             },
             
-            included_angle: threshold as usize,
+            included_angle: threshold,
             
             castellated: CastellatedParams::new(domain_params.get_domain_min(), bbox_min, domain_params.get_base_cell_size(), domain_params.get_n_cells_between_levels(), program_inputs, threshold, domain_params.get_max_refinement_level(), Self::get_min_refinement_level(&regions))?,
             
@@ -202,9 +202,9 @@ impl MesherParams {
         let min_length = bbox_length[0].min(bbox_length[1]).min(bbox_length[2]);
         
         if bbox_length.iter().any(|&length| length <= 0.0) {
-            return Err(EngineError::EmptyBoundingBox.into());
+            return Err(EngineError::EmptyBoundingBox);
         } else if total_thickness > MAX_TOTAL_THICKNESS_PERCENTAGE * min_length {
-            return Err(EngineError::InvalidTotalThickness((MAX_TOTAL_THICKNESS_PERCENTAGE).into()));
+            return Err(EngineError::InvalidTotalThickness(MAX_TOTAL_THICKNESS_PERCENTAGE));
         }
         
         Ok((bbox_min, bbox_max))

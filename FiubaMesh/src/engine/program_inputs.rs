@@ -63,8 +63,8 @@ impl ProgramInputs {
         };
         
         for point in domain_points {
-            for axis_index in 0..3 {
-                if !point[axis_index].is_finite() {
+            for coordinate in point {
+                if !coordinate.is_finite() {
                     return Err(EngineError::NonFiniteFloat("Los puntos del dominio".into()));
                 }
             }
@@ -186,13 +186,13 @@ mod tests {
     #[test]
     fn can_not_create_with_non_finite_domain_points() {
         let mut domain_nan = [[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]];
-        domain_nan[3][1] = f64::NAN;
+        domain_nan[0][1] = f64::NAN;
 
         let res_nan = ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, Some(domain_nan));
         assert!(matches!(res_nan, Err(EngineError::NonFiniteFloat(..))));
 
         let mut domain_inf = [[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]];
-        domain_inf[5][2] = f64::INFINITY;
+        domain_inf[1][2] = f64::INFINITY;
 
         let res_inf = ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, Some(domain_inf));
         assert!(matches!(res_inf, Err(EngineError::NonFiniteFloat(..))));

@@ -31,7 +31,7 @@ impl CastellatedParams {
         let inside_point = match Self::get_inside_point_priv(domain_min, base_cell_size, bbox_min) {
             Some(point) => point,
             None => {
-                return Err(EngineError::SmallDomainMargin.into());
+                return Err(EngineError::SmallDomainMargin);
             }
         };
         
@@ -52,7 +52,7 @@ impl CastellatedParams {
         base_cell_size.ensure_positive_finite("Base cell size")?;
         
         if min_level > features_level {
-            return Err(EngineError::InvalidRefinementLevels.into());
+            return Err(EngineError::InvalidRefinementLevels);
         }
         
         if n_cells_between_levels < 1 {
@@ -68,7 +68,7 @@ impl CastellatedParams {
         }
         
         if resolve_feature_angle > Self::MAX_RESOLVE_FEATURE_ANGLE {
-            return Err(EngineError::InvalidFeatureAngle.into());
+            return Err(EngineError::InvalidFeatureAngle);
         }
         
         Ok(base_cell_size)

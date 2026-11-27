@@ -4,8 +4,8 @@ use crate::analysis::geometry_report::GeometryReport;
 // Takes each bin and calculates the variance between the groups created from it
 // Returns the bin that yields the biggest variance
 pub fn get_otsu_threshold(geometry_report: &GeometryReport) -> usize {
-    let total_sum: f64 = get_total_sum(&geometry_report);
-    let total_weighted_sum = get_total_weighted_sum(&geometry_report);
+    let total_sum: f64 = get_total_sum(geometry_report);
+    let total_weighted_sum = get_total_weighted_sum(geometry_report);
     
     let mut inferior_group_weight: f64 = 0.0;
     let mut inferior_group_weighted_sum: f64 = 0.0;

@@ -68,12 +68,12 @@ impl DomainParams {
                 
                 let max_refinement_level = Self::calculate_max_refinement_level(base_cell_size, given_refined_cell_size, refined_cell_size);
                 
-                return Ok((domain_min, domain_max, n_cells, base_cell_size, max_refinement_level));
+                Ok((domain_min, domain_max, n_cells, base_cell_size, max_refinement_level))
             }, 
             None => {
-                return Self::build_domain_from_refined_cell_size(domain_min, domain_max, Self::get_axes_lengths(bbox_min, bbox_max), refined_cell_size, n_layers, stl_area, max_cells, n_cells_between_levels, program_inputs.get_min_cells_at_bbox_axis());
+                Self::build_domain_from_refined_cell_size(domain_min, domain_max, Self::get_axes_lengths(bbox_min, bbox_max), refined_cell_size, n_layers, stl_area, max_cells, n_cells_between_levels, program_inputs.get_min_cells_at_bbox_axis())
             },
-        };
+        }
     }
     
     // Ensures the struct parameters are valid
@@ -87,12 +87,12 @@ impl DomainParams {
             }
             
             if bbox_max[axis] < bbox_min[axis] || bbox_max[axis] - bbox_min[axis] <= 0.0 {
-                return Err(EngineError::EmptyBoundingBox.into());
+                return Err(EngineError::EmptyBoundingBox);
             }   
         }
         
         if n_layers < 1 {
-            return Err(EngineError::InvalidAmountOfLayers.into());
+            return Err(EngineError::InvalidAmountOfLayers);
         } else if max_cells < 1 {
             return Err(EngineError::ValueSmallerThan("límite de celdas".into(), "0".into()));
         }
@@ -135,7 +135,7 @@ impl DomainParams {
         let min_cell_size_allowed = Self::get_min_cell_size_allowed(n_layers, max_cells, geometry_report.get_total_area(), total_thickness, min_cell_size_in_regions);
         
         if program_inputs.get_refined_cell_size().is_some_and(|wanted_size| wanted_size < min_cell_size_allowed) {
-            return Err(EngineError::InvalidRefinedCellSize.into());
+            return Err(EngineError::InvalidRefinedCellSize);
         }
         
         let wanted_refined_cell_size = match program_inputs.get_refined_cell_size() {
@@ -248,7 +248,7 @@ impl DomainParams {
             
             if total_cells > (max_cells as f64) * TOTAL_CELLS_PERCENTAGE {
                 if refinement_level == Self::MAX_REFINEMENT {
-                    return Err(EngineError::InsufficientAmountOfCells.into());
+                    return Err(EngineError::InsufficientAmountOfCells);
                 }
                 
                 continue;

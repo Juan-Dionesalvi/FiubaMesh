@@ -29,11 +29,11 @@ impl ProgramInputs {
         };
         
         if max_global_cells < 1 {
-            return Err(EngineError::InvalidAmountOfCells.into());
+            return Err(EngineError::ValueSmallerThan("maximum amount of cells".into(), "0".into()));
         } else if n_cpus < 1 {
-            return Err(EngineError::InvalidAmountOfCpus.into());
+            return Err(EngineError::ValueSmallerThan("amount of cpus".into(), "0".into()));
         } else if min_cells_at_bbox_axis.is_some_and(|cells| cells < 1) {
-            return Err(EngineError::InvalidCellsAtBboxAxis.into());
+            return Err(EngineError::ValueSmallerThan("minimum amount of cells at any bounding box axis".into(), "0".into()));
         }
         
         let (domain_min, domain_max) = Self::get_domain_values(domain)?;
@@ -128,10 +128,8 @@ mod tests {
 
     #[test]
     fn program_inputs_uses_default_values_when_options_are_none() {
-        let inputs = match ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, None) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}")
-        };
+        let inputs = ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, None)
+            .expect("Could not create the program inputs needed for the test");
 
         assert_eq!(inputs.get_max_global_cells(), ProgramInputs::DEFAULT_MAX_GLOBAL_CELLS);
         assert!(inputs.get_max_local_cells() <= inputs.get_max_global_cells());
@@ -147,10 +145,8 @@ mod tests {
     fn program_inputs_stores_explicit_values_and_domain_bounds() {
         let domain = create_valid_domain([-5.0, -2.0, -1.0], [10.0, 8.0, 6.0]);
 
-        let inputs = match ProgramInputs::new(Some(2_000_000), 2, true, Some(15), Some(1.0), Some(0.125), Some(domain)) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}")
-        };
+        let inputs = ProgramInputs::new(Some(2_000_000), 2, true, Some(15), Some(1.0), Some(0.125), Some(domain))
+            .expect("Could not create the program inputs needed for the test");
         
         assert_eq!(inputs.get_max_global_cells(), 2_000_000);
         assert!(inputs.get_max_local_cells() <= inputs.get_max_global_cells());
@@ -174,19 +170,19 @@ mod tests {
     #[test]
     fn can_not_create_with_zero_max_global_cells() {
         let result = ProgramInputs::new(Some(0), VALID_N_CPUS, false, None, None, None, None);
-        assert!(matches!(result, Err(EngineError::InvalidAmountOfCells)));
+        assert!(matches!(result, Err(EngineError::ValueSmallerThan(..))));
     }
 
     #[test]
     fn can_not_create_with_zero_cpus() {
         let result = ProgramInputs::new(None, 0, false, None, None, None, None);
-        assert!(matches!(result, Err(EngineError::InvalidAmountOfCpus)));
+        assert!(matches!(result, Err(EngineError::ValueSmallerThan(..))));
     }
 
     #[test]
     fn can_not_create_with_zero_min_cells_at_bbox_axis() {
         let result = ProgramInputs::new(None, VALID_N_CPUS, false, Some(0), None, None, None);
-        assert!(matches!(result, Err(EngineError::InvalidCellsAtBboxAxis)));
+        assert!(matches!(result, Err(EngineError::ValueSmallerThan(..))));
     }
 
     #[test]

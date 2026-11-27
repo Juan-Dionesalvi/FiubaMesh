@@ -28,7 +28,7 @@ impl LayerParams {
         let initial_layer_thickness = initial_layer_thickness.ensure_positive_finite("Initial layer thickness")?;
        
         if expansion_ratio <= 1.0 {
-            return Err(EngineError::InvalidExpansionRatio.into());
+            return Err(EngineError::ValueSmallerThan("expansion ratio".into(), "1".into()));
         } else if feature_angle > Self::MAX_FEATURE_ANGLE {
             return Err(EngineError::InvalidFeatureAngle.into());
         }
@@ -78,10 +78,8 @@ mod tests {
     
     #[test]
     fn layer_params_gets_successfully_created() {
-        let layer_params = match LayerParams::new(EXPANSION_RATIO, FINAL_LAYER_THICKNESS, INITIAL_LAYER_THICKNESS, FEATURE_ANGLE) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the layer params needed for the tests: {error}"),
-        };
+        let layer_params = LayerParams::new(EXPANSION_RATIO, FINAL_LAYER_THICKNESS, INITIAL_LAYER_THICKNESS, FEATURE_ANGLE)
+            .expect("Could create the layer params needed for the test");
         
         let expansion = layer_params.get_expansion_ratio();
         let final_thickness = layer_params.get_final_layer_thickness();

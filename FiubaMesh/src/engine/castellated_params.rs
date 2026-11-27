@@ -56,7 +56,7 @@ impl CastellatedParams {
         }
         
         if n_cells_between_levels < 1 {
-            return Err(EngineError::InvalidNCellsBetweenLevels.into());
+            return Err(EngineError::ValueSmallerThan("amount of cells between levels".into(), "0".into()));
         }
         
         for axis in domain_min {
@@ -143,17 +143,15 @@ mod tests {
     const VALID_MIN_REFINEMENT_LEVEL: usize = 3;
 
     fn create_valid_program_inputs() -> ProgramInputs {
-        match ProgramInputs::new(Some(VALID_MAX_GLOBAL_CELLS), VALID_N_CPUS, false, None, None, None, None) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
-        }
+        ProgramInputs::new(Some(VALID_MAX_GLOBAL_CELLS), VALID_N_CPUS, false, None, None, None, None)
+            .expect("Could create the program inputs needed for the test")
     }
 
     #[test]
     fn castellated_params_gets_successfully_created() {
         let program_inputs = create_valid_program_inputs();
 
-        let castellated_params = match CastellatedParams::new(
+        let castellated_params = CastellatedParams::new(
             VALID_DOMAIN_MIN,
             VALID_BBOX_MIN,
             VALID_BASE_CELL_SIZE,
@@ -161,10 +159,8 @@ mod tests {
             &program_inputs,
             VALID_FEATURE_ANGLE,
             VALID_FEATURES_LEVEL,
-            VALID_MIN_REFINEMENT_LEVEL) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the castellated params needed for the test: {error}"),
-        };
+            VALID_MIN_REFINEMENT_LEVEL
+            ).expect("Could create the castellated params needed for the test");
     
         
         let expected_coordinate = 0.0 + (1.0 + 1.0 / 3.0) * 1.0;
@@ -286,7 +282,7 @@ mod tests {
             VALID_MIN_REFINEMENT_LEVEL,
         );
 
-        assert!(matches!(result, Err(EngineError::InvalidNCellsBetweenLevels)));
+        assert!(matches!(result, Err(EngineError::ValueSmallerThan(..))));
     }
 
     #[test]

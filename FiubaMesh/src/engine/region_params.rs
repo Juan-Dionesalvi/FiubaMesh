@@ -271,28 +271,22 @@ mod tests {
         }
 
         for triangle in triangles {
-            match mesh.add_triangle(triangle) {
-                Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-                _ => {}
-            };
+            mesh.add_triangle(triangle)
+            .expect("Could add the triangle needed for the test");
         }
 
         mesh.add_region(Region::new(&String::from("region"), 0, 6));
 
         let topology = Topology::new(&mesh);
         
-        match GeometryReport::new(&mesh, &topology) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
-        }
+        GeometryReport::new(&mesh, &topology)
+            .expect("Could create the geometry report needed for the test")
     }
 
     #[test]
     fn region_params_gets_successfully_created() {
-        let params = match RegionParams::new(String::from("region"), VALID_MIN_LEVEL, VALID_MAX_LEVEL, VALID_N_LAYERS) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the region params needed for the test: {error}"),
-        };
+        let params = RegionParams::new(String::from("region"), VALID_MIN_LEVEL, VALID_MAX_LEVEL, VALID_N_LAYERS)
+            .expect("Could not create the region params needed for the test");
 
         assert_eq!(params.get_name(), "region");
         assert_eq!(params.get_min_level(), VALID_MIN_LEVEL);
@@ -304,7 +298,7 @@ mod tests {
     fn region_params_from_geometry_report_maximum_quality_mode() {
         let report = create_geometry_report_with_unitary_cube();
 
-        let regions = match RegionParams::create_regions_from_geometry_report(
+        let regions = RegionParams::create_regions_from_geometry_report(
             VALID_FINAL_LAYER_THICKNESS,
             VALID_TOTAL_THICKNESS,
             VALID_BASE_CELL_SIZE,
@@ -312,10 +306,7 @@ mod tests {
             VALID_N_LAYERS,
             false,
             &report,
-        ) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the region params needed for the test: {error}"),
-        };
+        ).expect("Could not create the region params needed for the test");
 
         assert_eq!(regions.len(), 1);
         assert_eq!(regions[0].get_name(), "region");
@@ -328,7 +319,7 @@ mod tests {
     fn region_params_from_geometry_report_fewer_cells_mode() {
         let report = create_geometry_report_with_unitary_cube();
 
-        let regions = match RegionParams::create_regions_from_geometry_report(
+        let regions = RegionParams::create_regions_from_geometry_report(
             VALID_FINAL_LAYER_THICKNESS,
             VALID_TOTAL_THICKNESS,
             VALID_BASE_CELL_SIZE,
@@ -336,10 +327,7 @@ mod tests {
             VALID_N_LAYERS,
             true,
             &report,
-        ) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the region params needed for the test: {error}"),
-        };
+        ).expect("Could not create the region params needed for the test");
 
         assert_eq!(regions.len(), 1);
         assert_eq!(regions[0].get_name(), "region");

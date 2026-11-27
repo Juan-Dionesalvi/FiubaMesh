@@ -201,15 +201,11 @@ mod tests {
         let point_c = mesh.add_vertex(Point::new(min[0], max[1], max[2]));
         let point_d = mesh.add_vertex(Point::new(max[0], max[1], max[2]));
 
-        match mesh.add_triangle([point_a, point_b, point_c]) {
-            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-            _ => {}
-        };
+        mesh.add_triangle([point_a, point_b, point_c])
+            .expect("Could add the triangle needed for the test");
         
-        match mesh.add_triangle([point_b, point_a, point_d]) {
-            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-            _ => {}
-        };
+        mesh.add_triangle([point_b, point_a, point_d])
+            .expect("Could add the triangle needed for the test");
         
         mesh.add_region(Region::new(&"region".to_string(), 0, 2));
 
@@ -229,40 +225,30 @@ mod tests {
         let point_c = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
         let point_d = mesh.add_vertex(Point::new(0.0, 1.0, 1.0));
 
-        match mesh.add_triangle([point_a, point_b, point_c]) {
-            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-            _ => {}
-        };
+        mesh.add_triangle([point_a, point_b, point_c])
+            .expect("Could add the triangle needed for the test");
         
-        match mesh.add_triangle([point_b, point_a, point_d]) {
-            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-            _ => {}
-        };
+        mesh.add_triangle([point_b, point_a, point_d])
+            .expect("Could add the triangle needed for the test");
         
         mesh.add_region(Region::new(&"region".to_string(), 0, 2));
 
         let topology = Topology::new(&mesh);
 
-        match GeometryReport::new(&mesh, &topology) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the geometry report needed for the test: {error}")
-        }
+        GeometryReport::new(&mesh, &topology)
+            .expect("Could create the geometry report needed for the test")
     }
 
     #[test]
     fn mesher_params_get_successfully_created() {
-        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
-        };
+        let user_inputs = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO)
+            .expect("Could create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
 
-        let mesher_params = match MesherParams::new(&user_inputs, &geometry_report, &program_inputs) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the mesher params needed for the test: {error}"),
-        };
+        let mesher_params = MesherParams::new(&user_inputs, &geometry_report, &program_inputs)
+            .expect("Could create the mesher params needed for the test");
 
         assert_eq!(mesher_params.domain.vertices.len(), 8);
         assert!(mesher_params.included_angle >= MesherParams::MIN_RESOLVE_FEATURE_ANGLE);
@@ -277,18 +263,14 @@ mod tests {
 
     #[test]
     fn mesher_params_get_successfully_created_using_fewer_cells() {
-        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
-        };
+        let user_inputs = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO)
+            .expect("Could create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(true);
 
-        let mesher_params = match MesherParams::new(&user_inputs, &geometry_report, &program_inputs) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the mesher params needed for the test: {error}"),  
-        };
+        let mesher_params = MesherParams::new(&user_inputs, &geometry_report, &program_inputs)
+            .expect("Could create the mesher params needed for the test");
 
         assert_eq!(mesher_params.regions.len(), 1);
         assert!(
@@ -302,17 +284,14 @@ mod tests {
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
 
-        let mesher_params = match MesherParams::with_automatic_inputs(
+        let mesher_params = MesherParams::with_automatic_inputs(
             1_000_000.0,
             0.002,
             1.0,
             0.8,
             &geometry_report,
             &program_inputs,
-        ) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the mesher params needed for the test: {error}"),  
-        };
+        ).expect("Could create the mesher params needed for the test");
 
         assert_eq!(mesher_params.domain.vertices.len(), 8);
         assert!(mesher_params.domain.n_cells.iter().all(|&cells| cells > 0));
@@ -324,17 +303,14 @@ mod tests {
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
 
-        let mesher_params = match MesherParams::with_automatic_inputs(
+        let mesher_params = MesherParams::with_automatic_inputs(
             1_000_000.0,
             1e-4,
             1.0,
             0.8,
             &geometry_report,
             &program_inputs,
-        ) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the mesher params needed for the test: {error}"),  
-        };
+        ).expect("Could create the mesher params needed for the test");
 
         assert_eq!(mesher_params.regions.len(), 1);
         assert!(mesher_params.regions[0].get_n_layers() > 1);
@@ -363,10 +339,8 @@ mod tests {
 
     #[test]
     fn can_not_create_with_an_empty_bounding_box() {
-        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
-        };
+        let user_inputs = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO)
+            .expect("Could create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report_with_empty_bounding_box();
         let program_inputs = create_valid_program_inputs(false);
@@ -377,10 +351,8 @@ mod tests {
 
     #[test]
     fn can_not_create_with_invalid_total_thickness() {
-        let user_inputs = match UserInputs::new(Some(0.2), None, 10, 1.5) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
-        };
+        let user_inputs = UserInputs::new(Some(0.2), None, 10, 1.5)
+            .expect("Could create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);

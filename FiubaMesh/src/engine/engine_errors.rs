@@ -8,17 +8,14 @@ pub enum EngineError {
     SmallDomainMargin,
     NonPositiveFiniteFloat(String),
     NonFiniteFloat(String),
+    ValueSmallerThan(String, String),
     InvalidAmountOfLayers,
-    InvalidExpansionRatio,
     InvalidLayerInputs,
     InvalidFeatureAngle,
-    InvalidAmountOfCells,
-    InvalidAmountOfCpus,
     InvalidRefinedCellSize,
-    InvalidNCellsBetweenLevels,
     InsufficientAmountOfCells,
     InvalidRefinementLevels,
-    InvalidCellsAtBboxAxis,
+    
 }
  
 impl fmt::Display for EngineError {
@@ -42,29 +39,17 @@ impl fmt::Display for EngineError {
             EngineError::InvalidAmountOfLayers => {
                 write!(f, "There must be at least one layer")
             }
-            EngineError::InvalidExpansionRatio => {
-                write!(f, "The expansion ratio must be greater than 1")
-            }
             EngineError::InvalidLayerInputs => {
                 write!(f, "Either the initial or final layer thickness must be specified")
             }
             EngineError::InvalidFeatureAngle => {
                 write!(f, "The feature angle must be between 0 and 180 degrees")
             }
-            EngineError::InvalidAmountOfCells => {
-                write!(f, "The amount of cells must be greater than 1")
-            }
-            EngineError::InvalidAmountOfCpus => {
-                write!(f, "The amount of cpus must be greater than 1")
-            }
-            EngineError::InvalidCellsAtBboxAxis => {
-                write!(f, "The minimum amount of cells at any bounding box axis must be greater than 1")
+            EngineError::ValueSmallerThan(value_name, minimum_allowed) => {
+                write!(f, "The {} must be greater than {}", value_name, minimum_allowed)
             }
             EngineError::InvalidRefinedCellSize => {
                 write!(f, "It is not possible to mesh with the specified refined cell size, consider increasing the maximum amount of cells allowed")
-            }
-            EngineError::InvalidNCellsBetweenLevels => {
-                write!(f, "The amount of cells between levels must be greater than 1")
             }
             EngineError::InsufficientAmountOfCells => {
                 write!(f, "Could not find a configuration for the given cell budget, consider increasing the maximum amount of cells allowed")

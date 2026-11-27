@@ -89,7 +89,7 @@ impl DomainParams {
         if n_layers < 1 {
             return Err(EngineError::InvalidAmountOfLayers.into());
         } else if max_cells < 1 {
-            return Err(EngineError::InvalidAmountOfCells.into());
+            return Err(EngineError::ValueSmallerThan("amount of cells".into(), "0".into()));
         }
         
         Ok(0)
@@ -201,13 +201,13 @@ impl DomainParams {
     }
 
     fn get_total_cells_estimate(base_cell_size: f64, refined_cell_size: f64, stl_area: f64, domain_volume: f64, n_layers: usize, n_cells_between_levels: usize) -> f64 {
-        let aproximate_layer_coverage = 0.92;
+        const APROXIMATE_LAYER_COVERAGE: f64 = 0.92;
         
         let base_cells = domain_volume / base_cell_size.powi(3);
         let surface_faces = stl_area / refined_cell_size.powi(2);
         
         let refinement_cells = Self::get_refinement_cells(refined_cell_size, base_cell_size, stl_area, n_cells_between_levels);
-        let layer_cells = (n_layers as f64) * aproximate_layer_coverage * surface_faces;
+        let layer_cells = (n_layers as f64) * surface_faces * APROXIMATE_LAYER_COVERAGE;
         
         base_cells + layer_cells + refinement_cells
     }
@@ -219,7 +219,7 @@ impl DomainParams {
     // Produces the characteristics of the domain, based on a particular refined cell size
     // It chooses the best option by rewarding a higher level of refinement, whilst punishing low cell definition at any bounding box axis
     fn build_domain_from_refined_cell_size(domain_min: [f64; 3], domain_max: [f64; 3], bbox_length: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64, max_cells: usize, n_cells_between_levels: usize, min_cells_at_bbox_axis: Option<usize>) -> Result<([f64; 3], [f64; 3], [usize;3], f64, usize), EngineError> {
-        const TOTAL_CELLS_PERCENTAGE: f64 = 0.97;
+        const TOTAL_CELLS_PERCENTAGE: f64 = 0.95;
         
         let mut optimal_score = f64::NEG_INFINITY;
         let mut optimal_n_cells: [usize; 3] = [0, 0, 0];
@@ -360,10 +360,8 @@ mod tests {
     const VALID_MAX_CELLS: usize = 4_000_000;
 
     fn create_default_program_inputs() -> ProgramInputs {
-        match ProgramInputs::new(Some(VALID_MAX_CELLS), 4, false, None, None, None, None) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
-        }
+        ProgramInputs::new(Some(VALID_MAX_CELLS), 4, false, None, None, None, None)
+        .expect("Could not create the program inputs needed for the test")
     }
 
     fn create_geometry_report(min: [f64; 3], max: [f64; 3]) -> GeometryReport {
@@ -374,24 +372,18 @@ mod tests {
         let point_c = mesh.add_vertex(Point::new(min[0], max[1], max[2]));
         let point_d = mesh.add_vertex(Point::new(max[0], max[1], max[2]));
 
-        match mesh.add_triangle([point_a, point_b, point_c]) {
-            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-            _ => {}
-        };
+        mesh.add_triangle([point_a, point_b, point_c])
+            .expect("Could add the triangle needed for the test");
 
-        match mesh.add_triangle([point_b, point_a, point_d]) {
-            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-            _ => {}
-        };
+        mesh.add_triangle([point_b, point_a, point_d])
+            .expect("Could add the triangle needed for the test");
 
         mesh.add_region(Region::new(&"region".to_string(), 0, 2));
 
         let topology = Topology::new(&mesh);
 
-        match GeometryReport::new(&mesh, &topology) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the geometry report needed for the test: {error}"),
-        }
+        GeometryReport::new(&mesh, &topology)
+            .expect("Could create the geometry report needed for the test")
     }
 
     fn create_domain_vertices(min: [f64; 3], max: [f64; 3]) -> [[f64; 3]; 8] {
@@ -412,7 +404,7 @@ mod tests {
         let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
         let program_inputs = create_default_program_inputs();
 
-        let params = match DomainParams::new(
+        let params = DomainParams::new(
             VALID_FINAL_THICKNESS,
             VALID_TOTAL_THICKNESS,
             VALID_N_LAYERS,
@@ -421,10 +413,7 @@ mod tests {
             BBOX_MIN,
             &report,
             &program_inputs,
-        ) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the domain params needed for the test: {error}"),
-        };
+        ).expect("Could create the domain params needed for the test");
 
         assert!(params.get_base_cell_size() > 0.0);
         assert!(params.get_max_refinement_level() >= DomainParams::MIN_REFINEMENT);
@@ -448,7 +437,7 @@ mod tests {
     fn domain_params_respects_custom_domain_and_base_cell_size() {
         let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
         let custom_domain = create_domain_vertices([-5.0, -5.0, -5.0], [15.0, 15.0, 15.0]);
-        let program_inputs = match ProgramInputs::new(
+        let program_inputs = ProgramInputs::new(
             Some(VALID_MAX_CELLS),
             4,
             false,
@@ -456,12 +445,9 @@ mod tests {
             Some(2.0),
             Some(0.25),
             Some(custom_domain),
-        ) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
-        };
+        ).expect("Could create the program inputs needed for the test");
 
-        let params = match DomainParams::new(
+        let params = DomainParams::new(
             VALID_FINAL_THICKNESS,
             VALID_TOTAL_THICKNESS,
             VALID_N_LAYERS,
@@ -470,10 +456,7 @@ mod tests {
             BBOX_MIN,
             &report,
             &program_inputs,
-        ) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the domain params needed for the test: {error}"),
-        };
+        ) .expect("Could create the domain params needed for the test");
 
         assert!((params.get_base_cell_size() - 2.0).abs() < EPSILON);
         assert_eq!(params.get_n_cells(), [10, 10, 10]);
@@ -489,7 +472,7 @@ mod tests {
     fn domain_params_respects_custom_refined_cell_size() {
         let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
         let wanted_refined = 0.1;
-        let program_inputs = match ProgramInputs::new(
+        let program_inputs = ProgramInputs::new(
             Some(VALID_MAX_CELLS),
             4,
             false,
@@ -497,12 +480,9 @@ mod tests {
             None,
             Some(wanted_refined),
             None,
-        ) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
-        };
+        ).expect("Could create the program inputs needed for the test");
 
-        let params = match DomainParams::new(
+        let params = DomainParams::new(
             VALID_FINAL_THICKNESS,
             VALID_TOTAL_THICKNESS,
             VALID_N_LAYERS,
@@ -511,10 +491,7 @@ mod tests {
             BBOX_MIN,
             &report,
             &program_inputs,
-        ) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the domain params needed for the test: {error}"),
-        };
+        ).expect("Could create the domain params needed for the test");
 
         let effective_refined = params.get_base_cell_size() / 2.0_f64.powf(params.get_max_refinement_level() as f64);
         assert!((effective_refined - wanted_refined).abs() < EPSILON);
@@ -523,7 +500,7 @@ mod tests {
     #[test]
     fn can_not_create_with_refined_cell_size_below_budget() {
         let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
-        let program_inputs = match ProgramInputs::new(
+        let program_inputs = ProgramInputs::new(
             Some(VALID_MAX_CELLS),
             4,
             false,
@@ -531,10 +508,7 @@ mod tests {
             None,
             Some(1e-6),
             None,
-        ) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
-        };
+        ).expect("Could create the program inputs needed for the test");
 
         let result = DomainParams::new(
             VALID_FINAL_THICKNESS,
@@ -553,10 +527,8 @@ mod tests {
     #[test]
     fn can_not_create_with_insufficient_amount_of_cells() {
         let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
-        let program_inputs = match ProgramInputs::new(Some(1), 1, false, None, None, None, None) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
-        };
+        let program_inputs = ProgramInputs::new(Some(1), 1, false, None, None, None, None) 
+            .expect("Could create the program inputs needed for the test");
 
         let result = DomainParams::new(
             VALID_FINAL_THICKNESS,
@@ -649,7 +621,7 @@ mod tests {
             &program_inputs,
         );
 
-        assert!(matches!(result, Err(EngineError::InvalidAmountOfCells)));
+        assert!(matches!(result, Err(EngineError::ValueSmallerThan(..))));
     }
 
     #[test]

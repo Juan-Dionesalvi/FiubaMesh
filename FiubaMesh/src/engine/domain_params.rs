@@ -146,8 +146,8 @@ impl DomainParams {
         Ok(wanted_refined_cell_size.max(min_cell_size_allowed.max(min_cell_size_in_regions)))
     }
     
-    // Gives a partial estimate of the amount of cells the mesh will take
-    fn get_partial_cells_estimate(n_layers: usize, stl_area: f64, total_thickness: f64, refined_cell_size: f64) -> f64 {
+    // Gives a partial estimation of the amount of cells the mesh will take
+    fn get_partial_cells_estimation(n_layers: usize, stl_area: f64, total_thickness: f64, refined_cell_size: f64) -> f64 {
         let n_cells_between_levels = Self::calculate_n_cells_between_levels(total_thickness, refined_cell_size);
         
         (n_cells_between_levels as f64 + n_layers as f64) * (stl_area / refined_cell_size.powf(2.0))
@@ -163,14 +163,14 @@ impl DomainParams {
 
         let wanted_surface_cells = (max_cells as f64) * SURFACE_CELLS_PERCENTAGE;
         
-        while Self::get_partial_cells_estimate(n_layers, stl_area, total_thickness, max_refined_cell_size) > wanted_surface_cells {
+        while Self::get_partial_cells_estimation(n_layers, stl_area, total_thickness, max_refined_cell_size) > wanted_surface_cells {
             max_refined_cell_size *= 2.0;
         }
         
         for _ in 0..60 {
             let center = 0.5 * (min_refined_cell_size + max_refined_cell_size);
             
-            if Self::get_partial_cells_estimate(n_layers, stl_area, total_thickness, center) > wanted_surface_cells {
+            if Self::get_partial_cells_estimation(n_layers, stl_area, total_thickness, center) > wanted_surface_cells {
                 min_refined_cell_size = center;
             } else {
                 max_refined_cell_size = center;
@@ -199,9 +199,9 @@ impl DomainParams {
         let mut refinement_cells = 0.0;
         
         while current_cell_size < base_cell_size * 0.99 {
-            let faces_at_level = stl_area / current_cell_size.powi(2);
+            let cells_at_level = stl_area / current_cell_size.powi(2);
             
-            refinement_cells += (n_cells_between_levels as f64) * faces_at_level;
+            refinement_cells += (n_cells_between_levels as f64) * cells_at_level;
             current_cell_size *= 2.0;
         }
         
@@ -210,13 +210,13 @@ impl DomainParams {
 
     // Returns a complete estimation on the amount of cells the mesh will take
     fn get_total_cells_estimation(base_cell_size: f64, refined_cell_size: f64, stl_area: f64, domain_volume: f64, n_layers: usize, n_cells_between_levels: usize) -> f64 {
-        const APROXIMATE_LAYER_COVERAGE: f64 = 0.92;
+        const APPROXIMATE_LAYER_COVERAGE: f64 = 0.92;
         
         let base_cells = domain_volume / base_cell_size.powi(3);
-        let surface_faces = stl_area / refined_cell_size.powi(2);
+        let surface_cells = stl_area / refined_cell_size.powi(2);
         
         let refinement_cells = Self::get_refinement_cells(refined_cell_size, base_cell_size, stl_area, n_cells_between_levels);
-        let layer_cells = (n_layers as f64) * surface_faces * APROXIMATE_LAYER_COVERAGE;
+        let layer_cells = (n_layers as f64) * surface_cells * APPROXIMATE_LAYER_COVERAGE;
         
         base_cells + layer_cells + refinement_cells
     }
@@ -275,8 +275,7 @@ impl DomainParams {
         let max_length = bbox_length[0].max(bbox_length[1].max(bbox_length[2]));
         let margin = DOMAIN_MARGIN_FACTOR * max_length;
         
-        let domain_min = [bbox_min[0] - margin, bbox_min[1] - margin, bbox_min[2] - margin];
-        
+        let domain_min = [bbox_min[0] - margin, bbox_min[1] - margin, bbox_min[2] - margin];        
         let domain_max = [bbox_max[0] + margin, bbox_max[1] + margin, bbox_max[2] + margin];
         
         (domain_min, domain_max)

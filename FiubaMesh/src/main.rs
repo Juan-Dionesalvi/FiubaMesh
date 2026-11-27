@@ -6,6 +6,7 @@ mod foam;
 mod meshing_queue;
 mod run_report;
 
+use crate::engine::program_inputs::ProgramInputs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -97,10 +98,17 @@ fn get_user_inputs() -> Result<UserInputs, GenericError> {
 
 fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, GenericError> {
     println!("Calculating mesher parameters");
-    match MesherParams::new(user_inputs, geometry_report) {
+    
+    let program_inputs = match ProgramInputs::new(Some(9_500_000), 4, false, None, None, None, None) {
+        Ok(inputs) => inputs,
+        Err(error) => return Err(GenericError::SystemFailureError(error.to_string())),
+    };
+    
+    match MesherParams::new(user_inputs, geometry_report, &program_inputs) {
         Ok(mesher_params) => return Ok(mesher_params),
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
     }
+    
 }
 
 fn print_mesher_params(mesher_params: &MesherParams) {

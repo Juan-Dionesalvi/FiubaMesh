@@ -78,10 +78,10 @@ mod tests {
     
     #[test]
     fn layer_params_gets_successfully_created() {
-        let result = LayerParams::new(EXPANSION_RATIO, FINAL_LAYER_THICKNESS, INITIAL_LAYER_THICKNESS, FEATURE_ANGLE);
-        assert!(result.is_ok());
-
-        let layer_params = result.unwrap();
+        let layer_params = match LayerParams::new(EXPANSION_RATIO, FINAL_LAYER_THICKNESS, INITIAL_LAYER_THICKNESS, FEATURE_ANGLE) {
+            Ok(result) => result,
+            Err(error) => panic!("Could not create the layer params needed for the tests: {error}"),
+        };
         
         let expansion = layer_params.get_expansion_ratio();
         let final_thickness = layer_params.get_final_layer_thickness();

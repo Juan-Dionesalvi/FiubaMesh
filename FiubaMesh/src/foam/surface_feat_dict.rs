@@ -29,11 +29,17 @@ surfaces
 
 // 2. Parámetros globales de extracción
 includedAngle       {};
-trimFeatures
+
+geometricTestOnly yes;
+
+subsetFeatures
 {{
-    // Remove features with fewer than the specified number of edges
-    minElem         10;
-    }}
+    openEdges       yes;    
+    nonManifoldEdges yes;   
+}}
+
+writeObj            yes;
+writeFeatureEdgeMesh yes;
 
 // ************************************************************************* //
 "#,

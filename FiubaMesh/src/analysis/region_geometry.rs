@@ -18,6 +18,10 @@ pub struct RegionGeometry {
 }
 
 impl RegionGeometry {
+    // Creates a region geometry out of the vertices and triangles
+    // Fails if:
+    // - the creation of the edge length distribution fails
+    // - the creation of the surface curvature distribution fails
     pub fn new (vertices: &[Point], triangles: &[[u32; 3]], region: &Region, topology: &Topology) -> Result<RegionGeometry, AnalysisError> {
         Ok(RegionGeometry {
             name: region.name.clone(),
@@ -29,26 +33,32 @@ impl RegionGeometry {
         })
     }
 
+    // Returns the region's name
     pub fn get_region_name(&self) -> &str {
         &self.name
     }
 
+    // Returns the region's area
     pub fn get_area(&self) -> f64 {
         self.area
     }
 
+    // Returns the region's edge length distribution
     pub fn get_edge_length(&self) -> &Distribution {
         &self.edge_length
     }
 
+    // Returns the region's curvature distribution
     pub fn get_curvature(&self) -> &Distribution {
         &self.curvature
     }
 
+    // Returns the region's thickness distribution
     pub fn get_thickness(&self) -> Option<&Distribution> {
         self.thickness.as_ref()
     }
 
+    // Returns the region's gap distribution
     pub fn get_gap(&self) -> Option<&Distribution> {
         self.gap.as_ref()
     }
@@ -88,7 +98,6 @@ mod tests {
 
     fn geometry(vertices: Vec<Point>, triangles: Vec<[u32; 3]>) -> RegionGeometry {
 
-        // La topología se construye desde un SurfaceMesh real
         let mut mesh = SurfaceMesh::new();
         for v in &vertices {
             mesh.add_vertex(*v);

@@ -5,6 +5,9 @@ use std::ops::Range;
 
 use parry3d_f64::{math::Point as Parry3dPoint, query::{Ray, RayCast}, shape::TriMesh,};
 
+
+// Returns a distribution with the region's thickness
+// Returns None if the geometry has no thickness
 pub fn calculate_thickness(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Option<Distribution> {
     match distance_to_nearest_surface_along_normal(vertices, triangles, range, -1.0) {
         Ok(distribution) => Some(distribution),
@@ -12,6 +15,8 @@ pub fn calculate_thickness(vertices: &[Point], triangles: &[[u32; 3]], range: &R
     }
 }
 
+// Returns a distribution with the region's gap
+// Returns None if the geometry has no gap
 pub fn calculate_gap(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Option<Distribution>{
     match distance_to_nearest_surface_along_normal(vertices, triangles, range, 1.0) {
         Ok(distribution) => Some(distribution),
@@ -19,6 +24,12 @@ pub fn calculate_gap(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u
     }
 }
 
+// Computes, for every triangle in `range`, the distance from its centroid to the
+// nearest surface of the whole mesh, travelling along the triangle's normal,
+// and returns the resulting distribution.
+// sign selects the direction: `1.0` follows the normal (outwards, assuming
+// outward-facing triangles) and `-1.0` goes against it (inwards).
+// Fails if the distribution cannot be built from the results.
 pub fn distance_to_nearest_surface_along_normal(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, sign: f64) -> Result<Distribution, AnalysisError> {
     let start = range.start as usize;
     let end = range.end as usize;
@@ -38,7 +49,7 @@ pub fn distance_to_nearest_surface_along_normal(vertices: &[Point], triangles: &
         let c = pv[k as usize];
 
         let Some(n) = (b - a).cross(&(c - a)).try_normalize(1e-300) else {
-            result.push(f64::NAN); // triángulo degenerado
+            result.push(f64::NAN); // degenerated triangle
             continue;
         };
 
@@ -56,10 +67,15 @@ pub fn distance_to_nearest_surface_along_normal(vertices: &[Point], triangles: &
     Distribution::new(result)
 }
 
+// Converts the points in vertices into the Parry3dPoint type 
+// Returns the vector casted into a Parry3dPoint vector
 fn get_parry3d_vertices(vertices: &[Point]) -> Vec<Parry3dPoint<f64>> {
     vertices.iter().map(|p| Parry3dPoint::new(p.x, p.y, p.z)).collect()
 }
 
+/// Returns a displacement scaled to the size and position of the mesh:
+/// `1e-9 * max(bbox diagonal, largest absolute coordinate)`
+/// Used to offset ray origins so that a ray does not hit the triangle it starts from
 fn get_epsilon(pv: &[Parry3dPoint<f64>]) -> f64 {
     let mut min = [f64::MAX; 3];
     let mut max = [f64::MIN; 3];

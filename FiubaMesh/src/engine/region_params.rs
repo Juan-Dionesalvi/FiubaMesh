@@ -57,6 +57,7 @@ impl RegionParams {
         Self::get_regions_with_maximum_quality(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers, geometry_report)
     }
     
+    // Applies the maximum level of refinement to all regions and levels
     fn get_regions_with_maximum_quality(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {
         let mut region_params = Vec::new();
         let refined_cell_sizes = Self::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, true);
@@ -70,6 +71,7 @@ impl RegionParams {
         Ok(region_params)
     }
     
+    // Returns the maximum level of refinement amongst all regions
     fn get_max_refinement_level_in_regions(base_cell_size: f64, max_refinement_level: usize, refined_cell_sizes: HashMap<String, f64>, geometry_report: &GeometryReport) -> usize {
         let mut max_level = 1;
         
@@ -80,6 +82,7 @@ impl RegionParams {
         max_level
     }
     
+    // Applies different levels of refinement to the regions if needed, based on their geometric characteristics
     fn get_regions_using_fewer_cells(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {
         let mut region_params = Vec::new();
         
@@ -103,6 +106,8 @@ impl RegionParams {
         Ok(region_params)
     }
     
+    // Returns the level of refinement needed to produce a cell with the size wanted or smaller
+    // If no level manages to do it, returns the maximum possible
     fn get_level_for_cell_size(base_cell_size: f64, max_refinement_level: usize, cell_size: f64) -> usize {
         for level in 0..max_refinement_level {
             let cell_size_at_level = base_cell_size / 2.0_f64.powf(level as f64);

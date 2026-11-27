@@ -396,19 +396,6 @@ mod tests {
             .expect("Could create the geometry report needed for the test")
     }
 
-    fn create_domain_vertices(min: [f64; 3], max: [f64; 3]) -> [[f64; 3]; 8] {
-        [
-            [min[0], min[1], min[2]],
-            [max[0], min[1], min[2]],
-            [max[0], max[1], min[2]],
-            [min[0], max[1], min[2]],
-            [min[0], min[1], max[2]],
-            [max[0], min[1], max[2]],
-            [max[0], max[1], max[2]],
-            [min[0], max[1], max[2]],
-        ]
-    }
-
     #[test]
     fn domain_params_gets_successfully_created_automatically() {
         let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
@@ -446,7 +433,7 @@ mod tests {
     #[test]
     fn domain_params_respects_custom_domain_and_base_cell_size() {
         let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
-        let custom_domain = create_domain_vertices([-5.0, -5.0, -5.0], [15.0, 15.0, 15.0]);
+        let custom_domain = [[-5.0, -5.0, -5.0], [15.0, 15.0, 15.0]];
         let program_inputs = ProgramInputs::new(
             Some(VALID_MAX_CELLS),
             4,

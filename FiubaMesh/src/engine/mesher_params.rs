@@ -25,6 +25,7 @@ impl MesherParams {
     const MIN_RESOLVE_FEATURE_ANGLE: usize = 20;
     const MAX_RESOLVE_FEATURE_ANGLE: usize = 60;
     
+    // Receives the inputs from the user and the program, combines them with the geometry report and creates all the structs needed to execute snappyHexMesh
     pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
         let initial_layer_thickness = user_inputs.get_initial_layer_thickness();
         let final_layer_thickness = user_inputs.get_final_layer_thickness();
@@ -57,45 +58,76 @@ impl MesherParams {
         })
     }
     
-    pub fn with_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: f64, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
+    // Calculates the optimal amount of layers and expansion ratio based on an initial layer thickness and a percentage of the tbl to cover
+    fn get_layer_configuration(initial_layer_thickness: f64, turbulent_boundary_layer_to_cover: f64) -> (usize, f64) {
         const MAX_EXPANSION_RATIO: f64 = 1.3;
+        const EXPANSION_RATIO_STEP: f64 = 0.05;
         const MAX_FINAL_LAYER_THICKNESS_PROPORTION: f64 = 4.5;
+        
+        let mut expansion_ratio: f64 = 1.15;
+        let mut default_layers: usize = 12;
+        
+        while expansion_ratio <= MAX_EXPANSION_RATIO {
+            let (n_layers, total_thickness, final_layer_thickness) = Self::get_min_layers_for_expansion_ratio(initial_layer_thickness, expansion_ratio, turbulent_boundary_layer_to_cover);
+            
+            default_layers = n_layers;
+            
+            if total_thickness / final_layer_thickness < MAX_FINAL_LAYER_THICKNESS_PROPORTION {
+                return (n_layers, expansion_ratio);
+            }
+            
+            expansion_ratio += EXPANSION_RATIO_STEP;
+        }
+        
+        (default_layers, MAX_EXPANSION_RATIO)
+    }
+    
+    // Returns the minimum amount of layers needed to cover the given tbl with the resulting total thickness and final layer thickness
+    fn get_min_layers_for_expansion_ratio(initial_layer_thickness: f64, expansion_ratio: f64, turbulent_boundary_layer_to_cover: f64) -> (usize, f64, f64) {
+        const MAX_LAYERS: usize = 30;
+        let mut n_layers: usize = 1;
+        let mut tbl_is_not_covered = true;
+        
+        loop {
+            let final_layer_thickness = initial_layer_thickness * expansion_ratio.powf((n_layers as f64) - 1.0);
+            let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
+            
+            if total_thickness + (final_layer_thickness * expansion_ratio) >= turbulent_boundary_layer_to_cover {                    
+                return (n_layers, total_thickness, final_layer_thickness);
+            }
+            
+            if n_layers == MAX_LAYERS {
+                return (n_layers, total_thickness, final_layer_thickness);
+            }
+            
+            n_layers += 1;
+        }
+    }        
+    
+    // Creates a UserInputs struct from a given reynolds number, initial layer thickness and boundary layer length
+    // It uses such struct to then create the MesherParams one
+    // The minimum percentage of the turbulent boundary layer covered by the layers can also be specified
+    // The reynolds number, initial layer thickness, boundary layer length and tbl coverage (if provided) must all be positive finite values
+    pub fn with_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: Option<f64>, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
+        const DEFAULT_TBL_COVERAGE: f64 = 0.45;
+        
+        let tbl_coverage = match tbl_coverage {
+            Some(coverage) => coverage,
+            None => DEFAULT_TBL_COVERAGE,
+        };
         
         Self::check_automatic_inputs(reynolds_number, initial_layer_thickness, boundary_layer_length, tbl_coverage)?;
         
-        let mut expansion_ratio: f64 = 1.15;
-        let mut min_layers_to_cover_tbl: usize = 15;
+        let turbulent_boundary_layer_to_cover = Self::get_tbl_to_cover(reynolds_number, boundary_layer_length, tbl_coverage);
         
-        while expansion_ratio <= MAX_EXPANSION_RATIO {
-            let mut n_layers: usize = 1;
-            let mut tbl_is_not_covered = true;
-            
-            while tbl_is_not_covered {
-                let final_layer_thickness = initial_layer_thickness * expansion_ratio.powf((n_layers as f64) - 1.0);
-                let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
-                let turbulent_boundary_layer_to_cover = Self::get_tbl_to_cover(reynolds_number, boundary_layer_length, tbl_coverage);
-                
-                if total_thickness + (final_layer_thickness * expansion_ratio) >= turbulent_boundary_layer_to_cover {                    
-                    min_layers_to_cover_tbl = n_layers;
-                    tbl_is_not_covered = false;
-                    
-                    if total_thickness / final_layer_thickness < MAX_FINAL_LAYER_THICKNESS_PROPORTION {
-                        let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, n_layers, expansion_ratio)?;
-                        
-                        return MesherParams::new(&user_inputs, geometry_report, program_inputs);
-                    }
-                }
-                
-                n_layers += 1;
-            }
-            
-            expansion_ratio += 0.05;
-        }
-
-        let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, min_layers_to_cover_tbl, MAX_EXPANSION_RATIO)?;
+        let (n_layers, expansion_ratio) = Self::get_layer_configuration(initial_layer_thickness, turbulent_boundary_layer_to_cover);
+        
+        let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, n_layers, expansion_ratio)?;
+        
         MesherParams::new(&user_inputs, geometry_report, program_inputs)
     }
     
+    // Ensures the inputs provided by the user are valid
     fn check_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: f64) -> Result<usize, EngineError> {
         reynolds_number.ensure_positive_finite("Reynolds number")?;
         initial_layer_thickness.ensure_positive_finite("Initial layer thickness")?;
@@ -105,6 +137,7 @@ impl MesherParams {
         Ok(0)
     }
     
+    // Calculates the height that should be covered by the layers based on the turbulent boundary layer
     fn get_tbl_to_cover(reynolds_number: f64, boundary_layer_length: f64, tbl_coverage: f64) -> f64 {
         const CORRELATION_COEFICIENT: f64 = 0.382;
         
@@ -113,6 +146,7 @@ impl MesherParams {
         turbulent_boundary_layer * tbl_coverage
     }
     
+    // Returns the minimum refinement level out of all regions
     fn get_min_refinement_level(regions: &Vec<RegionParams>) -> usize {
         let mut min_level = DomainParams::MAX_REFINEMENT;
         
@@ -149,7 +183,7 @@ impl MesherParams {
     }
 
 
-    // Returns the bounding box minimum and maximum coordinates and the length of each axis
+    // Returns the bounding box minimum and maximum coordinates
     // It produces an error if the resulting bounding box is empty at any axis
     // It produces an error if the total thickness of the layers is bigger than MAX_TOTAL_THICKNESS_PERCENTAGE of the smallest axis of the bounding box
     fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Result<([f64; 3], [f64; 3]), EngineError> {        
@@ -288,7 +322,7 @@ mod tests {
             1_000_000.0,
             0.002,
             1.0,
-            0.8,
+            Some(0.8),
             &geometry_report,
             &program_inputs,
         ).expect("Could create the mesher params needed for the test");
@@ -299,6 +333,25 @@ mod tests {
     }
 
     #[test]
+    fn mesher_params_gets_created_with_automatic_inputs_without_a_tbl_coverage() {
+        let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
+        let program_inputs = create_valid_program_inputs(false);
+
+        let mesher_params = MesherParams::with_automatic_inputs(
+            1_000_000.0,
+            0.002,
+            1.0,
+            None,
+            &geometry_report,
+            &program_inputs,
+        ).expect("Could create the mesher params needed for the test");
+
+        assert_eq!(mesher_params.domain.vertices.len(), 8);
+        assert!(mesher_params.domain.n_cells.iter().all(|&cells| cells > 0));
+        assert_eq!(mesher_params.regions.len(), 1);
+    }
+    
+    #[test]
     fn mesher_params_does_not_fail_when_it_can_not_cover_the_tbl() {
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
@@ -307,7 +360,7 @@ mod tests {
             1_000_000.0,
             1e-4,
             1.0,
-            0.8,
+            Some(0.8),
             &geometry_report,
             &program_inputs,
         ).expect("Could create the mesher params needed for the test");
@@ -323,16 +376,16 @@ mod tests {
         let program_inputs = create_valid_program_inputs(false);
 
         for invalid in [0.0, -1.0, f64::INFINITY, f64::NAN] {
-            let invalid_reynolds = MesherParams::with_automatic_inputs(invalid, 0.002, 1.0, 0.8, &geometry_report, &program_inputs);
+            let invalid_reynolds = MesherParams::with_automatic_inputs(invalid, 0.002, 1.0, Some(0.8), &geometry_report, &program_inputs);
             assert!(matches!(invalid_reynolds, Err(EngineError::NonPositiveFiniteFloat(..))));
 
-            let invalid_initial_layer = MesherParams::with_automatic_inputs(1e6, invalid, 1.0, 0.8, &geometry_report, &program_inputs);
+            let invalid_initial_layer = MesherParams::with_automatic_inputs(1e6, invalid, 1.0, Some(0.8), &geometry_report, &program_inputs);
             assert!(matches!(invalid_initial_layer, Err(EngineError::NonPositiveFiniteFloat(..))));
 
-            let invalid_boundary_layer = MesherParams::with_automatic_inputs(1e6, 0.002, invalid, 0.8, &geometry_report, &program_inputs);
+            let invalid_boundary_layer = MesherParams::with_automatic_inputs(1e6, 0.002, invalid, Some(0.8), &geometry_report, &program_inputs);
             assert!(matches!(invalid_boundary_layer, Err(EngineError::NonPositiveFiniteFloat(..))));
 
-            let invalid_coverage = MesherParams::with_automatic_inputs(1e6, 0.002, 1.0, invalid, &geometry_report, &program_inputs);
+            let invalid_coverage = MesherParams::with_automatic_inputs(1e6, 0.002, 1.0, Some(invalid), &geometry_report, &program_inputs);
             assert!(matches!(invalid_coverage, Err(EngineError::NonPositiveFiniteFloat(..))));
         }
     }

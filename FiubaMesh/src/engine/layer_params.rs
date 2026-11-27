@@ -28,7 +28,7 @@ impl LayerParams {
         let initial_layer_thickness = initial_layer_thickness.ensure_positive_finite("Initial layer thickness")?;
        
         if expansion_ratio <= 1.0 {
-            return Err(EngineError::ValueSmallerThan("expansion ratio".into(), "1".into()));
+            return Err(EngineError::ValueSmallerThan("ratio de expansion".into(), "1".into()));
         } else if feature_angle > Self::MAX_FEATURE_ANGLE {
             return Err(EngineError::InvalidFeatureAngle.into());
         }

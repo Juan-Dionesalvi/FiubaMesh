@@ -25,7 +25,7 @@ impl UserInputs {
         if n_layers < 1 {
             return Err(EngineError::InvalidAmountOfLayers.into());
         } else if expansion_ratio <= 1.0 {
-            return Err(EngineError::ValueSmallerThan("expansion ratio".into(), "1".into()));
+            return Err(EngineError::ValueSmallerThan("ratio de expansion".into(), "1".into()));
         }
         
         let (initial_layer_thickness, final_layer_thickness) = match (initial_layer_thickness_given, final_layer_thickness_given) {

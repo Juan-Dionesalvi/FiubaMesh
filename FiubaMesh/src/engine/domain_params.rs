@@ -24,6 +24,9 @@ impl DomainParams {
     pub const MIN_REFINEMENT: usize = 3;
     pub const MAX_REFINEMENT: usize = 7;
     
+    // Returns a struct with the characteristics of the meshing domain
+    // The final layer thickness, total thickness, amount of layers and maximum amount of cells have to be positive 
+    // The extrema of the bounding box must have finite values
     pub fn new(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, bbox_max: [f64; 3], bbox_min: [f64; 3], geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<DomainParams, EngineError> {
         Self::check_valid_parameters(final_layer_thickness, total_thickness, n_layers, max_cells, bbox_max, bbox_min)?;
         
@@ -43,6 +46,7 @@ impl DomainParams {
         })
     }
     
+    // Returns a domain with the final base cell size and maximum refinement level to accomodate the given bounding box and other parameters received
     fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64, max_cells: usize, n_cells_between_levels: usize, program_inputs: &ProgramInputs) -> Result<([f64; 3], [f64; 3], [usize;3], f64, usize), EngineError> {
         let given_domain_min = program_inputs.get_domain_min();
         let given_domain_max = program_inputs.get_domain_max();
@@ -72,13 +76,14 @@ impl DomainParams {
         };
     }
     
+    // Ensures the struct parameters are valid
     fn check_valid_parameters(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, bbox_max: [f64; 3], bbox_min: [f64; 3]) -> Result<usize, EngineError> {
         final_layer_thickness.ensure_positive_finite("Final layer thickness")?;
         total_thickness.ensure_positive_finite("Total thickness")?;
         
         for axis in 0..3 {
             if !bbox_max[axis].is_finite() || !bbox_min[axis].is_finite() {
-                return Err(EngineError::NonFiniteFloat("Bounding box coordinate".into()));
+                return Err(EngineError::NonFiniteFloat("coordenadas de la bounding box".into()));
             }
             
             if bbox_max[axis] < bbox_min[axis] || bbox_max[axis] - bbox_min[axis] <= 0.0 {
@@ -89,12 +94,13 @@ impl DomainParams {
         if n_layers < 1 {
             return Err(EngineError::InvalidAmountOfLayers.into());
         } else if max_cells < 1 {
-            return Err(EngineError::ValueSmallerThan("amount of cells".into(), "0".into()));
+            return Err(EngineError::ValueSmallerThan("límite de celdas".into(), "0".into()));
         }
         
         Ok(0)
     }
     
+    // Returns the maximum refinement level based on the definitive base cell size and the wanted refined cell size
     fn calculate_max_refinement_level(base_cell_size: f64, given_refined_cell_size: Option<f64>, refined_cell_size: f64) -> usize {
         if base_cell_size <= refined_cell_size {
             return 0;
@@ -120,7 +126,7 @@ impl DomainParams {
         (total_thickness / refined_cell_size).ceil() as usize
     }
     
-    // Returns the smallest refined cell size for the mesh, based on the geometry of the stl and the amount of cells available
+    // Returns the smallest refined cell size for the mesh, based on the geometry of the stl, the amount of cells available and the program inputs
     fn calculate_refined_cell_size(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<f64, EngineError> {
         let refined_cell_size_per_region = RegionParams::get_cell_size_per_region(final_layer_thickness, total_thickness, geometry_report, true);
         
@@ -140,6 +146,7 @@ impl DomainParams {
         Ok(wanted_refined_cell_size.max(min_cell_size_allowed.max(min_cell_size_in_regions)))
     }
     
+    // Gives a partial estimate of the amount of cells the mesh will take
     fn get_partial_cells_estimate(n_layers: usize, stl_area: f64, total_thickness: f64, refined_cell_size: f64) -> f64 {
         let n_cells_between_levels = Self::calculate_n_cells_between_levels(total_thickness, refined_cell_size);
         
@@ -147,7 +154,7 @@ impl DomainParams {
     }
     
     // Returns the minimum size the surface cell of the mesh can have based on the cell budget
-    // Leaves 10% of the cell budget to the domain cells
+    // It only uses a certain percentage of the cell budget to make sure the mesh does not exceed the limit when adding the domain cells
     fn get_min_cell_size_allowed(n_layers: usize, max_cells: usize, stl_area: f64, total_thickness: f64, min_cell_size_in_regions: f64) -> f64 {
         const SURFACE_CELLS_PERCENTAGE: f64 = 0.85;
         
@@ -186,6 +193,7 @@ impl DomainParams {
         min_cell_size
     }
 
+    // Returns the amount of cells involved at refinement stages
     fn get_refinement_cells(refined_cell_size: f64, base_cell_size: f64, stl_area: f64, n_cells_between_levels: usize) -> f64 {
         let mut current_cell_size = refined_cell_size;
         let mut refinement_cells = 0.0;
@@ -200,7 +208,8 @@ impl DomainParams {
         refinement_cells
     }
 
-    fn get_total_cells_estimate(base_cell_size: f64, refined_cell_size: f64, stl_area: f64, domain_volume: f64, n_layers: usize, n_cells_between_levels: usize) -> f64 {
+    // Returns a complete estimation on the amount of cells the mesh will take
+    fn get_total_cells_estimation(base_cell_size: f64, refined_cell_size: f64, stl_area: f64, domain_volume: f64, n_layers: usize, n_cells_between_levels: usize) -> f64 {
         const APROXIMATE_LAYER_COVERAGE: f64 = 0.92;
         
         let base_cells = domain_volume / base_cell_size.powi(3);
@@ -235,7 +244,7 @@ impl DomainParams {
             
             let (domain_min, domain_max, n_cells, domain_volume) = Self::get_adjusted_domain_values(domain_min, domain_max, base_cell_size);
             
-            let total_cells = Self::get_total_cells_estimate(base_cell_size, refined_cell_size, stl_area, domain_volume, n_layers, n_cells_between_levels);
+            let total_cells = Self::get_total_cells_estimation(base_cell_size, refined_cell_size, stl_area, domain_volume, n_layers, n_cells_between_levels);
             
             if total_cells > (max_cells as f64) * TOTAL_CELLS_PERCENTAGE {
                 if refinement_level == Self::MAX_REFINEMENT {
@@ -258,6 +267,7 @@ impl DomainParams {
         Ok((optimal_domain_min, optimal_domain_max, optimal_n_cells, optimal_base_cell_size, optimal_refinement_level))
     }
     
+    // Determines a domain that leaves a margin on each side of the given bounding box, relative to its largest axis
     fn get_domain_points_from_bbox(bbox_min: [f64; 3], bbox_max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
         const DOMAIN_MARGIN_FACTOR: f64 = 0.75;
         
@@ -273,7 +283,7 @@ impl DomainParams {
         
     }
     
-    // Returns the domain produced by the bounding box and base cell size provided
+    // Returns an adjusted domain that produces perfectly cubic cells
     fn get_adjusted_domain_values(given_domain_min: [f64; 3], given_domain_max: [f64; 3], base_cell_size: f64) -> ([f64; 3], [f64; 3], [usize; 3], f64) {
         const AXIS_AMOUNT: usize = 3;
         

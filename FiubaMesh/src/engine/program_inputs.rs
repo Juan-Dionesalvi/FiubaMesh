@@ -29,11 +29,11 @@ impl ProgramInputs {
         };
         
         if max_global_cells < 1 {
-            return Err(EngineError::ValueSmallerThan("maximum amount of cells".into(), "0".into()));
+            return Err(EngineError::ValueSmallerThan("límite de celdas".into(), "0".into()));
         } else if n_cpus < 1 {
-            return Err(EngineError::ValueSmallerThan("amount of cpus".into(), "0".into()));
+            return Err(EngineError::ValueSmallerThan("total de cpus".into(), "0".into()));
         } else if min_cells_at_bbox_axis.is_some_and(|cells| cells < 1) {
-            return Err(EngineError::ValueSmallerThan("minimum amount of cells at any bounding box axis".into(), "0".into()));
+            return Err(EngineError::ValueSmallerThan("mínimo total de celdas base en cualquier eje de la bounding box".into(), "0".into()));
         }
         
         let (domain_min, domain_max) = Self::get_domain_values(domain)?;
@@ -62,7 +62,7 @@ impl ProgramInputs {
         for point in domain_points {
             for axis_index in 0..3 {
                 if !point[axis_index].is_finite() {
-                    return Err(EngineError::NonFiniteFloat("The domain points".into()));
+                    return Err(EngineError::NonFiniteFloat("Los puntos del dominio".into()));
                 }
                 
                 domain_min[axis_index] = point[axis_index].min(domain_min[axis_index]);

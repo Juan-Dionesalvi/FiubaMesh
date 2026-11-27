@@ -26,7 +26,7 @@ impl CastellatedParams {
     // The resolve feature angle can not go past 180 degrees
     // The level of the features must be in the range specified by the constants at MesherParams
     pub fn new(domain_min: [f64; 3], bbox_min: [f64; 3], base_cell_size: f64, n_cells_between_levels: usize, program_inputs: &ProgramInputs, resolve_feature_angle: usize, features_level: usize, min_level: usize) -> Result<CastellatedParams, EngineError> {
-        Self::check_valid_arguments(domain_min, bbox_min, base_cell_size, n_cells_between_levels, resolve_feature_angle, features_level, min_level)?;
+        Self::check_valid_parameters(domain_min, bbox_min, base_cell_size, n_cells_between_levels, resolve_feature_angle, features_level, min_level)?;
         
         let inside_point = match Self::get_inside_point_priv(domain_min, base_cell_size, bbox_min) {
             Some(point) => point,
@@ -47,8 +47,8 @@ impl CastellatedParams {
         })
     }
     
-    // Ensures the arguments for the struct are valid
-    fn check_valid_arguments(domain_min: [f64; 3], bbox_min: [f64; 3], base_cell_size: f64, n_cells_between_levels: usize, resolve_feature_angle: usize, features_level: usize, min_level: usize) -> Result<f64, EngineError> {
+    // Ensures the struct parameters are valid
+    fn check_valid_parameters(domain_min: [f64; 3], bbox_min: [f64; 3], base_cell_size: f64, n_cells_between_levels: usize, resolve_feature_angle: usize, features_level: usize, min_level: usize) -> Result<f64, EngineError> {
         base_cell_size.ensure_positive_finite("Base cell size")?;
         
         if min_level > features_level {
@@ -56,7 +56,7 @@ impl CastellatedParams {
         }
         
         if n_cells_between_levels < 1 {
-            return Err(EngineError::ValueSmallerThan("amount of cells between levels".into(), "0".into()));
+            return Err(EngineError::ValueSmallerThan("cantidad de celdas entre niveles".into(), "0".into()));
         }
         
         for axis in domain_min {

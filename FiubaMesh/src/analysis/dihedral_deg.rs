@@ -3,6 +3,8 @@ use super::analysis_errors::AnalysisError;
 use crate::mesh::{Point, Topology};
 use std::f64::consts::PI;
 
+// Returns a Histogram with the dihedral degree of the triangles given as parameters with bin width of 5 degrees
+// Fails if data is corrupted and there is big uncertainty about how precise the histogram is
 pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topology: &Topology) -> Result<Histogram, AnalysisError> {
     const BIN_DIHEDRAL_DEGREE: usize = 5;
     let mut degrees = Vec::new();
@@ -41,6 +43,7 @@ pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topolo
     }
 }
 
+// Returns the normal vector of a triangle
 fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point {
     let [a, b, c] = triangle;
     let v_a = vertices[*a as usize];
@@ -53,6 +56,7 @@ fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point 
     v_ab.cross(&v_ac)
 }
 
+// Returns the common edge between two triangules assuming that both triangles share exactly one edge
 fn get_edge_in_common(vertices: &[Point], t1: &[u32; 3], t2: &[u32; 3]) -> [Point; 2] {
     let mut res: [usize; 2] = [0; 2];
     let mut n = 0;

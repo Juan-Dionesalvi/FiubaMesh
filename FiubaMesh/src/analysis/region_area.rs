@@ -2,6 +2,7 @@ use crate::mesh::Point;
 use std::ops::Range;
 
 
+// Returns the area of the given region
 pub fn calculate_area(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
     let mut total_area = 0.0;
     for i in range.clone() {
@@ -11,6 +12,7 @@ pub fn calculate_area(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<
     total_area
 }
 
+// Returns the normal vector of a triangle
 fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point {
     let [a, b, c] = triangle;
     let v_a = vertices[*a as usize];

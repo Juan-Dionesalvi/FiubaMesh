@@ -3,6 +3,8 @@ use super::analysis_errors::AnalysisError;
 use crate::mesh::{Point, Topology};
 use std::ops::Range;
 
+// Returns a distribution with the edge length of the given triangles
+// Fails if the data becomes corrupted
 pub fn calculate_edge_length(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Result<Distribution, AnalysisError> {
     let mut raw_data = Vec::new();
     let neighbors = &topology.neighbors;
@@ -23,6 +25,7 @@ pub fn calculate_edge_length(vertices: &[Point], triangles: &[[u32; 3]], range: 
     Distribution::new(raw_data)
 }
 
+// Returns the common edge between two triangules assuming that both triangles share exactly one edge
 fn get_edge_in_common(vertices: &[Point], t1: &[u32; 3], t2: &[u32; 3]) -> [Point; 2] {
     let mut res: [usize; 2] = [0; 2];
     let mut n = 0;

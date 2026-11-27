@@ -4,6 +4,8 @@ use std::io::{Error, Write};
 
 use crate::foam::runner::run_case;
 
+// Returns the user's input in the stdin as PathBuf
+// Fails if system was not able to read stdin
 fn get_path_from_user_input() -> Result<PathBuf, Error> {
     print!("Ingrese la ruta de la carpeta con las subcarpetas de configuracion: ");
     let _ = io::stdout().flush();
@@ -14,6 +16,8 @@ fn get_path_from_user_input() -> Result<PathBuf, Error> {
     Ok(PathBuf::from(input.trim()))
 }
 
+// Executes the meshing process for every case in every directory
+// If the directory is not prepared for executing a meshing process in it, it continues to the next one
 fn process_directories(path: &Path) -> io::Result<()> {
 
     for entry in fs::read_dir(path)? {
@@ -46,6 +50,7 @@ fn process_directories(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+// Controls the flow of a starting a meshing queue
 pub fn queue_mesh() -> io::Result<()> {
     let path = match get_path_from_user_input() {
         Ok(path) => path,

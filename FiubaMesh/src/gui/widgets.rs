@@ -8,7 +8,14 @@ pub enum Thickness {
     Final,
 }
 
+#[derive(PartialEq, Clone, Copy)]
+pub enum ParamMode {
+    Automatic,   
+    SemiAutomatic,  
+}
+
 pub struct Parameters {
+    pub mode: ParamMode,
     pub thickness: Thickness,
     pub thickness_value: f64, 
     pub thickness_value_str: String,
@@ -16,6 +23,12 @@ pub struct Parameters {
     pub expansion_ratio_str: String,
     pub n_layers: usize,
     pub n_layers_str: String,
+    pub first_layer: f64,
+    pub first_layer_str: String,
+    pub reynolds: f64,
+    pub reynolds_str: String,
+    pub arc_length: f64,
+    pub arc_length_str: String,
 }
 pub struct AdvancedSettings {
     pub cores: usize,
@@ -26,6 +39,7 @@ pub struct AdvancedSettings {
 impl Default for Parameters {
     fn default() -> Self {
         Self {
+            mode: ParamMode::Automatic,
             thickness: Thickness::Inicial,
             thickness_value: 0.00005,
             thickness_value_str: String::new(),
@@ -33,6 +47,12 @@ impl Default for Parameters {
             expansion_ratio_str: String::new(),
             n_layers: 8,
             n_layers_str: String::new(),
+            first_layer: 0.00001,
+            first_layer_str: String::new(),
+            reynolds: 1.0e6,
+            reynolds_str: String::new(),
+            arc_length: 1.0,
+            arc_length_str: String::new(),
         }
     }
 }
@@ -75,6 +95,19 @@ pub fn stl_selector(ui: &mut egui::Ui, path_stl: &mut String) {
         ui.label(if path_stl.is_empty() { "Ningún archivo seleccionado" } else { path_stl.as_str() });
     });
 }
+
+pub fn selector_mode(ui: &mut egui::Ui, mode: &mut ParamMode) {
+    ui.label(egui::RichText::new("Tipo de parámetros:").strong().size(16.0));
+    egui::Frame::group(ui.style())
+        .corner_radius(egui::CornerRadius::same(5))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.selectable_value(mode, ParamMode::Automatic, "Modo automático");
+                ui.selectable_value(mode, ParamMode::SemiAutomatic, "Modo semi automático");
+            });
+        });
+}
+
 pub fn selector_thickness(ui: &mut egui::Ui, thicktype: &mut Thickness) {
     ui.label(egui::RichText::new("Definir espesor de capa límite por:").strong().size(16.0));
     egui::Frame::group(ui.style())
@@ -86,7 +119,62 @@ pub fn selector_thickness(ui: &mut egui::Ui, thicktype: &mut Thickness) {
             });
         });
 }
+
 pub fn panel_parameters(ui: &mut egui::Ui, p: &mut Parameters) {
+    match p.mode {
+        ParamMode::Automatic => panel_automatic(ui, p),
+        ParamMode::SemiAutomatic => panel_reynolds(ui, p),
+    }
+}
+
+fn panel_reynolds(ui: &mut egui::Ui, p: &mut Parameters) {
+    ui.label(egui::RichText::new("Parámetros").strong().size(16.0));
+    egui::Frame::group(ui.style())
+        .fill(ui.visuals().faint_bg_color)
+        .show(ui, |ui| {
+            ui.add_space(5.0);
+
+            egui::Grid::new("Reynolds_grid")
+                .num_columns(3)
+                .spacing([25.0, 8.0])
+                .show(ui, |ui| {
+                    ui.label(egui::RichText::new("Espesor primera capa(m):").color(egui::Color32::WHITE))
+                        .on_hover_text("Ingresar en METROS. Ej: 0.00001 equivale a 0.01 mm");
+                    ui.label(egui::RichText::new("Número de Reynolds:").color(egui::Color32::WHITE))
+                        .on_hover_text("Admite notación científica. Ej: 1e6");
+                    ui.label(egui::RichText::new("Longitud característica(m):").color(egui::Color32::WHITE));
+                    ui.end_row();
+
+                    ui.add(egui::TextEdit::singleline(&mut p.first_layer_str)
+                        .hint_text("0.00001")
+                        .desired_width(100.0));
+                    ui.add(egui::TextEdit::singleline(&mut p.reynolds_str)
+                        .hint_text("1e6")
+                        .desired_width(100.0));
+                    ui.add(egui::TextEdit::singleline(&mut p.arc_length_str)
+                        .hint_text("1.0")
+                        .desired_width(100.0));
+                    ui.end_row();
+                });
+
+            p.first_layer_str.retain(|c| c.is_ascii_digit() || c == '.');
+            if let Ok(valor) = p.first_layer_str.parse::<f64>() {
+                p.first_layer = valor;
+            }
+
+            p.reynolds_str.retain(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
+            if let Ok(valor) = p.reynolds_str.parse::<f64>() {
+                p.reynolds = valor;
+            }
+
+            p.arc_length_str.retain(|c| c.is_ascii_digit() || c == '.');
+            if let Ok(valor) = p.arc_length_str.parse::<f64>() {
+                p.arc_length = valor;
+            }
+        });
+}
+
+pub fn panel_automatic(ui: &mut egui::Ui, p: &mut Parameters) {
     ui.label(egui::RichText::new("Parámetros").strong().size(16.0));
     egui::Frame::group(ui.style())
         .fill(ui.visuals().faint_bg_color)

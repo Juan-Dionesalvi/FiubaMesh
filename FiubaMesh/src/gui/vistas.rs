@@ -2,7 +2,7 @@ use eframe::egui;
 
 use super::app::{AppState, MyApp};
 use super::threads;
-use super::widgets::{self, Action};
+use super::widgets::{self, Action, ParamMode};
 
 
 
@@ -16,7 +16,10 @@ impl MyApp {
         ui.add_enabled_ui(!is_busy, |ui| {
             widgets::stl_selector(ui, &mut self.path_stl);
             ui.add_space(10.0);
-            widgets::selector_thickness(ui, &mut self.parameters.thickness);
+            widgets::selector_mode(ui, &mut self.parameters.mode);
+            if self.parameters.mode == ParamMode::Automatic {
+                widgets::selector_thickness(ui, &mut self.parameters.thickness);
+            }
             widgets::panel_parameters(ui, &mut self.parameters);
             widgets::advanced_panel(ui, &mut self.advanced);
             ui.add_space(20.0);

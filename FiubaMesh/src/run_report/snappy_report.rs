@@ -153,8 +153,6 @@ impl SnappyReport {
 mod tests {
     use std::io::Cursor;
 
-    use crate::run_report::patch_layers;
-
     use super::*;
 
 

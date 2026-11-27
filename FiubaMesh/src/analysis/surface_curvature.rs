@@ -3,6 +3,8 @@ use super::analysis_errors::AnalysisError;
 use crate::mesh::{Point, Topology};
 use std::ops::Range;
 
+// Returns a distribution with the surface curvature of the region
+// Fails if there are big data losses or if there is no data
 pub fn calculate_surface_curvature(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, topology: &Topology) -> Result<Distribution, AnalysisError> {
     let mut raw_data:Vec<f64> = Vec::new();
     let neighbors = &topology.neighbors;
@@ -38,6 +40,8 @@ pub fn calculate_surface_curvature(vertices: &[Point], triangles: &[[u32; 3]], r
     Distribution::new(raw_data)
 }
 
+// centroid1 and normal1 must come from the same triangle, same for centroid2 and normal2
+// returns the curvature between both triangles
 fn calculate_neighbor_curvature(centroid1: Point, centroid2: Point, normal1: Point, normal2: Point) -> Option<f64>{
     let centroid_distance = (centroid1 - centroid2).norm();
     if centroid_distance == 0.0 {
@@ -51,6 +55,7 @@ fn calculate_neighbor_curvature(centroid1: Point, centroid2: Point, normal1: Poi
     }
 }
 
+// Returns the triangle's centroid
 fn get_triangle_centroid(vertices: &[Point], triangle: &[u32; 3]) -> Point {
     let [a, b, c] = triangle;
     let p1 = vertices[*a as usize];
@@ -65,6 +70,7 @@ fn get_triangle_centroid(vertices: &[Point], triangle: &[u32; 3]) -> Point {
     centroid
 }
 
+// Returns the triangle's normal vector
 fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point {
     let [a, b, c] = triangle;
     let v_a = vertices[*a as usize];
@@ -133,7 +139,7 @@ mod tests {
         let n2 = Point::new(0.0, 0.0, 1.0); 
         let curvature = calculate_neighbor_curvature(c1, c2, n1, n2);
 
-        assert_eq!(curvature.unwrap(), 0.0);
+        assert_eq!(curvature, Some(0.0));
     }
 
     #[test]
@@ -146,7 +152,7 @@ mod tests {
 
         let curvature = calculate_neighbor_curvature(c1, c2, n1, n2);
 
-        assert_eq!(curvature.unwrap(), 45.0);
+        assert_eq!(curvature, Some(45.0));
     }
 
     fn create_flat_mesh() -> (Vec<Point>, Vec<[u32; 3]>, Topology) {
@@ -166,7 +172,9 @@ mod tests {
             mesh.add_vertex(*v);
         }
         for t in &triangles {
-            mesh.add_triangle(*t).unwrap();
+            if let Err(e) = mesh.add_triangle(*t) {
+                panic!("No se pudo agregar el triangulo, {e}");
+            }
         }
         let topology = Topology::new(&mesh);
 
@@ -209,7 +217,9 @@ mod tests {
             mesh.add_vertex(*v);
         }
         for t in &triangles {
-            mesh.add_triangle(*t).unwrap();
+            if let Err(e) = mesh.add_triangle(*t) {
+                panic!("No se pudo agregar el triangulo, {e}");
+            }
         }
         let topology = Topology::new(&mesh);
 

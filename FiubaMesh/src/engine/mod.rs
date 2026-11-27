@@ -1,5 +1,6 @@
 pub mod mesher_params;
 pub mod engine_errors;
+mod domain_params;
 mod castellated_params;
 mod domain;
 mod layer_params;
@@ -7,3 +8,4 @@ mod region_params;
 pub mod user_inputs;
 mod validators;
 mod otsu_threshold;
+pub mod program_inputs;

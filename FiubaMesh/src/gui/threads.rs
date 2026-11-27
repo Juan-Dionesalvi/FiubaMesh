@@ -5,6 +5,7 @@ use std::thread;
 
 use crate::analysis::geometry_report::GeometryReport;
 use crate::engine::mesher_params::MesherParams;
+use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::user_inputs::UserInputs;
 use crate::foam::runner::run_case;
 use crate::foam::writer::write_case;
@@ -14,6 +15,20 @@ use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::meshing_queue::queue;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+pub enum LayerInputs {
+    Automatic {
+        initial_thickness: Option<f64>,
+        final_thickness: Option<f64>,
+        n_layers: usize,
+        exp_ratio: f64,
+    },
+    SemiAutomatic {
+        reynolds_number: f64,
+        initial_layer_thickness: f64,
+        boundary_layer_length: f64,
+    },
+}
 
 
 pub const CASE_FOLDER: &str = "./case_openfoam";
@@ -33,10 +48,7 @@ pub enum Message {
 pub fn start_config(
     emisor: Sender<Message>,
     stl_path: PathBuf,
-    initial_thick: Option<f64>,
-    final_thick: Option<f64>,
-    n_layers: usize,
-    exp_ratio: f64,
+    layer_inputs: LayerInputs,
     max_cells:Option<usize>,
     cores:  usize,
 ) -> Result<(), String> {
@@ -49,9 +61,8 @@ pub fn start_config(
             send(&emisor, Message::Progress("Calculando parámetros...".to_string()))?;
             let geometry_report = create_geometry_report(&surface_mesh, &topology)
                 .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
-            let user_inputs = UserInputs::new(initial_thick, final_thick, n_layers, exp_ratio)
-                .map_err(|e| format!("Error en UserInputs: {:?}", e))?;
-            let mesher_params = get_mesher_params(&user_inputs, &geometry_report,max_cells)
+        
+            let mesher_params = get_mesher_params(&geometry_report, layer_inputs,max_cells, cores)
                 .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
             send(&emisor, Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()))?;
@@ -134,11 +145,28 @@ fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: &Topology) -> Re
     }
 }
 
-fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport,max_cells: Option<usize>) -> Result<MesherParams, GenericError> {
-    println!("Calculating mesher parameters");
-    match MesherParams::new(user_inputs, geometry_report,max_cells) {
-        Ok(mesher_params) => return Ok(mesher_params),
-        Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
+fn get_mesher_params(geometry_report: &GeometryReport, layer_inputs: LayerInputs, max_cells: Option<usize>, cores: usize) -> Result<MesherParams, GenericError> {
+    
+    let program_inputs =  match ProgramInputs::new(max_cells, cores, false, None, None, None, None) {
+        Ok(value) => value,
+        Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),         
+    };
+
+    match layer_inputs {
+        LayerInputs::Automatic { initial_thickness, final_thickness, n_layers, exp_ratio } => {
+            let user_inputs = UserInputs::new(initial_thickness, final_thickness, n_layers, exp_ratio)
+                .map_err(|e| GenericError::SystemFailureError(format!("Error en UserInputs: {:?}", e)))?;
+            MesherParams::new(&user_inputs, geometry_report, &program_inputs)
+                .map_err(|e| GenericError::SystemFailureError(e.to_string()))
+        }
+        LayerInputs::SemiAutomatic { reynolds_number, initial_layer_thickness, boundary_layer_length} => {
+            
+            MesherParams::with_automatic_inputs(reynolds_number, initial_layer_thickness, boundary_layer_length,0.45,
+                geometry_report,
+                &program_inputs,
+            )
+            .map_err(|e| GenericError::SystemFailureError(e.to_string()))
+        }
     }
 }
 

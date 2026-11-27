@@ -3,8 +3,8 @@ use std::sync::mpsc;
 
 use eframe::egui;
 
-use super::threads::{self, Message};
-use super::widgets::{Parameters, Thickness,AdvancedSettings};
+use super::threads::{self, Message, LayerInputs};
+use super::widgets::{Parameters, Thickness,AdvancedSettings, ParamMode};
 use crate::foam::runner::open_paraview;
 use crate::foam::runner::detener_mallado;
 use std::sync::{ Arc};
@@ -84,18 +84,33 @@ impl MyApp {
         }
 
         let p = &self.parameters;
-        let (initial_thick, final_thick) = match p.thickness {
-            Thickness::Inicial => (Some(p.thickness_value), None),
-            Thickness::Final => (None, Some(p.thickness_value)),
-        };
+        let layer_inputs = match p.mode {
+            ParamMode::Automatic => {
+                let (initial_thick, final_thick) = match p.thickness {
+                    Thickness::Inicial => (Some(p.thickness_value), None),
+                    Thickness::Final => (None, Some(p.thickness_value)),
+                };
+                LayerInputs::Automatic { 
+                    initial_thickness: initial_thick, 
+                    final_thickness: final_thick, 
+                    n_layers: p.n_layers, 
+                    exp_ratio: p.expansion_ratio, 
+                }
+            }
+            ParamMode::SemiAutomatic => {
+                LayerInputs::SemiAutomatic { 
+                    reynolds_number: p.reynolds, 
+                    initial_layer_thickness: p.first_layer, 
+                    boundary_layer_length: p.arc_length 
+                }
+            }
+        };  
+        
 
         let resultado = threads::start_config(
             self.emisor_message.clone(),
             PathBuf::from(&self.path_stl),
-            initial_thick,
-            final_thick,
-            p.n_layers,
-            p.expansion_ratio,
+            layer_inputs,
             self.advanced.max_cells,
             self.advanced.cores,
         );

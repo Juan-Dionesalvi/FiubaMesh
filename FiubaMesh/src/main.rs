@@ -78,4 +78,3 @@ fn print_mesh_results() -> io::Result<()> {
 
     Ok(())
 }
-//queue_mesh();

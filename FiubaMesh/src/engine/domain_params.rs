@@ -1,8 +1,8 @@
 
 use crate::engine::validators::ValidateFloat;
-use crate::ProgramInputs;
+use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::region_params::RegionParams;
-use crate::GeometryReport;
+use crate::analysis::geometry_report::GeometryReport;
 use std::collections::HashMap;
 use crate::engine::engine_errors::EngineError;
 

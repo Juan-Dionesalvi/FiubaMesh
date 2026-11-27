@@ -33,7 +33,7 @@ impl RegionParams {
     pub fn new(name: String, min_level: usize, max_level: usize, n_layers: usize) -> Result<RegionParams, EngineError> {
         if min_level > max_level {
             return Err(EngineError::InvalidRefinementLevels.into());
-        } else if n_layers <= 0 {
+        } else if n_layers < 1 {
             return Err(EngineError::InvalidAmountOfLayers.into());
         }
         

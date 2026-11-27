@@ -55,7 +55,7 @@ impl DomainParams {
         
         let mut domain_min: [f64; 3];
         let mut domain_max: [f64; 3];
-        let mut n_cells: [usize; 3];
+        let n_cells: [usize; 3];
         
         (domain_min, domain_max) = match (given_domain_min, given_domain_max) {
             (Some(min), Some(max)) => (min, max),
@@ -292,7 +292,7 @@ impl DomainParams {
         
         for axis_index in 0..AXIS_AMOUNT {
                 let center = 0.5 * (given_domain_min[axis_index] + given_domain_max[axis_index]);
-                let wanted_length = (given_domain_max[axis_index] - given_domain_min[axis_index]);
+                let wanted_length = given_domain_max[axis_index] - given_domain_min[axis_index];
                 
                 // The substraction prevents an extra cell if the division is exact
                 // and the floating point gives a result like 60.00000000000001

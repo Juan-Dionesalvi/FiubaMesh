@@ -89,7 +89,6 @@ impl MesherParams {
     fn get_min_layers_for_expansion_ratio(initial_layer_thickness: f64, expansion_ratio: f64, turbulent_boundary_layer_to_cover: f64) -> (usize, f64, f64) {
         const MAX_LAYERS: usize = 30;
         let mut n_layers: usize = 1;
-        let mut tbl_is_not_covered = true;
         
         loop {
             let final_layer_thickness = initial_layer_thickness * expansion_ratio.powf((n_layers as f64) - 1.0);

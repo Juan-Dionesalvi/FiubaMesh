@@ -357,12 +357,13 @@ pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
                     ui.add(egui::TextEdit::singleline(s).hint_text(*axis).desired_width(70.0));
                 }
             });
+            ui.end_row();
             ui.label(egui::RichText::new("Refinamiento variable:").color(egui::Color32::WHITE))
                 .on_hover_text("Permite distintos niveles de refinamiento a lo largo del STL.");
             ui.checkbox(&mut a.variable_refinement, "Activar");
             ui.end_row();
 
-            ui.label(egui::RichText::new("Mín. celdas por eje:").color(egui::Color32::WHITE))
+            ui.label(egui::RichText::new("Mínimo celdas por eje:").color(egui::Color32::WHITE))
                 .on_hover_text("Cantidad mínima de celdas de la malla base en CADA eje de la bounding box.");
             ui.add(egui::TextEdit::singleline(&mut a.min_cells_axis_str)
                 .hint_text("automático").desired_width(100.0));

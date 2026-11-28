@@ -124,7 +124,12 @@ impl MyApp {
             self.advanced.max_cells,
             self.advanced.cores,
             self.advanced.domain_min,
-            self.advanced.domain_max
+            self.advanced.domain_max,
+            self.advanced.min_cells_axis,
+            self.advanced.base_cell_size,
+            self.advanced.refined_cell_size,
+
+            
         );
 
         match resultado {

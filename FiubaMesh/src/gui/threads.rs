@@ -31,6 +31,7 @@ pub enum LayerInputs {
 }
 
 
+
 pub const CASE_FOLDER: &str = "./case_openfoam";
 pub fn case_generated() -> bool {
     Path::new(CASE_FOLDER).join("system").exists()
@@ -53,6 +54,9 @@ pub fn start_config(
     cores:  usize,
     domain_min: Option<[f64; 3]>,
     domain_max: Option<[f64; 3]>,
+    min_cells_at_bbox_axis: Option<usize>,
+    base_cell_size: Option<f64>,
+    refined_cell_size: Option<f64>,
 ) -> Result<(), String> {
     start_thread("config", move || {
         let prepare = || -> Result<(), String> {
@@ -64,7 +68,7 @@ pub fn start_config(
             let geometry_report = create_geometry_report(&surface_mesh, &topology)
                 .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
         
-            let mesher_params = get_mesher_params(&geometry_report, layer_inputs,max_cells, cores, domain_min, domain_max)
+            let mesher_params = get_mesher_params(&geometry_report, layer_inputs,max_cells, cores, domain_min, domain_max, min_cells_at_bbox_axis, base_cell_size, refined_cell_size)
                 .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
             send(&emisor, Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()))?;
@@ -147,9 +151,10 @@ fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: &Topology) -> Re
     }
 }
 
-fn get_mesher_params(geometry_report: &GeometryReport, layer_inputs: LayerInputs, max_cells: Option<usize>, cores: usize, domain_min: Option<[f64; 3]>, domain_max: Option<[f64; 3]>) -> Result<MesherParams, GenericError> {
+fn get_mesher_params(geometry_report: &GeometryReport, layer_inputs: LayerInputs, max_cells: Option<usize>, cores: usize, domain_min: Option<[f64; 3]>, domain_max: Option<[f64; 3]>,
+    min_cells_at_bbox_axis: Option<usize>, base_cell_size: Option<f64>, refined_cell_size: Option<f64>) -> Result<MesherParams, GenericError> {
     
-    let program_inputs =  match ProgramInputs::new(max_cells, cores, false, None, None, None, None) {
+    let program_inputs =  match ProgramInputs::new(max_cells, cores, false,min_cells_at_bbox_axis, base_cell_size, refined_cell_size, None) {
         Ok(value) => value,
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),         
     };

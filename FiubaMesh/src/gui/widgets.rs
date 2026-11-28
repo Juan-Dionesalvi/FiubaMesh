@@ -34,7 +34,11 @@ pub struct AdvancedSettings {
     pub cores: usize,
     pub max_cores: usize,          
     pub max_cells_str: String,
-    pub max_cells: Option<usize>,  
+    pub max_cells: Option<usize>,
+    pub domain_min_str: [String; 3],
+    pub domain_max_str: [String; 3],
+    pub domain_min: Option<([f64; 3])>,
+    pub domain_max: Option<([f64; 3])>,
 }
 impl Default for Parameters {
     fn default() -> Self {
@@ -59,7 +63,16 @@ impl Default for Parameters {
 impl Default for AdvancedSettings {
     fn default() -> Self {
         let max_cores = num_cpus::get_physical().max(1);
-        Self { cores: max_cores, max_cores, max_cells_str: String::new(), max_cells: None }
+        Self { 
+            cores: max_cores, 
+            max_cores, 
+            max_cells_str: String::new(), 
+            max_cells: None, 
+            domain_min_str: Default::default(),
+            domain_min: None,
+            domain_max_str: Default::default(),
+            domain_max: None,
+        }
     }
 }
 pub enum Action {
@@ -67,7 +80,7 @@ pub enum Action {
     Mesh,
     OpenParaview,
 }
-pub fn title(ui: &mut egui::Ui, show_debug: &mut bool) {
+pub fn title(ui: &mut egui::Ui, show_debug: &mut bool, show_advanced: &mut bool) {
     ui.horizontal(|ui| {
         ui.add_space(8.0);
         ui.label(
@@ -77,6 +90,7 @@ pub fn title(ui: &mut egui::Ui, show_debug: &mut bool) {
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.toggle_value(show_debug, "🛠Debug");
+            ui.toggle_value(show_advanced, "⚙ Avanzada");
         });
     });
 }
@@ -263,28 +277,81 @@ pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
     }
     None
 }
+
+pub fn domain_bounds(a: &mut AdvancedSettings) -> Result<(), String> {
+        if a.domain_min_str.iter().chain(a.domain_max_str.iter())
+            .all(|s| s.trim().is_empty())
+        {
+            return Ok(());
+        }
+
+        let parse = |strs: &[String; 3]| -> Result<[f64; 3], String> {
+            let mut out = [0.0; 3];
+            for (i, s) in strs.iter().enumerate() {
+                out[i] = s.trim().parse::<f64>().ok()
+                    .filter(|v| v.is_finite())
+                    .ok_or_else(|| "Completá las seis coordenadas del dominio (o dejalas todas vacías)".to_string())?;
+            }
+            Ok(out)
+        };
+
+        let min = parse(&a.domain_min_str)?;
+        let max = parse(&a.domain_max_str)?;
+        if (0..3).any(|i| min[i] >= max[i]) {
+            return Err("Cada coordenada del punto mínimo debe ser menor que la del máximo".to_string());
+        }
+        a.domain_min = Some(min);
+        a.domain_max = Some(max);
+        Ok(())
+}
+
+
 pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
-    egui::CollapsingHeader::new(egui::RichText::new("⚙ Configuración avanzada").strong().size(16.0))
-        .show(ui, |ui| {
-            egui::Frame::group(ui.style()).fill(ui.visuals().faint_bg_color).show(ui, |ui| {
-                egui::Grid::new("advanced_grid").num_columns(2).spacing([25.0, 8.0]).show(ui, |ui| {
-                    ui.label(egui::RichText::new("Procesadores:").color(egui::Color32::WHITE))
-                        .on_hover_text(format!(
-                            "Procesadores para el mallado (máximo {} físicos). Con 1 se ejecuta \
-                             snappyHexMesh en serie, sin decomposePar.", a.max_cores));
-                    ui.add(egui::Slider::new(&mut a.cores, 1..=a.max_cores));
-                    ui.end_row();
+    
+    egui::Frame::group(ui.style()).fill(ui.visuals().faint_bg_color).show(ui, |ui| {
+        egui::Grid::new("advanced_grid").num_columns(2).spacing([25.0, 8.0]).show(ui, |ui| {
+            ui.label(egui::RichText::new("Procesadores:").color(egui::Color32::WHITE))
+                .on_hover_text(format!(
+                    "Procesadores para el mallado (máximo {} físicos). Con 1 se ejecuta \
+                     snappyHexMesh en serie, sin decomposePar.", a.max_cores));
+            ui.add(egui::Slider::new(&mut a.cores, 1..=a.max_cores));
+            ui.end_row();
 
-                    ui.label(egui::RichText::new("Máximo de celdas:").color(egui::Color32::WHITE))
-                        .on_hover_text(
-                            "Tope de celdas del refinamiento (maxGlobalCells). Vacío = valor automático. ");
-                    ui.add(egui::TextEdit::singleline(&mut a.max_cells_str)
-                        .hint_text("automático").desired_width(100.0));
-                    ui.end_row();
-                });
+            ui.label(egui::RichText::new("Máximo de celdas:").color(egui::Color32::WHITE))
+                .on_hover_text(
+                    "Tope de celdas del refinamiento (maxGlobalCells). Vacío = valor automático. ");
+            ui.add(egui::TextEdit::singleline(&mut a.max_cells_str)
+                .hint_text("automático").desired_width(100.0));
+            ui.end_row();
+
+            ui.label(egui::RichText::new("Dominio, punto mínimo (m):").color(egui::Color32::WHITE))
+                .on_hover_text("Esquina mínima (x, y, z) del dominio. Dejá los seis campos del dominio vacíos para usar el dominio automático.");
+            ui.horizontal(|ui| {
+                for (axis, s) in ["x", "y", "z"].iter().zip(a.domain_min_str.iter_mut()) {
+                    ui.add(egui::TextEdit::singleline(s).hint_text(*axis).desired_width(70.0));
+                }
             });
+            ui.end_row();
 
-            a.max_cells_str.retain(|c| c.is_ascii_digit());
-            a.max_cells = a.max_cells_str.parse::<usize>().ok().filter(|&v| v > 0);
+            ui.label(egui::RichText::new("Dominio, punto máximo (m):").color(egui::Color32::WHITE))
+                .on_hover_text("Esquina máxima (x, y, z) del dominio.");
+            ui.horizontal(|ui| {
+                for (axis, s) in ["x", "y", "z"].iter().zip(a.domain_max_str.iter_mut()) {
+                    ui.add(egui::TextEdit::singleline(s).hint_text(*axis).desired_width(70.0));
+                }
+            });
+            ui.end_row();
         });
+
+        if let Err(e) = domain_bounds(a) {
+            ui.label(egui::RichText::new(format!("⚠ {}", e)).color(egui::Color32::LIGHT_RED));
+        }
+    });
+
+    a.max_cells_str.retain(|c| c.is_ascii_digit());
+    a.max_cells = a.max_cells_str.parse::<usize>().ok().filter(|&v| v > 0);
+
+    for s in a.domain_min_str.iter_mut().chain(a.domain_max_str.iter_mut()) {
+        s.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'));
+    }
 }

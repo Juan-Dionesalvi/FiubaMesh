@@ -51,6 +51,8 @@ pub fn start_config(
     layer_inputs: LayerInputs,
     max_cells:Option<usize>,
     cores:  usize,
+    domain_min: Option<[f64; 3]>,
+    domain_max: Option<[f64; 3]>,
 ) -> Result<(), String> {
     start_thread("config", move || {
         let prepare = || -> Result<(), String> {
@@ -62,7 +64,7 @@ pub fn start_config(
             let geometry_report = create_geometry_report(&surface_mesh, &topology)
                 .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
         
-            let mesher_params = get_mesher_params(&geometry_report, layer_inputs,max_cells, cores)
+            let mesher_params = get_mesher_params(&geometry_report, layer_inputs,max_cells, cores, domain_min, domain_max)
                 .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
             send(&emisor, Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()))?;
@@ -145,7 +147,7 @@ fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: &Topology) -> Re
     }
 }
 
-fn get_mesher_params(geometry_report: &GeometryReport, layer_inputs: LayerInputs, max_cells: Option<usize>, cores: usize) -> Result<MesherParams, GenericError> {
+fn get_mesher_params(geometry_report: &GeometryReport, layer_inputs: LayerInputs, max_cells: Option<usize>, cores: usize, domain_min: Option<[f64; 3]>, domain_max: Option<[f64; 3]>) -> Result<MesherParams, GenericError> {
     
     let program_inputs =  match ProgramInputs::new(max_cells, cores, false, None, None, None, None) {
         Ok(value) => value,

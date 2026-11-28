@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use eframe::egui;
 
 use super::threads::{self, Message, LayerInputs};
-use super::widgets::{Parameters, Thickness,AdvancedSettings, ParamMode};
+use super::widgets::{Parameters, Thickness,AdvancedSettings, ParamMode, domain_bounds};
 use crate::foam::runner::open_paraview;
 use crate::foam::runner::detener_mallado;
 use std::sync::{ Arc};
@@ -31,6 +31,7 @@ pub struct MyApp {
     pub(super) show_debug: bool,
     pub(super) historial_debug: Vec<String>,
     stop_flag: Arc<AtomicBool>,
+    pub(super) show_advanced: bool,
     pub(super) advanced: AdvancedSettings,  
 }
 
@@ -47,6 +48,7 @@ impl Default for MyApp {
             show_debug: false,
             historial_debug: Vec::new(),
             stop_flag: Arc::new(AtomicBool::new(false)),
+            show_advanced: false,
             advanced:AdvancedSettings::default(),
         }
     }
@@ -83,6 +85,14 @@ impl MyApp {
             return;
         }
 
+        match domain_bounds(&mut self.advanced) {
+            Ok(_) => {},
+            Err(e) => {
+                self.current_msg = format!("Error: {}", e);
+                return;
+            }
+        };
+
         let p = &self.parameters;
         let layer_inputs = match p.mode {
             ParamMode::Automatic => {
@@ -113,6 +123,8 @@ impl MyApp {
             layer_inputs,
             self.advanced.max_cells,
             self.advanced.cores,
+            self.advanced.domain_min,
+            self.advanced.domain_max
         );
 
         match resultado {
@@ -200,6 +212,10 @@ impl eframe::App for MyApp {
 
         if self.show_debug {
             self.debug_window(ui.ctx());
+        }
+
+        if self.show_advanced {
+            self.advanced_window(ui.ctx());
         }
 
         if matches!(self.state, AppState::Processing | AppState::Meshing) {

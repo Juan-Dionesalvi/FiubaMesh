@@ -10,7 +10,7 @@ impl MyApp {
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {
         let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
 
-        widgets::title(ui, &mut self.show_debug);
+        widgets::title(ui, &mut self.show_debug, &mut self.show_advanced);
         ui.separator();
 
         ui.add_enabled_ui(!is_busy, |ui| {
@@ -21,9 +21,8 @@ impl MyApp {
                 widgets::selector_thickness(ui, &mut self.parameters.thickness);
             }
             widgets::panel_parameters(ui, &mut self.parameters);
-            widgets::advanced_panel(ui, &mut self.advanced);
             ui.add_space(20.0);
-
+        
             match widgets::buttons_action(ui, is_busy, threads::case_generated()) {
                 Some(Action::Generate) => self.generate_case(),
                 Some(Action::Mesh) => self.start_meshing(),
@@ -33,7 +32,6 @@ impl MyApp {
             if let Some(folder) = widgets::batch_button(ui) {
                 self.start_batch_meshing(folder);
             }
-            
         });
         self.state_bar(ui);
     }
@@ -106,6 +104,19 @@ impl MyApp {
                                 .color(egui::Color32::from_rgb(100, 255, 100)));
                         }
                     });
+            });
+    }
+
+    pub(super) fn advanced_window(&mut self, ctx: &egui::Context) {
+        let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
+        egui::Window::new("⚙ Configuración avanzada")
+            .open(&mut self.show_advanced)
+            .resizable(false)
+            .default_pos(egui::pos2(40.0, 60.0))
+            .show(ctx, |ui| {
+                ui.add_enabled_ui(!is_busy, |ui| {
+                    widgets::advanced_panel(ui, &mut self.advanced);
+                });
             });
     }
 }

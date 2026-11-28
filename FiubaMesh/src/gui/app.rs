@@ -95,12 +95,12 @@ impl MyApp {
 
         let p = &self.parameters;
         let layer_inputs = match p.mode {
-            ParamMode::Automatic => {
+            ParamMode::Manual => {
                 let (initial_thick, final_thick) = match p.thickness {
                     Thickness::Inicial => (Some(p.thickness_value), None),
                     Thickness::Final => (None, Some(p.thickness_value)),
                 };
-                LayerInputs::Automatic { 
+                LayerInputs::Manual { 
                     initial_thickness: initial_thick, 
                     final_thickness: final_thick, 
                     n_layers: p.n_layers, 

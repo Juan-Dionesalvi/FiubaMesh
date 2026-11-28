@@ -10,7 +10,7 @@ pub enum Thickness {
 
 #[derive(PartialEq, Clone, Copy)]
 pub enum ParamMode {
-    Automatic,   
+    Manual,   
     SemiAutomatic,  
 }
 
@@ -43,7 +43,7 @@ pub struct AdvancedSettings {
 impl Default for Parameters {
     fn default() -> Self {
         Self {
-            mode: ParamMode::Automatic,
+            mode: ParamMode::Manual,
             thickness: Thickness::Inicial,
             thickness_value: 0.00005,
             thickness_value_str: String::new(),
@@ -116,7 +116,7 @@ pub fn selector_mode(ui: &mut egui::Ui, mode: &mut ParamMode) {
         .corner_radius(egui::CornerRadius::same(5))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.selectable_value(mode, ParamMode::Automatic, "Modo automático");
+                ui.selectable_value(mode, ParamMode::Manual, "Modo manual");
                 ui.selectable_value(mode, ParamMode::SemiAutomatic, "Modo semi automático");
             });
         });
@@ -136,7 +136,7 @@ pub fn selector_thickness(ui: &mut egui::Ui, thicktype: &mut Thickness) {
 
 pub fn panel_parameters(ui: &mut egui::Ui, p: &mut Parameters) {
     match p.mode {
-        ParamMode::Automatic => panel_automatic(ui, p),
+        ParamMode::Manual => panel_automatic(ui, p),
         ParamMode::SemiAutomatic => panel_reynolds(ui, p),
     }
 }

@@ -17,7 +17,7 @@ impl MyApp {
             widgets::stl_selector(ui, &mut self.path_stl);
             ui.add_space(10.0);
             widgets::selector_mode(ui, &mut self.parameters.mode);
-            if self.parameters.mode == ParamMode::Automatic {
+            if self.parameters.mode == ParamMode::Manual {
                 widgets::selector_thickness(ui, &mut self.parameters.thickness);
             }
             widgets::panel_parameters(ui, &mut self.parameters);

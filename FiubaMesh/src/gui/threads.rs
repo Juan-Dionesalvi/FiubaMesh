@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub enum LayerInputs {
-    Automatic {
+    Manual {
         initial_thickness: Option<f64>,
         final_thickness: Option<f64>,
         n_layers: usize,
@@ -155,7 +155,7 @@ fn get_mesher_params(geometry_report: &GeometryReport, layer_inputs: LayerInputs
     };
 
     match layer_inputs {
-        LayerInputs::Automatic { initial_thickness, final_thickness, n_layers, exp_ratio } => {
+        LayerInputs::Manual { initial_thickness, final_thickness, n_layers, exp_ratio } => {
             let user_inputs = UserInputs::new(initial_thickness, final_thickness, n_layers, exp_ratio)
                 .map_err(|e| GenericError::SystemFailureError(format!("Error en UserInputs: {:?}", e)))?;
             MesherParams::new(&user_inputs, geometry_report, &program_inputs)

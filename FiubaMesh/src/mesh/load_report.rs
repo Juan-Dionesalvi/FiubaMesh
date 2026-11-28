@@ -3,7 +3,6 @@ pub struct LoadReport {
     degenerate_removed: usize,
     orientation_fixed: bool,
     welded_with_tolerance: usize,
-    warnings: Vec<String>,
 }
 
 impl LoadReport {
@@ -23,10 +22,6 @@ impl LoadReport {
         self.orientation_fixed = true;
     }
 
-    pub fn add_warning(&mut self, msg: impl Into<String>) {
-        self.warnings.push(msg.into());
-    }
-
     pub fn degenerate_removed(&self) -> usize {
         self.degenerate_removed
     }
@@ -38,11 +33,6 @@ impl LoadReport {
     pub fn welded_with_tolerance(&self) -> usize {
         self.welded_with_tolerance
     }
-
-    pub fn warnings(&self) -> &[String] {
-        &self.warnings
-    }
-
 
 }
 
@@ -57,7 +47,6 @@ mod tests {
         assert_eq!(report.degenerate_removed(), 0);
         assert!(!report.orientation_fixed());
         assert_eq!(report.welded_with_tolerance(), 0);
-        assert!(report.warnings().is_empty());
     }
 
         #[test]
@@ -92,18 +81,6 @@ mod tests {
  
         report.record_orientation_fix();
         assert!(report.orientation_fixed());
-    }
-
-    #[test]
-    fn test_warnings_keep_their_order_and_accept_str_and_string() {
-        let mut report = LoadReport::new();
-        report.add_warning("primera");
-        report.add_warning(String::from("segunda"));
- 
-        assert_eq!(
-            report.warnings().to_vec(),
-            vec!["primera".to_string(), "segunda".to_string()]
-        );
     }
 
     #[test]

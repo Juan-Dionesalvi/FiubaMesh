@@ -16,7 +16,7 @@ use crate::engine::mesher_params::MesherParams;
 use crate::foam::writer::write_case;
 use crate::foam::runner::run_case;
 use crate::mesh::stl_parser::{StlParser};
-use crate::mesh::{LoadReport, SurfaceMesh, Topology};
+use crate::mesh::{LoadReport, SurfaceMesh, Topology, load_report, orientation_corrector};
 use crate::engine::user_inputs::{UserInputs};
 use crate::meshing_queue::queue::queue_mesh;
 use crate::run_report::SnappyReport;
@@ -230,6 +230,26 @@ fn print_mesh_results() -> io::Result<()> {
     Ok(())
 }
 
+fn print_load_report_information(load_report: LoadReport){
+    let triangles_removed = load_report.degenerate_removed();
+    
+    let orientation_corrected = load_report.orientation_fixed();
+
+    let vertex_welded = load_report.welded_with_tolerance();
+
+    println!("");
+
+    println!("Se soldaron {} vértices", vertex_welded);
+
+    println!("Se eliminaron {} triángulos durante la soldadura", triangles_removed);
+
+    if orientation_corrected {
+        println!("Se corrigió la orientación de algunos triángulos");
+    } else {
+        println!("No se corrigió la orientación de ningún triángulo");
+    }
+} 
+
 fn main() -> Result<(), GenericError> {
     if ask_binary_option("¿Desea ejecutar un mallado en cola?") {
         queue_mesh();
@@ -244,6 +264,7 @@ fn main() -> Result<(), GenericError> {
     
         let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
     
+        print_load_report_information(load_report);
         print_mesher_params(&mesher_params);
     
         let out_dir = PathBuf::from("./case_openfoam");

@@ -162,8 +162,9 @@ fn get_mesher_params(geometry_report: &GeometryReport, layer_inputs: LayerInputs
     min_cells_at_bbox_axis: Option<usize>, base_cell_size: Option<f64>, refined_cell_size: Option<f64>,use_fewer_cells:bool) -> Result<MesherParams, GenericError> {
     
     let domain = domain_min.zip(domain_max).map(|(min, max)| [min, max]);
+    
 
-    let program_inputs =  match ProgramInputs::new(max_cells, cores, use_fewer_cells,min_cells_at_bbox_axis, base_cell_size, refined_cell_size, domain) {
+    let program_inputs =  match ProgramInputs::new(max_cells, cores, !use_fewer_cells,min_cells_at_bbox_axis, base_cell_size, refined_cell_size, domain) {
         Ok(value) => value,
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),         
     };

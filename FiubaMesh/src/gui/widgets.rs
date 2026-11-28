@@ -79,7 +79,7 @@ impl Default for AdvancedSettings {
             domain_min: None,
             domain_max_str: Default::default(),
             domain_max: None,
-            variable_refinement:false,
+            variable_refinement:true,
             min_cells_axis_str:String::new(), 
             min_cells_axis: None,
             base_cell_size_str:String::new(), 

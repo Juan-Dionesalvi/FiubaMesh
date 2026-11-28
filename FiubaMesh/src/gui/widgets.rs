@@ -37,8 +37,15 @@ pub struct AdvancedSettings {
     pub max_cells: Option<usize>,
     pub domain_min_str: [String; 3],
     pub domain_max_str: [String; 3],
-    pub domain_min: Option<([f64; 3])>,
-    pub domain_max: Option<([f64; 3])>,
+    pub domain_min: Option<[f64; 3]>,
+    pub domain_max: Option<[f64; 3]>,
+    pub variable_refinement: bool,        
+    pub min_cells_axis_str: String,      
+    pub min_cells_axis: Option<usize>,    
+    pub base_cell_size_str: String,
+    pub base_cell_size: Option<f64>,
+    pub refined_cell_size_str: String,
+    pub refined_cell_size: Option<f64>, 
 }
 impl Default for Parameters {
     fn default() -> Self {
@@ -72,6 +79,14 @@ impl Default for AdvancedSettings {
             domain_min: None,
             domain_max_str: Default::default(),
             domain_max: None,
+            variable_refinement:false,
+            min_cells_axis_str:String::new(), 
+            min_cells_axis: None,
+            base_cell_size_str:String::new(), 
+            base_cell_size: None,
+            refined_cell_size_str:String::new(),
+            refined_cell_size:None,
+
         }
     }
 }
@@ -279,6 +294,8 @@ pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
 }
 
 pub fn domain_bounds(a: &mut AdvancedSettings) -> Result<(), String> {
+        a.domain_min = None;   
+        a.domain_max = None;
         if a.domain_min_str.iter().chain(a.domain_max_str.iter())
             .all(|s| s.trim().is_empty())
         {
@@ -340,6 +357,27 @@ pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
                     ui.add(egui::TextEdit::singleline(s).hint_text(*axis).desired_width(70.0));
                 }
             });
+            ui.label(egui::RichText::new("Refinamiento variable:").color(egui::Color32::WHITE))
+                .on_hover_text("Permite distintos niveles de refinamiento a lo largo del STL.");
+            ui.checkbox(&mut a.variable_refinement, "Activar");
+            ui.end_row();
+
+            ui.label(egui::RichText::new("Mín. celdas por eje:").color(egui::Color32::WHITE))
+                .on_hover_text("Cantidad mínima de celdas de la malla base en CADA eje de la bounding box.");
+            ui.add(egui::TextEdit::singleline(&mut a.min_cells_axis_str)
+                .hint_text("automático").desired_width(100.0));
+            ui.end_row();
+
+            ui.label(egui::RichText::new("Tamaño de celda base (m):").color(egui::Color32::WHITE))
+                .on_hover_text("Tamaño de las celdas de la malla base. ");
+            ui.add(egui::TextEdit::singleline(&mut a.base_cell_size_str)
+                .hint_text("automático").desired_width(100.0));
+            ui.end_row();
+
+            ui.label(egui::RichText::new("Tamaño de celda refinada (m):").color(egui::Color32::WHITE))
+                .on_hover_text("Tamaño de las celdas en la superficie, al máximo nivel de refinamiento.");
+            ui.add(egui::TextEdit::singleline(&mut a.refined_cell_size_str)
+                .hint_text("automático").desired_width(100.0));
             ui.end_row();
         });
 
@@ -350,8 +388,18 @@ pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
 
     a.max_cells_str.retain(|c| c.is_ascii_digit());
     a.max_cells = a.max_cells_str.parse::<usize>().ok().filter(|&v| v > 0);
+    a.min_cells_axis_str.retain(|c| c.is_ascii_digit());
+    a.min_cells_axis = a.min_cells_axis_str.parse::<usize>().ok().filter(|&v| v > 0);
 
     for s in a.domain_min_str.iter_mut().chain(a.domain_max_str.iter_mut()) {
         s.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'));
+    }
+    for (s, valor) in [
+        (&mut a.base_cell_size_str, &mut a.base_cell_size),
+        (&mut a.refined_cell_size_str, &mut a.refined_cell_size),
+    ] 
+    {
+        s.retain(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
+        *valor = s.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0);
     }
 }

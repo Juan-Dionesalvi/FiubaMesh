@@ -1,8 +1,6 @@
-extern crate num_cpus;
 
 pub fn generar_decompose_par_dict(cores:usize) -> String {
     
-    let num_cores = num_cpus::get_physical();
     let cores = cores.max(1);
     format!(
 r#"/*--------------------------------*- C++ -*----------------------------------*\

@@ -325,7 +325,7 @@ pub fn domain_bounds(a: &mut AdvancedSettings) -> Result<(), String> {
 
 pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
     
-    egui::Frame::group(ui.style()).fill(ui.visuals().faint_bg_color).show(ui, |ui| {
+    
         egui::Grid::new("advanced_grid").num_columns(2).spacing([25.0, 8.0]).show(ui, |ui| {
             ui.label(egui::RichText::new("Procesadores:").color(egui::Color32::WHITE))
                 .on_hover_text(format!(
@@ -358,8 +358,7 @@ pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
                 }
             });
             ui.end_row();
-            ui.label(egui::RichText::new("Refinamiento variable:").color(egui::Color32::WHITE))
-                .on_hover_text("Permite distintos niveles de refinamiento a lo largo del STL.");
+            ui.label(egui::RichText::new("Malla de alta definicion:").color(egui::Color32::WHITE));
             ui.checkbox(&mut a.variable_refinement, "Activar");
             ui.end_row();
 
@@ -385,7 +384,7 @@ pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
         if let Err(e) = domain_bounds(a) {
             ui.label(egui::RichText::new(format!("⚠ {}", e)).color(egui::Color32::LIGHT_RED));
         }
-    });
+    
 
     a.max_cells_str.retain(|c| c.is_ascii_digit());
     a.max_cells = a.max_cells_str.parse::<usize>().ok().filter(|&v| v > 0);

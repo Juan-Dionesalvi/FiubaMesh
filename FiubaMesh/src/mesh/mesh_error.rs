@@ -12,7 +12,6 @@ pub enum MeshError {
         triangle: [u32; 3],
     },
     ParseError(String),
-    WriteError(String),
 }
 
 impl fmt::Display for MeshError {
@@ -33,7 +32,6 @@ impl fmt::Display for MeshError {
                 write!(f, "Error de geometría: triángulo degenerado {:?}", triangle)
             }
             MeshError::ParseError(msg) => write!(f, "Error de parseo STL: {}", msg),
-            MeshError::WriteError(msg) => write!(f, "Error de escritura del STL: {}", msg),
         }
     }
 }

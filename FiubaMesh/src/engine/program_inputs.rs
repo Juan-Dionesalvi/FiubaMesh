@@ -19,9 +19,14 @@ impl ProgramInputs {
     const UNBALANCE_MARGIN: f64 = 1.1;
     const DEFAULT_MAX_GLOBAL_CELLS: usize = 4_000_000;
     
-    pub fn new(max_global_cells_given: Option<usize>, n_cpus: usize, use_fewer_cells: bool, min_cells_at_bbox_axis: Option<usize>, base_cell_size: Option<f64>, refined_cell_size: Option<f64>, domain: Option<[[f64; 3]; 8]>) -> Result<ProgramInputs, EngineError> {    
-        refined_cell_size.ensure_positive_finite("Refined cell size")?;
-        base_cell_size.ensure_positive_finite("Base cell size")?;
+    // Stores the program inputs and ensures they are valid
+    // If any optional parameter is not specified, a default value is assigned to it
+    // All integers must be greater than 0
+    // The refined cell size and base cell size must be positive finite floats
+    // The domain minimum and maximum points must have finite coordinates
+    pub fn new(max_global_cells_given: Option<usize>, n_cpus: usize, use_fewer_cells: bool, min_cells_at_bbox_axis: Option<usize>, base_cell_size: Option<f64>, refined_cell_size: Option<f64>, domain: Option<[[f64; 3]; 2]>) -> Result<ProgramInputs, EngineError> {    
+        refined_cell_size.ensure_positive_finite("El tamaño de celda de superficie")?;
+        base_cell_size.ensure_positive_finite("El tamaño de celda base")?;
         
         let max_global_cells = match max_global_cells_given {
             Some(global_cells) => global_cells,
@@ -29,14 +34,19 @@ impl ProgramInputs {
         };
         
         if max_global_cells < 1 {
-            return Err(EngineError::InvalidAmountOfCells.into());
+            return Err(EngineError::ValueSmallerThan("límite de celdas".into(), "0".into()));
         } else if n_cpus < 1 {
-            return Err(EngineError::InvalidAmountOfCpus.into());
+            return Err(EngineError::ValueSmallerThan("total de cpus".into(), "0".into()));
         } else if min_cells_at_bbox_axis.is_some_and(|cells| cells < 1) {
-            return Err(EngineError::InvalidCellsAtBboxAxis.into());
+            return Err(EngineError::ValueSmallerThan("mínimo total de celdas base en cualquier eje de la bounding box".into(), "0".into()));
         }
         
-        let (domain_min, domain_max) = Self::get_domain_values(domain)?;
+        let domain = Self::get_domain_values(domain)?;
+        
+        let (domain_min, domain_max) = match domain {
+            Some(domain) => (Some(domain[0]), Some(domain[1])),
+            None => (None, None),
+        };
         
         Ok(ProgramInputs {
             max_global_cells,
@@ -50,27 +60,22 @@ impl ProgramInputs {
         })
     }
     
-    fn get_domain_values(domain: Option<[[f64; 3]; 8]>) -> Result<(Option<[f64; 3]>, Option<[f64; 3]>), EngineError> {
+    // Checks if the domain points are finite and then returns them with the format necessary to initialize the struct
+    fn get_domain_values(domain: Option<[[f64; 3]; 2]>) -> Result<Option<[[f64; 3]; 2]>, EngineError> {
         let domain_points = match domain {
             Some(points) => points,
-            None => return Ok((None, None)),
+            None => return Ok(None),
         };
         
-        let mut domain_min = [f64::INFINITY, f64::INFINITY, f64::INFINITY];
-        let mut domain_max = [f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
-        
         for point in domain_points {
-            for axis_index in 0..3 {
-                if !point[axis_index].is_finite() {
-                    return Err(EngineError::NonFiniteFloat("The domain points".into()));
+            for coordinate in point {
+                if !coordinate.is_finite() {
+                    return Err(EngineError::NonFiniteFloat("Los puntos del dominio".into()));
                 }
-                
-                domain_min[axis_index] = point[axis_index].min(domain_min[axis_index]);
-                domain_max[axis_index] = point[axis_index].max(domain_max[axis_index]);
             }
         }
         
-        Ok((Some(domain_min), Some(domain_max)))   
+        Ok(domain)
     }
     
     pub fn uses_fewer_cells(&self) -> bool {
@@ -113,25 +118,10 @@ mod tests {
     const EPSILON: f64 = 1e-8;
     const VALID_N_CPUS: usize = 4;
 
-    fn create_valid_domain(min: [f64; 3], max: [f64; 3]) -> [[f64; 3]; 8] {
-        [
-            [min[0], min[1], min[2]],
-            [max[0], min[1], min[2]],
-            [max[0], max[1], min[2]],
-            [min[0], max[1], min[2]],
-            [min[0], min[1], max[2]],
-            [max[0], min[1], max[2]],
-            [max[0], max[1], max[2]],
-            [min[0], max[1], max[2]],
-        ]
-    }
-
     #[test]
     fn program_inputs_uses_default_values_when_options_are_none() {
-        let inputs = match ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, None) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}")
-        };
+        let inputs = ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, None)
+            .expect("Could not create the program inputs needed for the test");
 
         assert_eq!(inputs.get_max_global_cells(), ProgramInputs::DEFAULT_MAX_GLOBAL_CELLS);
         assert!(inputs.get_max_local_cells() <= inputs.get_max_global_cells());
@@ -145,12 +135,10 @@ mod tests {
 
     #[test]
     fn program_inputs_stores_explicit_values_and_domain_bounds() {
-        let domain = create_valid_domain([-5.0, -2.0, -1.0], [10.0, 8.0, 6.0]);
+        let domain = [[-5.0, -2.0, -1.0], [10.0, 8.0, 6.0]];
 
-        let inputs = match ProgramInputs::new(Some(2_000_000), 2, true, Some(15), Some(1.0), Some(0.125), Some(domain)) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}")
-        };
+        let inputs = ProgramInputs::new(Some(2_000_000), 2, true, Some(15), Some(1.0), Some(0.125), Some(domain))
+            .expect("Could not create the program inputs needed for the test");
         
         assert_eq!(inputs.get_max_global_cells(), 2_000_000);
         assert!(inputs.get_max_local_cells() <= inputs.get_max_global_cells());
@@ -174,19 +162,19 @@ mod tests {
     #[test]
     fn can_not_create_with_zero_max_global_cells() {
         let result = ProgramInputs::new(Some(0), VALID_N_CPUS, false, None, None, None, None);
-        assert!(matches!(result, Err(EngineError::InvalidAmountOfCells)));
+        assert!(matches!(result, Err(EngineError::ValueSmallerThan(..))));
     }
 
     #[test]
     fn can_not_create_with_zero_cpus() {
         let result = ProgramInputs::new(None, 0, false, None, None, None, None);
-        assert!(matches!(result, Err(EngineError::InvalidAmountOfCpus)));
+        assert!(matches!(result, Err(EngineError::ValueSmallerThan(..))));
     }
 
     #[test]
     fn can_not_create_with_zero_min_cells_at_bbox_axis() {
         let result = ProgramInputs::new(None, VALID_N_CPUS, false, Some(0), None, None, None);
-        assert!(matches!(result, Err(EngineError::InvalidCellsAtBboxAxis)));
+        assert!(matches!(result, Err(EngineError::ValueSmallerThan(..))));
     }
 
     #[test]
@@ -202,14 +190,14 @@ mod tests {
 
     #[test]
     fn can_not_create_with_non_finite_domain_points() {
-        let mut domain_nan = create_valid_domain([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
-        domain_nan[3][1] = f64::NAN;
+        let mut domain_nan = [[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]];
+        domain_nan[0][1] = f64::NAN;
 
         let res_nan = ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, Some(domain_nan));
         assert!(matches!(res_nan, Err(EngineError::NonFiniteFloat(..))));
 
-        let mut domain_inf = create_valid_domain([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
-        domain_inf[5][2] = f64::INFINITY;
+        let mut domain_inf = [[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]];
+        domain_inf[1][2] = f64::INFINITY;
 
         let res_inf = ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, Some(domain_inf));
         assert!(matches!(res_inf, Err(EngineError::NonFiniteFloat(..))));

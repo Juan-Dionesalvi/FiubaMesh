@@ -4,6 +4,22 @@ use crate::engine::validators::ValidateFinite;
 use crate::engine::validators::ValidateFloat;
 use crate::engine::engine_errors::EngineError;
 
+
+#[derive(Debug, Clone, Copy)]
+pub struct MeshGeometry {
+    pub domain_min: [f64; 3],
+    pub bbox_min: [f64; 3],
+    pub base_cell_size: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct RefinementSettings {
+    pub resolve_feature_angle: usize,
+    pub features_level: usize,
+    pub min_level: usize,
+    pub n_cells_between_levels: usize,
+}
+
 #[derive(Debug, Clone)]
 pub struct CastellatedParams {
     inside_point: [f64; 3],
@@ -25,13 +41,13 @@ impl CastellatedParams {
     // The base cell size and max amount of cells have to be positive 
     // The resolve feature angle can not go past 180 degrees
     // The level of the features must be in the range specified by the constants at MesherParams
-    pub fn new(domain_min: [f64; 3], bbox_min: [f64; 3], base_cell_size: f64, n_cells_between_levels: usize, program_inputs: &ProgramInputs, resolve_feature_angle: usize, features_level: usize, min_level: usize) -> Result<CastellatedParams, EngineError> {
-        Self::check_valid_arguments(domain_min, bbox_min, base_cell_size, n_cells_between_levels, resolve_feature_angle, features_level, min_level)?;
+    pub fn new(mesh_geometry: &MeshGeometry, refinement_settings: &RefinementSettings, program_inputs: &ProgramInputs) -> Result<CastellatedParams, EngineError> {
+        Self::check_valid_parameters(mesh_geometry, refinement_settings)?;
         
-        let inside_point = match Self::get_inside_point_priv(domain_min, base_cell_size, bbox_min) {
+        let inside_point = match Self::get_inside_point_priv(mesh_geometry.domain_min, mesh_geometry.base_cell_size, mesh_geometry.bbox_min) {
             Some(point) => point,
             None => {
-                return Err(EngineError::SmallDomainMargin.into());
+                return Err(EngineError::SmallDomainMargin);
             }
         };
         
@@ -39,39 +55,39 @@ impl CastellatedParams {
             inside_point,
             max_local_cells: program_inputs.get_max_local_cells(),
             max_global_cells: program_inputs.get_max_global_cells(),
-            resolve_feature_angle,
-            features_level,
-            refinement_surfaces_min_level: min_level,
-            refinement_surfaces_max_level: features_level,
-            n_cells_between_levels,
+            resolve_feature_angle: refinement_settings.resolve_feature_angle,
+            features_level: refinement_settings.features_level,
+            refinement_surfaces_min_level: refinement_settings.min_level,
+            refinement_surfaces_max_level: refinement_settings.features_level,
+            n_cells_between_levels: refinement_settings.features_level,
         })
     }
     
-    // Ensures the arguments for the struct are valid
-    fn check_valid_arguments(domain_min: [f64; 3], bbox_min: [f64; 3], base_cell_size: f64, n_cells_between_levels: usize, resolve_feature_angle: usize, features_level: usize, min_level: usize) -> Result<f64, EngineError> {
-        base_cell_size.ensure_positive_finite("Base cell size")?;
+    // Ensures the struct parameters are valid
+    fn check_valid_parameters(mesh_geometry: &MeshGeometry, refinement_settings: &RefinementSettings) -> Result<usize, EngineError> {
+        mesh_geometry.base_cell_size.ensure_positive_finite("El tamaño de la celda base")?;
         
-        if min_level > features_level {
-            return Err(EngineError::InvalidRefinementLevels.into());
+        if refinement_settings.min_level > refinement_settings.features_level {
+            return Err(EngineError::InvalidRefinementLevels);
         }
         
-        if n_cells_between_levels < 1 {
-            return Err(EngineError::InvalidNCellsBetweenLevels.into());
+        if refinement_settings.n_cells_between_levels < 1 {
+            return Err(EngineError::ValueSmallerThan("cantidad de celdas entre niveles".into(), "0".into()));
         }
         
-        for axis in domain_min {
+        for axis in mesh_geometry.domain_min {
             axis.ensure_finite("Domain walls")?;
         }
         
-        for axis in bbox_min {
+        for axis in mesh_geometry.bbox_min {
             axis.ensure_finite("Bounding box walls")?;
         }
         
-        if resolve_feature_angle > Self::MAX_RESOLVE_FEATURE_ANGLE {
-            return Err(EngineError::InvalidFeatureAngle.into());
+        if refinement_settings.resolve_feature_angle > Self::MAX_RESOLVE_FEATURE_ANGLE {
+            return Err(EngineError::InvalidFeatureAngle);
         }
         
-        Ok(base_cell_size)
+        Ok(0)
     }
     
     // Calculates a point inside the mesh that does not end up in a cell face at any refinement level nor fits inside the bounding box
@@ -130,7 +146,7 @@ impl CastellatedParams {
 #[cfg(test)]
 mod tests {
     use super::*;
-
+ 
     const EPSILON: f64 = 1e-8;
     const VALID_DOMAIN_MIN: [f64; 3] = [0.0, 0.0, 0.0];
     const VALID_BBOX_MIN: [f64; 3] = [5.0, 5.0, 5.0];
@@ -141,37 +157,45 @@ mod tests {
     const VALID_FEATURE_ANGLE: usize = 45;
     const VALID_FEATURES_LEVEL: usize = 4;
     const VALID_MIN_REFINEMENT_LEVEL: usize = 3;
-
+ 
     fn create_valid_program_inputs() -> ProgramInputs {
-        match ProgramInputs::new(Some(VALID_MAX_GLOBAL_CELLS), VALID_N_CPUS, false, None, None, None, None) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the program inputs needed for the test: {error}"),
+        ProgramInputs::new(Some(VALID_MAX_GLOBAL_CELLS), VALID_N_CPUS, false, None, None, None, None)
+            .expect("Could not create the program inputs needed for the test")
+    }
+ 
+    fn valid_geometry() -> MeshGeometry {
+        MeshGeometry {
+            domain_min: VALID_DOMAIN_MIN,
+            bbox_min: VALID_BBOX_MIN,
+            base_cell_size: VALID_BASE_CELL_SIZE,
         }
     }
-
+ 
+    fn valid_refinement() -> RefinementSettings {
+        RefinementSettings {
+            resolve_feature_angle: VALID_FEATURE_ANGLE,
+            features_level: VALID_FEATURES_LEVEL,
+            min_level: VALID_MIN_REFINEMENT_LEVEL,
+            n_cells_between_levels: VALID_N_CELLS_BETWEEN_LEVELS,
+        }
+    }
+ 
     #[test]
     fn castellated_params_gets_successfully_created() {
         let program_inputs = create_valid_program_inputs();
-
-        let castellated_params = match CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            VALID_BBOX_MIN,
-            VALID_BASE_CELL_SIZE,
-            VALID_N_CELLS_BETWEEN_LEVELS,
+ 
+        let castellated_params = CastellatedParams::new(
+            &valid_geometry(),
+            &valid_refinement(),
             &program_inputs,
-            VALID_FEATURE_ANGLE,
-            VALID_FEATURES_LEVEL,
-            VALID_MIN_REFINEMENT_LEVEL) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the castellated params needed for the test: {error}"),
-        };
-    
-        
+        )
+        .expect("Could not create the castellated params needed for the test");
+ 
         let expected_coordinate = 0.0 + (1.0 + 1.0 / 3.0) * 1.0;
         for coordinate in castellated_params.get_inside_point() {
             assert!((coordinate - expected_coordinate).abs() < EPSILON);
         }
-
+ 
         assert_eq!(castellated_params.get_max_local_cells(), program_inputs.get_max_local_cells());
         assert_eq!(castellated_params.get_max_global_cells(), VALID_MAX_GLOBAL_CELLS);
         assert_eq!(castellated_params.get_resolve_feature_angle(), VALID_FEATURE_ANGLE);
@@ -180,159 +204,123 @@ mod tests {
         assert_eq!(castellated_params.get_refinement_surfaces_min_level(), VALID_MIN_REFINEMENT_LEVEL);
         assert_eq!(castellated_params.get_n_cells_between_levels(), VALID_N_CELLS_BETWEEN_LEVELS);
     }
-
+ 
     #[test]
     fn at_least_one_coordinate_of_inside_point_is_less_than_bbox_min() {
         let program_inputs = create_valid_program_inputs();
-        let domain_min = [0.0, 0.0, 0.0];
-        let base_cell_size = 3.0; // inside_point = [4.0, 4.0, 4.0]
-        let bbox_min = [3.0, 5.0, 3.0]; 
-
-        let result = CastellatedParams::new(
-            domain_min,
-            bbox_min,
-            base_cell_size,
-            VALID_N_CELLS_BETWEEN_LEVELS,
-            &program_inputs,
-            VALID_FEATURE_ANGLE,
-            VALID_FEATURES_LEVEL,
-            VALID_MIN_REFINEMENT_LEVEL,
-        );
-
+        let geometry = MeshGeometry {
+            domain_min: [0.0, 0.0, 0.0],
+            base_cell_size: 3.0, // inside_point = [4.0, 4.0, 4.0]
+            bbox_min: [3.0, 5.0, 3.0],
+        };
+ 
+        let result = CastellatedParams::new(&geometry, &valid_refinement(), &program_inputs);
+ 
         assert!(result.is_ok());
     }
-
+ 
     #[test]
     fn can_not_create_with_a_small_domain_margin() {
         let program_inputs = create_valid_program_inputs();
-        let domain_min = [0.0, 0.0, 0.0];
-        let base_cell_size = 3.0; // inside_point = [4.0, 4.0, 4.0]
-        let bbox_min = [4.0, 4.0, 4.0];
-
-        let result = CastellatedParams::new(
-            domain_min,
-            bbox_min,
-            base_cell_size,
-            VALID_N_CELLS_BETWEEN_LEVELS,
-            &program_inputs,
-            VALID_FEATURE_ANGLE,
-            VALID_FEATURES_LEVEL,
-            VALID_MIN_REFINEMENT_LEVEL,
-        );
-
+        let geometry = MeshGeometry {
+            domain_min: [0.0, 0.0, 0.0],
+            base_cell_size: 3.0, // inside_point = [4.0, 4.0, 4.0]
+            bbox_min: [4.0, 4.0, 4.0],
+        };
+ 
+        let result = CastellatedParams::new(&geometry, &valid_refinement(), &program_inputs);
+ 
         assert!(matches!(result, Err(EngineError::SmallDomainMargin)));
     }
-
+ 
     #[test]
     fn can_not_create_with_invalid_base_cell_size() {
         let program_inputs = create_valid_program_inputs();
-
+ 
         for invalid_size in [0.0, -1.5, f64::INFINITY, f64::NAN] {
-            let result = CastellatedParams::new(
-                VALID_DOMAIN_MIN,
-                VALID_BBOX_MIN,
-                invalid_size,
-                VALID_N_CELLS_BETWEEN_LEVELS,
-                &program_inputs,
-                VALID_FEATURE_ANGLE,
-                VALID_FEATURES_LEVEL,
-                VALID_MIN_REFINEMENT_LEVEL,
-            );
+            let geometry = MeshGeometry {
+                base_cell_size: invalid_size,
+                domain_min: VALID_DOMAIN_MIN,
+                bbox_min: VALID_BBOX_MIN,
+            };
+ 
+            let result = CastellatedParams::new(&geometry, &valid_refinement(), &program_inputs);
+ 
             assert!(matches!(result, Err(EngineError::NonPositiveFiniteFloat(..))));
         }
     }
-
+ 
     #[test]
     fn can_not_create_with_invalid_domain_min_and_bbox_min() {
         let program_inputs = create_valid_program_inputs();
-
-        let res_domain = CastellatedParams::new(
-            [0.0, f64::NAN, 0.0],
-            VALID_BBOX_MIN,
-            VALID_BASE_CELL_SIZE,
-            VALID_N_CELLS_BETWEEN_LEVELS,
-            &program_inputs,
-            VALID_FEATURE_ANGLE,
-            VALID_FEATURES_LEVEL,
-            VALID_MIN_REFINEMENT_LEVEL,
-        );
+ 
+        let invalid_domain = MeshGeometry {
+            domain_min: [0.0, f64::NAN, 0.0],
+            bbox_min: VALID_BBOX_MIN,
+            base_cell_size: VALID_BASE_CELL_SIZE,
+        };
+        let res_domain = CastellatedParams::new(&invalid_domain, &valid_refinement(), &program_inputs);
         assert!(matches!(res_domain, Err(EngineError::NonFiniteFloat(..))));
-
-        let res_bbox = CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            [0.0, 0.0, f64::INFINITY],
-            VALID_BASE_CELL_SIZE,
-            VALID_N_CELLS_BETWEEN_LEVELS,
-            &program_inputs,
-            VALID_FEATURE_ANGLE,
-            VALID_FEATURES_LEVEL,
-            VALID_MIN_REFINEMENT_LEVEL,
-        );
+ 
+        let invalid_bbox = MeshGeometry {
+            bbox_min: [0.0, 0.0, f64::INFINITY],
+            domain_min: VALID_DOMAIN_MIN,
+            base_cell_size: VALID_BASE_CELL_SIZE,
+        };
+        let res_bbox = CastellatedParams::new(&invalid_bbox, &valid_refinement(), &program_inputs);
         assert!(matches!(res_bbox, Err(EngineError::NonFiniteFloat(..))));
     }
-
+ 
     #[test]
     fn can_not_create_with_invalid_n_cells_between_levels() {
         let program_inputs = create_valid_program_inputs();
-
-        let result = CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            VALID_BBOX_MIN,
-            VALID_BASE_CELL_SIZE,
-            0,
-            &program_inputs,
-            VALID_FEATURE_ANGLE,
-            VALID_FEATURES_LEVEL,
-            VALID_MIN_REFINEMENT_LEVEL,
-        );
-
-        assert!(matches!(result, Err(EngineError::InvalidNCellsBetweenLevels)));
+        let refinement = RefinementSettings {
+            n_cells_between_levels: 0,
+            resolve_feature_angle: VALID_FEATURE_ANGLE,
+            features_level: VALID_FEATURES_LEVEL,
+            min_level: VALID_MIN_REFINEMENT_LEVEL,
+        };
+ 
+        let result = CastellatedParams::new(&valid_geometry(), &refinement, &program_inputs);
+ 
+        assert!(matches!(result, Err(EngineError::ValueSmallerThan(..))));
     }
-
+ 
     #[test]
     fn can_not_create_with_invalid_resolve_feature_angle() {
         let program_inputs = create_valid_program_inputs();
-
-        let valid_boundary = CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            VALID_BBOX_MIN,
-            VALID_BASE_CELL_SIZE,
-            VALID_N_CELLS_BETWEEN_LEVELS,
-            &program_inputs,
-            180,
-            VALID_FEATURES_LEVEL,
-            VALID_MIN_REFINEMENT_LEVEL,
-        );
-        assert!(valid_boundary.is_ok());
-
-        let invalid_angle = CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            VALID_BBOX_MIN,
-            VALID_BASE_CELL_SIZE,
-            VALID_N_CELLS_BETWEEN_LEVELS,
-            &program_inputs,
-            181,
-            VALID_FEATURES_LEVEL,
-            VALID_MIN_REFINEMENT_LEVEL,
-        );
-        assert!(matches!(invalid_angle, Err(EngineError::InvalidFeatureAngle)));
+ 
+        let valid_boundary = RefinementSettings {
+            resolve_feature_angle: 180,
+            features_level: VALID_FEATURES_LEVEL,
+            min_level: VALID_MIN_REFINEMENT_LEVEL,
+            n_cells_between_levels: VALID_N_CELLS_BETWEEN_LEVELS,
+        };
+        let result = CastellatedParams::new(&valid_geometry(), &valid_boundary, &program_inputs);
+        assert!(result.is_ok());
+ 
+        let invalid_angle = RefinementSettings {
+            resolve_feature_angle: 181,
+            features_level: VALID_FEATURES_LEVEL,
+            min_level: VALID_MIN_REFINEMENT_LEVEL,
+            n_cells_between_levels: VALID_N_CELLS_BETWEEN_LEVELS,
+        };
+        let result = CastellatedParams::new(&valid_geometry(), &invalid_angle, &program_inputs);
+        assert!(matches!(result, Err(EngineError::InvalidFeatureAngle)));
     }
-
+ 
     #[test]
     fn can_not_create_with_invalid_refinement_levels() {
         let program_inputs = create_valid_program_inputs();
-
-        let result = CastellatedParams::new(
-            VALID_DOMAIN_MIN,
-            VALID_BBOX_MIN,
-            VALID_BASE_CELL_SIZE,
-            VALID_N_CELLS_BETWEEN_LEVELS,
-            &program_inputs,
-            VALID_FEATURE_ANGLE,
-            3,
-            4,
-        );
-
+        let refinement = RefinementSettings {
+            features_level: 3,
+            min_level: 4,
+            resolve_feature_angle: VALID_FEATURE_ANGLE,
+            n_cells_between_levels: VALID_N_CELLS_BETWEEN_LEVELS,
+        };
+ 
+        let result = CastellatedParams::new(&valid_geometry(), &refinement, &program_inputs);
+ 
         assert!(matches!(result, Err(EngineError::InvalidRefinementLevels)));
     }
 }

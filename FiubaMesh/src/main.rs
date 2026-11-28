@@ -11,10 +11,7 @@ mod meshing_queue;
 mod run_report;
 
 use crate::engine::user_inputs::{UserInputs};
-
-use crate::run_report::SnappyReport;
-
-use std::{io, path::Path};
+use crate::mesh::LoadReport;
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -40,3 +37,23 @@ fn main() -> eframe::Result<()> {
     }),
     )
 }
+
+fn print_load_report_information(load_report: LoadReport){
+    let triangles_removed = load_report.degenerate_removed();
+    
+    let orientation_corrected = load_report.orientation_fixed();
+
+    let vertex_welded = load_report.welded_with_tolerance();
+
+    println!("");
+
+    println!("Se soldaron {} vértices", vertex_welded);
+
+    println!("Se eliminaron {} triángulos durante la soldadura", triangles_removed);
+
+    if orientation_corrected {
+        println!("Se corrigió la orientación de algunos triángulos");
+    } else {
+        println!("No se corrigió la orientación de ningún triángulo");
+    }
+} 

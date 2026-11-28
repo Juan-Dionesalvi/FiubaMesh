@@ -1,4 +1,7 @@
 
+use crate::engine::domain_params::LayerSettings;
+use crate::engine::castellated_params::RefinementSettings;
+use crate::engine::castellated_params::MeshGeometry;
 use crate::engine::domain_params::DomainParams;
 use crate::engine::otsu_threshold::get_otsu_threshold;
 use crate::UserInputs;
@@ -25,6 +28,7 @@ impl MesherParams {
     const MIN_RESOLVE_FEATURE_ANGLE: usize = 20;
     const MAX_RESOLVE_FEATURE_ANGLE: usize = 60;
     
+    // Receives the inputs from the user and the program, combines them with the geometry report and creates all the structs needed to execute snappyHexMesh
     pub fn new(user_inputs: &UserInputs, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
         let initial_layer_thickness = user_inputs.get_initial_layer_thickness();
         let final_layer_thickness = user_inputs.get_final_layer_thickness();
@@ -35,11 +39,17 @@ impl MesherParams {
     
         let (bbox_min, bbox_max) = Self::get_bbox_values(geometry_report, total_thickness)?;
         
-        let domain_params = DomainParams::new(final_layer_thickness, total_thickness, n_layers, program_inputs.get_max_global_cells(), bbox_max, bbox_min, geometry_report, program_inputs)?;
+        let layer_settings = LayerSettings { final_layer_thickness, total_thickness, n_layers };
+        
+        let domain_params = DomainParams::new(layer_settings, program_inputs.get_max_global_cells(), bbox_max, bbox_min, geometry_report, program_inputs)?;
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
-        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, domain_params.get_base_cell_size(), domain_params.get_max_refinement_level(), n_layers as usize, program_inputs.uses_fewer_cells(), geometry_report)?;
+        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, domain_params.get_base_cell_size(), domain_params.get_max_refinement_level(), n_layers, program_inputs.uses_fewer_cells(), geometry_report)?;
+        
+        let mesh_geometry = MeshGeometry { domain_min: domain_params.get_domain_min(), bbox_min, base_cell_size: domain_params.get_base_cell_size() };
+        
+        let refinement_settings = RefinementSettings { resolve_feature_angle: threshold, features_level: domain_params.get_max_refinement_level(), min_level: Self::get_min_refinement_level(&regions), n_cells_between_levels: domain_params.get_n_cells_between_levels() };
         
         Ok(MesherParams {
             domain: Domain {
@@ -47,9 +57,9 @@ impl MesherParams {
                 n_cells: domain_params.get_n_cells(),
             },
             
-            included_angle: threshold as usize,
+            included_angle: threshold,
             
-            castellated: CastellatedParams::new(domain_params.get_domain_min(), bbox_min, domain_params.get_base_cell_size(), domain_params.get_n_cells_between_levels(), program_inputs, threshold, domain_params.get_max_refinement_level(), Self::get_min_refinement_level(&regions))?,
+            castellated: CastellatedParams::new(&mesh_geometry, &refinement_settings, program_inputs)?,
             
             layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness, 180 - threshold)?,
             
@@ -57,54 +67,85 @@ impl MesherParams {
         })
     }
     
-    pub fn with_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: f64, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
+    // Calculates the optimal amount of layers and expansion ratio based on an initial layer thickness and a percentage of the tbl to cover
+    fn get_layer_configuration(initial_layer_thickness: f64, turbulent_boundary_layer_to_cover: f64) -> (usize, f64) {
         const MAX_EXPANSION_RATIO: f64 = 1.3;
+        const EXPANSION_RATIO_STEP: f64 = 0.05;
         const MAX_FINAL_LAYER_THICKNESS_PROPORTION: f64 = 4.5;
+        
+        let mut expansion_ratio: f64 = 1.15;
+        let mut default_layers: usize = 12;
+        
+        while expansion_ratio <= MAX_EXPANSION_RATIO {
+            let (n_layers, total_thickness, final_layer_thickness) = Self::get_min_layers_for_expansion_ratio(initial_layer_thickness, expansion_ratio, turbulent_boundary_layer_to_cover);
+            
+            default_layers = n_layers;
+            
+            if total_thickness / final_layer_thickness < MAX_FINAL_LAYER_THICKNESS_PROPORTION {
+                return (n_layers, expansion_ratio);
+            }
+            
+            expansion_ratio += EXPANSION_RATIO_STEP;
+        }
+        
+        (default_layers, MAX_EXPANSION_RATIO)
+    }
+    
+    // Returns the minimum amount of layers needed to cover the given tbl with the resulting total thickness and final layer thickness
+    fn get_min_layers_for_expansion_ratio(initial_layer_thickness: f64, expansion_ratio: f64, turbulent_boundary_layer_to_cover: f64) -> (usize, f64, f64) {
+        const MAX_LAYERS: usize = 30;
+        let mut n_layers: usize = 1;
+        
+        loop {
+            let final_layer_thickness = initial_layer_thickness * expansion_ratio.powf((n_layers as f64) - 1.0);
+            let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
+            
+            if total_thickness + (final_layer_thickness * expansion_ratio) >= turbulent_boundary_layer_to_cover {                    
+                return (n_layers, total_thickness, final_layer_thickness);
+            }
+            
+            if n_layers == MAX_LAYERS {
+                return (n_layers, total_thickness, final_layer_thickness);
+            }
+            
+            n_layers += 1;
+        }
+    }        
+    
+    // Creates a UserInputs struct from a given reynolds number, initial layer thickness and boundary layer length
+    // It uses such struct to then create the MesherParams one
+    // The minimum percentage of the turbulent boundary layer covered by the layers can also be specified
+    // The reynolds number, initial layer thickness, boundary layer length and tbl coverage (if provided) must all be positive finite values
+    pub fn with_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: Option<f64>, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
+        const DEFAULT_TBL_COVERAGE: f64 = 0.45;
+        
+        let tbl_coverage = match tbl_coverage {
+            Some(coverage) => coverage,
+            None => DEFAULT_TBL_COVERAGE,
+        };
         
         Self::check_automatic_inputs(reynolds_number, initial_layer_thickness, boundary_layer_length, tbl_coverage)?;
         
-        let mut expansion_ratio: f64 = 1.15;
-        let mut min_layers_to_cover_tbl: usize = 15;
+        let turbulent_boundary_layer_to_cover = Self::get_tbl_to_cover(reynolds_number, boundary_layer_length, tbl_coverage);
         
-        while expansion_ratio <= MAX_EXPANSION_RATIO {
-            let mut n_layers: usize = 1;
-            let mut tbl_is_not_covered = true;
-            
-            while tbl_is_not_covered {
-                let final_layer_thickness = initial_layer_thickness * expansion_ratio.powf((n_layers as f64) - 1.0);
-                let total_thickness = Self::get_total_thickness(expansion_ratio, n_layers, initial_layer_thickness);
-                let turbulent_boundary_layer_to_cover = Self::get_tbl_to_cover(reynolds_number, boundary_layer_length, tbl_coverage);
-                
-                if total_thickness + (final_layer_thickness * expansion_ratio) >= turbulent_boundary_layer_to_cover {                    
-                    min_layers_to_cover_tbl = n_layers;
-                    tbl_is_not_covered = false;
-                    
-                    if total_thickness / final_layer_thickness < MAX_FINAL_LAYER_THICKNESS_PROPORTION {
-                        let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, n_layers, expansion_ratio)?;
-                        
-                        return MesherParams::new(&user_inputs, geometry_report, program_inputs);
-                    }
-                }
-                
-                n_layers += 1;
-            }
-            
-            expansion_ratio += 0.05;
-        }
-
-        let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, min_layers_to_cover_tbl, MAX_EXPANSION_RATIO)?;
+        let (n_layers, expansion_ratio) = Self::get_layer_configuration(initial_layer_thickness, turbulent_boundary_layer_to_cover);
+        
+        let user_inputs = UserInputs::new(Some(initial_layer_thickness), None, n_layers, expansion_ratio)?;
+        
         MesherParams::new(&user_inputs, geometry_report, program_inputs)
     }
     
+    // Ensures the inputs provided by the user are valid
     fn check_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: f64) -> Result<usize, EngineError> {
-        reynolds_number.ensure_positive_finite("Reynolds number")?;
-        initial_layer_thickness.ensure_positive_finite("Initial layer thickness")?;
-        boundary_layer_length.ensure_positive_finite("Boundary layer length")?;
-        tbl_coverage.ensure_positive_finite("Turbulent boundary layer coverage")?;
+        reynolds_number.ensure_positive_finite("El número de Reynolds")?;
+        initial_layer_thickness.ensure_positive_finite("La altura de la primera capa")?;
+        boundary_layer_length.ensure_positive_finite("La longitud característica")?;
+        tbl_coverage.ensure_positive_finite("La cobertura de la capa turbulenta")?;
         
         Ok(0)
     }
     
+    // Calculates the height that should be covered by the layers based on the turbulent boundary layer
     fn get_tbl_to_cover(reynolds_number: f64, boundary_layer_length: f64, tbl_coverage: f64) -> f64 {
         const CORRELATION_COEFICIENT: f64 = 0.382;
         
@@ -113,6 +154,7 @@ impl MesherParams {
         turbulent_boundary_layer * tbl_coverage
     }
     
+    // Returns the minimum refinement level out of all regions
     fn get_min_refinement_level(regions: &Vec<RegionParams>) -> usize {
         let mut min_level = DomainParams::MAX_REFINEMENT;
         
@@ -149,7 +191,7 @@ impl MesherParams {
     }
 
 
-    // Returns the bounding box minimum and maximum coordinates and the length of each axis
+    // Returns the bounding box minimum and maximum coordinates
     // It produces an error if the resulting bounding box is empty at any axis
     // It produces an error if the total thickness of the layers is bigger than MAX_TOTAL_THICKNESS_PERCENTAGE of the smallest axis of the bounding box
     fn get_bbox_values(geometry_report: &GeometryReport, total_thickness: f64) -> Result<([f64; 3], [f64; 3]), EngineError> {        
@@ -166,13 +208,14 @@ impl MesherParams {
         let min_length = bbox_length[0].min(bbox_length[1]).min(bbox_length[2]);
         
         if bbox_length.iter().any(|&length| length <= 0.0) {
-            return Err(EngineError::EmptyBoundingBox.into());
+            return Err(EngineError::EmptyBoundingBox);
         } else if total_thickness > MAX_TOTAL_THICKNESS_PERCENTAGE * min_length {
-            return Err(EngineError::InvalidTotalThickness((MAX_TOTAL_THICKNESS_PERCENTAGE).into()));
+            return Err(EngineError::InvalidTotalThickness(MAX_TOTAL_THICKNESS_PERCENTAGE));
         }
         
         Ok((bbox_min, bbox_max))
     }
+    
 }
 
 
@@ -180,7 +223,7 @@ impl MesherParams {
 mod tests {
     use super::*;
     use crate::engine::user_inputs::UserInputs;
-    use crate::mesh::{MeshError, Point, Region, SurfaceMesh, Topology};
+    use crate::mesh::{Point, Region, SurfaceMesh, Topology};
 
     const VALID_INITIAL_THICKNESS: f64 = 0.001;
     const VALID_N_LAYERS: usize = 3;
@@ -201,15 +244,11 @@ mod tests {
         let point_c = mesh.add_vertex(Point::new(min[0], max[1], max[2]));
         let point_d = mesh.add_vertex(Point::new(max[0], max[1], max[2]));
 
-        match mesh.add_triangle([point_a, point_b, point_c]) {
-            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-            _ => {}
-        };
+        mesh.add_triangle([point_a, point_b, point_c])
+            .expect("Could add the triangle needed for the test");
         
-        match mesh.add_triangle([point_b, point_a, point_d]) {
-            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-            _ => {}
-        };
+        mesh.add_triangle([point_b, point_a, point_d])
+            .expect("Could add the triangle needed for the test");
         
         mesh.add_region(Region::new(&"region".to_string(), 0, 2));
 
@@ -229,40 +268,30 @@ mod tests {
         let point_c = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
         let point_d = mesh.add_vertex(Point::new(0.0, 1.0, 1.0));
 
-        match mesh.add_triangle([point_a, point_b, point_c]) {
-            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-            _ => {}
-        };
+        mesh.add_triangle([point_a, point_b, point_c])
+            .expect("Could add the triangle needed for the test");
         
-        match mesh.add_triangle([point_b, point_a, point_d]) {
-            Err(error) => panic!("Could not add the triangle needed to perform the test: {error}"),
-            _ => {}
-        };
+        mesh.add_triangle([point_b, point_a, point_d])
+            .expect("Could add the triangle needed for the test");
         
         mesh.add_region(Region::new(&"region".to_string(), 0, 2));
 
         let topology = Topology::new(&mesh);
 
-        match GeometryReport::new(&mesh, &topology) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the geometry report needed for the test: {error}")
-        }
+        GeometryReport::new(&mesh, &topology)
+            .expect("Could not create the geometry report needed for the test")
     }
 
     #[test]
     fn mesher_params_get_successfully_created() {
-        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
-        };
+        let user_inputs = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO)
+            .expect("Could not create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
 
-        let mesher_params = match MesherParams::new(&user_inputs, &geometry_report, &program_inputs) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the mesher params needed for the test: {error}"),
-        };
+        let mesher_params = MesherParams::new(&user_inputs, &geometry_report, &program_inputs)
+            .expect("Could not create the mesher params needed for the test");
 
         assert_eq!(mesher_params.domain.vertices.len(), 8);
         assert!(mesher_params.included_angle >= MesherParams::MIN_RESOLVE_FEATURE_ANGLE);
@@ -277,18 +306,14 @@ mod tests {
 
     #[test]
     fn mesher_params_get_successfully_created_using_fewer_cells() {
-        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
-        };
+        let user_inputs = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO)
+            .expect("Could not create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(true);
 
-        let mesher_params = match MesherParams::new(&user_inputs, &geometry_report, &program_inputs) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the mesher params needed for the test: {error}"),  
-        };
+        let mesher_params = MesherParams::new(&user_inputs, &geometry_report, &program_inputs)
+            .expect("Could not create the mesher params needed for the test");
 
         assert_eq!(mesher_params.regions.len(), 1);
         assert!(
@@ -302,17 +327,14 @@ mod tests {
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
 
-        let mesher_params = match MesherParams::with_automatic_inputs(
+        let mesher_params = MesherParams::with_automatic_inputs(
             1_000_000.0,
             0.002,
             1.0,
-            0.8,
+            Some(0.8),
             &geometry_report,
             &program_inputs,
-        ) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the mesher params needed for the test: {error}"),  
-        };
+        ).expect("Could not create the mesher params needed for the test");
 
         assert_eq!(mesher_params.domain.vertices.len(), 8);
         assert!(mesher_params.domain.n_cells.iter().all(|&cells| cells > 0));
@@ -320,21 +342,37 @@ mod tests {
     }
 
     #[test]
+    fn mesher_params_gets_created_with_automatic_inputs_without_a_tbl_coverage() {
+        let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
+        let program_inputs = create_valid_program_inputs(false);
+
+        let mesher_params = MesherParams::with_automatic_inputs(
+            1_000_000.0,
+            0.002,
+            1.0,
+            None,
+            &geometry_report,
+            &program_inputs,
+        ).expect("Could not create the mesher params needed for the test");
+
+        assert_eq!(mesher_params.domain.vertices.len(), 8);
+        assert!(mesher_params.domain.n_cells.iter().all(|&cells| cells > 0));
+        assert_eq!(mesher_params.regions.len(), 1);
+    }
+    
+    #[test]
     fn mesher_params_does_not_fail_when_it_can_not_cover_the_tbl() {
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
 
-        let mesher_params = match MesherParams::with_automatic_inputs(
+        let mesher_params = MesherParams::with_automatic_inputs(
             1_000_000.0,
             1e-4,
             1.0,
-            0.8,
+            Some(0.8),
             &geometry_report,
             &program_inputs,
-        ) {
-            Ok(params) => params,
-            Err(error) => panic!("Could not create the mesher params needed for the test: {error}"),  
-        };
+        ).expect("Could not create the mesher params needed for the test");
 
         assert_eq!(mesher_params.regions.len(), 1);
         assert!(mesher_params.regions[0].get_n_layers() > 1);
@@ -347,26 +385,24 @@ mod tests {
         let program_inputs = create_valid_program_inputs(false);
 
         for invalid in [0.0, -1.0, f64::INFINITY, f64::NAN] {
-            let invalid_reynolds = MesherParams::with_automatic_inputs(invalid, 0.002, 1.0, 0.8, &geometry_report, &program_inputs);
+            let invalid_reynolds = MesherParams::with_automatic_inputs(invalid, 0.002, 1.0, Some(0.8), &geometry_report, &program_inputs);
             assert!(matches!(invalid_reynolds, Err(EngineError::NonPositiveFiniteFloat(..))));
 
-            let invalid_initial_layer = MesherParams::with_automatic_inputs(1e6, invalid, 1.0, 0.8, &geometry_report, &program_inputs);
+            let invalid_initial_layer = MesherParams::with_automatic_inputs(1e6, invalid, 1.0, Some(0.8), &geometry_report, &program_inputs);
             assert!(matches!(invalid_initial_layer, Err(EngineError::NonPositiveFiniteFloat(..))));
 
-            let invalid_boundary_layer = MesherParams::with_automatic_inputs(1e6, 0.002, invalid, 0.8, &geometry_report, &program_inputs);
+            let invalid_boundary_layer = MesherParams::with_automatic_inputs(1e6, 0.002, invalid, Some(0.8), &geometry_report, &program_inputs);
             assert!(matches!(invalid_boundary_layer, Err(EngineError::NonPositiveFiniteFloat(..))));
 
-            let invalid_coverage = MesherParams::with_automatic_inputs(1e6, 0.002, 1.0, invalid, &geometry_report, &program_inputs);
+            let invalid_coverage = MesherParams::with_automatic_inputs(1e6, 0.002, 1.0, Some(invalid), &geometry_report, &program_inputs);
             assert!(matches!(invalid_coverage, Err(EngineError::NonPositiveFiniteFloat(..))));
         }
     }
 
     #[test]
     fn can_not_create_with_an_empty_bounding_box() {
-        let user_inputs = match UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
-        };
+        let user_inputs = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO)
+            .expect("Could not create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report_with_empty_bounding_box();
         let program_inputs = create_valid_program_inputs(false);
@@ -377,10 +413,8 @@ mod tests {
 
     #[test]
     fn can_not_create_with_invalid_total_thickness() {
-        let user_inputs = match UserInputs::new(Some(0.2), None, 10, 1.5) {
-            Ok(inputs) => inputs,
-            Err(error) => panic!("Could not create the user inputs needed for the test: {error}"),
-        };
+        let user_inputs = UserInputs::new(Some(0.2), None, 10, 1.5)
+            .expect("Could not create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);

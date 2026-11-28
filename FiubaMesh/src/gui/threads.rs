@@ -60,6 +60,7 @@ pub fn start_config(
     min_cells_at_bbox_axis: Option<usize>,
     base_cell_size: Option<f64>,
     refined_cell_size: Option<f64>,
+    use_fewer_cells: bool, 
 ) -> Result<(), String> {
     start_thread("config", move || {
         let prepare = || -> Result<(), String> {
@@ -71,7 +72,7 @@ pub fn start_config(
             let geometry_report = create_geometry_report(&surface_mesh, &topology)
                 .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
         
-            let mesher_params = get_mesher_params(&geometry_report, layer_inputs,max_cells, cores, domain_min, domain_max, min_cells_at_bbox_axis, base_cell_size, refined_cell_size)
+            let mesher_params = get_mesher_params(&geometry_report, layer_inputs,max_cells, cores,  domain_min, domain_max, min_cells_at_bbox_axis, base_cell_size, refined_cell_size,use_fewer_cells)
                 .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
             send(&emisor, Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()))?;
@@ -158,9 +159,11 @@ fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: &Topology) -> Re
 }
 
 fn get_mesher_params(geometry_report: &GeometryReport, layer_inputs: LayerInputs, max_cells: Option<usize>, cores: usize, domain_min: Option<[f64; 3]>, domain_max: Option<[f64; 3]>,
-    min_cells_at_bbox_axis: Option<usize>, base_cell_size: Option<f64>, refined_cell_size: Option<f64>) -> Result<MesherParams, GenericError> {
+    min_cells_at_bbox_axis: Option<usize>, base_cell_size: Option<f64>, refined_cell_size: Option<f64>,use_fewer_cells:bool) -> Result<MesherParams, GenericError> {
     
-    let program_inputs =  match ProgramInputs::new(max_cells, cores, false,min_cells_at_bbox_axis, base_cell_size, refined_cell_size, None) {
+    let domain = domain_min.zip(domain_max).map(|(min, max)| [min, max]);
+
+    let program_inputs =  match ProgramInputs::new(max_cells, cores, use_fewer_cells,min_cells_at_bbox_axis, base_cell_size, refined_cell_size, domain) {
         Ok(value) => value,
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),         
     };
@@ -174,7 +177,7 @@ fn get_mesher_params(geometry_report: &GeometryReport, layer_inputs: LayerInputs
         }
         LayerInputs::SemiAutomatic { reynolds_number, initial_layer_thickness, boundary_layer_length} => {
             
-            MesherParams::with_automatic_inputs(reynolds_number, initial_layer_thickness, boundary_layer_length,0.45,
+            MesherParams::with_automatic_inputs(reynolds_number, initial_layer_thickness, boundary_layer_length,None,
                 geometry_report,
                 &program_inputs,
             )

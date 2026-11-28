@@ -22,7 +22,6 @@ pub struct MesherParams {
     pub castellated: CastellatedParams,
     pub layers: LayerParams,
     pub regions: Vec<RegionParams>,
-    pub mesh_info: String,
 }
 
 impl MesherParams {
@@ -65,8 +64,6 @@ impl MesherParams {
             layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness, 180 - threshold)?,
             
             regions,
-            
-            mesh_info: Self::build_log_with_mesh_info(initial_layer_thickness, final_layer_thickness, total_thickness, &domain_params),
         })
     }
     
@@ -219,36 +216,6 @@ impl MesherParams {
         Ok((bbox_min, bbox_max))
     }
     
-    // Creates a log with relevant information about the mesh
-    fn build_log_with_mesh_info(initial_layer_thickness: f64, final_layer_thickness: f64, total_thickness: f64, domain_params: &DomainParams) -> String {
-        let base_cell_size = domain_params.get_base_cell_size();
-        let refined_cell_size = base_cell_size / 2.0_f64.powf(domain_params.get_max_refinement_level() as f64);
-        
-        format!("
-/*---------------------------------------------------------------------------*\\
- =========                 |
-  \\      /  F ield         | FiubaFOAM
-   \\    /   O peration     | 
-    \\  /    A nd           | Información sobre el mallado
-     \\/     M anipulation  | 
-\\*---------------------------------------------------------------------------*/
-    
-    Altura de capa inicial: {initial_layer_thickness} m
-    
-    Altura de capa final: {final_layer_thickness} m
-    
-    Altura de la pila de capas: {total_thickness} m
-    
-    Altura de celda base: {base_cell_size} m 
-    
-    Altura de celda de superficie: {refined_cell_size} m
-    
-    Altura de celda de superficie = Altura de capa final * {}
-    
-    Altura de la pila de capas = Altura de celda de superficie * {}
-            
-        ", (refined_cell_size / final_layer_thickness), (total_thickness / refined_cell_size))
-    }
 }
 
 

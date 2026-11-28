@@ -7,6 +7,31 @@ use std::collections::HashMap;
 use crate::engine::engine_errors::EngineError;
 
 
+#[derive(Debug, Clone, Copy)]
+pub struct LayerSettings {
+    pub final_layer_thickness: f64,
+    pub total_thickness: f64,
+    pub n_layers: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct CellEstimationParams {
+    refined_cell_size: f64,
+    n_layers: usize,
+    stl_area: f64,
+    max_cells: usize,
+    n_cells_between_levels: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct DomainLayout {
+    domain_min: [f64; 3],
+    domain_max: [f64; 3],
+    n_cells: [usize; 3],
+    base_cell_size: f64,
+    max_refinement_level: usize,
+}
+
 #[derive(Debug, Clone)]
 pub struct DomainParams {
     base_cell_size: f64,
@@ -27,14 +52,24 @@ impl DomainParams {
     // Returns a struct with the characteristics of the meshing domain
     // The final layer thickness, total thickness, amount of layers and maximum amount of cells have to be positive 
     // The extrema of the bounding box must have finite values
-    pub fn new(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, bbox_max: [f64; 3], bbox_min: [f64; 3], geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<DomainParams, EngineError> {
+    pub fn new(layer_settings: LayerSettings, max_cells: usize, bbox_max: [f64; 3], bbox_min: [f64; 3], geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<DomainParams, EngineError> {
+        let LayerSettings { final_layer_thickness, total_thickness, n_layers } = layer_settings;
+
         Self::check_valid_parameters(final_layer_thickness, total_thickness, n_layers, max_cells, bbox_max, bbox_min)?;
         
         let refined_cell_size = Self::calculate_refined_cell_size(final_layer_thickness, total_thickness, n_layers, max_cells, geometry_report, program_inputs)?;
         
         let n_cells_between_levels = Self::calculate_n_cells_between_levels(total_thickness, refined_cell_size);
         
-        let (domain_min, domain_max, n_cells, base_cell_size, max_refinement_level) = Self::build_domain(bbox_min, bbox_max, refined_cell_size, n_layers, geometry_report.get_total_area(), max_cells, n_cells_between_levels, program_inputs)?;
+        let estimation = CellEstimationParams {
+            refined_cell_size,
+            n_layers,
+            stl_area: geometry_report.get_total_area(),
+            max_cells,
+            n_cells_between_levels,
+        };
+        
+        let DomainLayout { domain_min, domain_max, n_cells, base_cell_size, max_refinement_level } = Self::build_domain(bbox_min, bbox_max, estimation, program_inputs)?;
         
         Ok(DomainParams {
             base_cell_size,
@@ -47,7 +82,7 @@ impl DomainParams {
     }
     
     // Returns a domain with the final base cell size and maximum refinement level to accomodate the given bounding box and other parameters received
-    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64, max_cells: usize, n_cells_between_levels: usize, program_inputs: &ProgramInputs) -> Result<([f64; 3], [f64; 3], [usize;3], f64, usize), EngineError> {
+    fn build_domain(bbox_min: [f64; 3], bbox_max: [f64; 3], estimation: CellEstimationParams, program_inputs: &ProgramInputs) -> Result<DomainLayout, EngineError> {
         let given_domain_min = program_inputs.get_domain_min();
         let given_domain_max = program_inputs.get_domain_max();
         let given_base_cell_size = program_inputs.get_base_cell_size();
@@ -66,20 +101,20 @@ impl DomainParams {
             Some(base_cell_size) => {
                 (domain_min, domain_max, n_cells, _) = Self::get_adjusted_domain_values(domain_min, domain_max, base_cell_size);
                 
-                let max_refinement_level = Self::calculate_max_refinement_level(base_cell_size, given_refined_cell_size, refined_cell_size);
+                let max_refinement_level = Self::calculate_max_refinement_level(base_cell_size, given_refined_cell_size, estimation.refined_cell_size);
                 
-                Ok((domain_min, domain_max, n_cells, base_cell_size, max_refinement_level))
+                Ok(DomainLayout { domain_min, domain_max, n_cells, base_cell_size, max_refinement_level })
             }, 
             None => {
-                Self::build_domain_from_refined_cell_size(domain_min, domain_max, Self::get_axes_lengths(bbox_min, bbox_max), refined_cell_size, n_layers, stl_area, max_cells, n_cells_between_levels, program_inputs.get_min_cells_at_bbox_axis())
+                Self::build_domain_from_refined_cell_size(domain_min, domain_max, Self::get_axes_lengths(bbox_min, bbox_max), estimation, program_inputs.get_min_cells_at_bbox_axis())
             },
         }
     }
     
     // Ensures the struct parameters are valid
     fn check_valid_parameters(final_layer_thickness: f64, total_thickness: f64, n_layers: usize, max_cells: usize, bbox_max: [f64; 3], bbox_min: [f64; 3]) -> Result<usize, EngineError> {
-        final_layer_thickness.ensure_positive_finite("Final layer thickness")?;
-        total_thickness.ensure_positive_finite("Total thickness")?;
+        final_layer_thickness.ensure_positive_finite("La altura de la última capa")?;
+        total_thickness.ensure_positive_finite("La pila de capas")?;
         
         for axis in 0..3 {
             if !bbox_max[axis].is_finite() || !bbox_min[axis].is_finite() {
@@ -227,8 +262,10 @@ impl DomainParams {
 
     // Produces the characteristics of the domain, based on a particular refined cell size
     // It chooses the best option by rewarding a higher level of refinement, whilst punishing low cell definition at any bounding box axis
-    fn build_domain_from_refined_cell_size(domain_min: [f64; 3], domain_max: [f64; 3], bbox_length: [f64; 3], refined_cell_size: f64, n_layers: usize, stl_area: f64, max_cells: usize, n_cells_between_levels: usize, min_cells_at_bbox_axis: Option<usize>) -> Result<([f64; 3], [f64; 3], [usize;3], f64, usize), EngineError> {
+    fn build_domain_from_refined_cell_size(domain_min: [f64; 3], domain_max: [f64; 3], bbox_length: [f64; 3], estimation: CellEstimationParams, min_cells_at_bbox_axis: Option<usize>) -> Result<DomainLayout, EngineError> {
         const TOTAL_CELLS_PERCENTAGE: f64 = 0.95;
+
+        let CellEstimationParams { refined_cell_size, n_layers, stl_area, max_cells, n_cells_between_levels } = estimation;
         
         let mut optimal_score = f64::NEG_INFINITY;
         let mut optimal_n_cells: [usize; 3] = [0, 0, 0];
@@ -264,7 +301,13 @@ impl DomainParams {
             }
         }
         
-        Ok((optimal_domain_min, optimal_domain_max, optimal_n_cells, optimal_base_cell_size, optimal_refinement_level))
+        Ok(DomainLayout {
+            domain_min: optimal_domain_min,
+            domain_max: optimal_domain_max,
+            n_cells: optimal_n_cells,
+            base_cell_size: optimal_base_cell_size,
+            max_refinement_level: optimal_refinement_level,
+        })
     }
     
     // Determines a domain that leaves a margin on each side of the given bounding box, relative to its largest axis
@@ -392,7 +435,15 @@ mod tests {
         let topology = Topology::new(&mesh);
 
         GeometryReport::new(&mesh, &topology)
-            .expect("Could create the geometry report needed for the test")
+            .expect("Could not create the geometry report needed for the test")
+    }
+
+    fn valid_layers() -> LayerSettings {
+        LayerSettings {
+            final_layer_thickness: VALID_FINAL_THICKNESS,
+            total_thickness: VALID_TOTAL_THICKNESS,
+            n_layers: VALID_N_LAYERS,
+        }
     }
 
     #[test]
@@ -401,15 +452,13 @@ mod tests {
         let program_inputs = create_default_program_inputs();
 
         let params = DomainParams::new(
-            VALID_FINAL_THICKNESS,
-            VALID_TOTAL_THICKNESS,
-            VALID_N_LAYERS,
+            valid_layers(),
             VALID_MAX_CELLS,
             BBOX_MAX,
             BBOX_MIN,
             &report,
             &program_inputs,
-        ).expect("Could create the domain params needed for the test");
+        ).expect("Could not create the domain params needed for the test");
 
         assert!(params.get_base_cell_size() > 0.0);
         assert!(params.get_max_refinement_level() >= DomainParams::MIN_REFINEMENT);
@@ -441,18 +490,16 @@ mod tests {
             Some(2.0),
             Some(0.25),
             Some(custom_domain),
-        ).expect("Could create the program inputs needed for the test");
+        ).expect("Could not create the program inputs needed for the test");
 
         let params = DomainParams::new(
-            VALID_FINAL_THICKNESS,
-            VALID_TOTAL_THICKNESS,
-            VALID_N_LAYERS,
+            valid_layers(),
             VALID_MAX_CELLS,
             BBOX_MAX,
             BBOX_MIN,
             &report,
             &program_inputs,
-        ) .expect("Could create the domain params needed for the test");
+        ) .expect("Could not create the domain params needed for the test");
 
         assert!((params.get_base_cell_size() - 2.0).abs() < EPSILON);
         assert_eq!(params.get_n_cells(), [10, 10, 10]);
@@ -476,18 +523,16 @@ mod tests {
             None,
             Some(wanted_refined),
             None,
-        ).expect("Could create the program inputs needed for the test");
+        ).expect("Could not create the program inputs needed for the test");
 
         let params = DomainParams::new(
-            VALID_FINAL_THICKNESS,
-            VALID_TOTAL_THICKNESS,
-            VALID_N_LAYERS,
+            valid_layers(),
             VALID_MAX_CELLS,
             BBOX_MAX,
             BBOX_MIN,
             &report,
             &program_inputs,
-        ).expect("Could create the domain params needed for the test");
+        ).expect("Could not create the domain params needed for the test");
 
         let effective_refined = params.get_base_cell_size() / 2.0_f64.powf(params.get_max_refinement_level() as f64);
         assert!((effective_refined - wanted_refined).abs() < EPSILON);
@@ -504,12 +549,10 @@ mod tests {
             None,
             Some(1e-6),
             None,
-        ).expect("Could create the program inputs needed for the test");
+        ).expect("Could not create the program inputs needed for the test");
 
         let result = DomainParams::new(
-            VALID_FINAL_THICKNESS,
-            VALID_TOTAL_THICKNESS,
-            VALID_N_LAYERS,
+            valid_layers(),
             VALID_MAX_CELLS,
             BBOX_MAX,
             BBOX_MIN,
@@ -524,12 +567,10 @@ mod tests {
     fn can_not_create_with_insufficient_amount_of_cells() {
         let report = create_geometry_report(BBOX_MIN, BBOX_MAX);
         let program_inputs = ProgramInputs::new(Some(1), 1, false, None, None, None, None) 
-            .expect("Could create the program inputs needed for the test");
+            .expect("Could not create the program inputs needed for the test");
 
         let result = DomainParams::new(
-            VALID_FINAL_THICKNESS,
-            VALID_TOTAL_THICKNESS,
-            VALID_N_LAYERS,
+            valid_layers(),
             1,
             BBOX_MAX,
             BBOX_MIN,
@@ -547,9 +588,7 @@ mod tests {
 
         for invalid_thickness in [0.0, -0.01, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             let result = DomainParams::new(
-                invalid_thickness,
-                VALID_TOTAL_THICKNESS,
-                VALID_N_LAYERS,
+                LayerSettings { final_layer_thickness: invalid_thickness, ..valid_layers() },
                 VALID_MAX_CELLS,
                 BBOX_MAX,
                 BBOX_MIN,
@@ -568,9 +607,7 @@ mod tests {
 
         for invalid_thickness in [0.0, -0.5, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             let result = DomainParams::new(
-                VALID_FINAL_THICKNESS,
-                invalid_thickness,
-                VALID_N_LAYERS,
+                LayerSettings { total_thickness: invalid_thickness, ..valid_layers() },
                 VALID_MAX_CELLS,
                 BBOX_MAX,
                 BBOX_MIN,
@@ -588,9 +625,7 @@ mod tests {
         let program_inputs = create_default_program_inputs();
 
         let result = DomainParams::new(
-            VALID_FINAL_THICKNESS,
-            VALID_TOTAL_THICKNESS,
-            0,
+            LayerSettings { n_layers: 0, ..valid_layers() },
             VALID_MAX_CELLS,
             BBOX_MAX,
             BBOX_MIN,
@@ -607,9 +642,7 @@ mod tests {
         let program_inputs = create_default_program_inputs();
 
         let result = DomainParams::new(
-            VALID_FINAL_THICKNESS,
-            VALID_TOTAL_THICKNESS,
-            VALID_N_LAYERS,
+            valid_layers(),
             0,
             BBOX_MAX,
             BBOX_MIN,
@@ -633,9 +666,7 @@ mod tests {
 
         for invalid_bbox_max in invalid_bboxes {
             let result = DomainParams::new(
-                VALID_FINAL_THICKNESS,
-                VALID_TOTAL_THICKNESS,
-                VALID_N_LAYERS,
+                valid_layers(),
                 VALID_MAX_CELLS,
                 invalid_bbox_max,
                 BBOX_MIN,
@@ -660,9 +691,7 @@ mod tests {
 
         for invalid_bbox_min in invalid_bboxes {
             let result = DomainParams::new(
-                VALID_FINAL_THICKNESS,
-                VALID_TOTAL_THICKNESS,
-                VALID_N_LAYERS,
+                valid_layers(),
                 VALID_MAX_CELLS,
                 BBOX_MAX,
                 invalid_bbox_min,
@@ -688,9 +717,7 @@ mod tests {
 
         for (bbox_min, bbox_max) in invalid_pairs {
             let result = DomainParams::new(
-                VALID_FINAL_THICKNESS,
-                VALID_TOTAL_THICKNESS,
-                VALID_N_LAYERS,
+                valid_layers(),
                 VALID_MAX_CELLS,
                 bbox_max,
                 bbox_min,

@@ -42,9 +42,9 @@ impl RegionParams {
     
     // Returns a vector with the parameters for each region found in the geometry report, based on the sizes of cells produced by the domain and refinement levels available
     pub fn create_regions_from_geometry_report(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, use_fewer_cells: bool, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {
-        let final_layer_thickness = final_layer_thickness.ensure_positive_finite("Final layer thickness")?;
-        let total_thickness = total_thickness.ensure_positive_finite("Total thickness")?;
-        let base_cell_size = base_cell_size.ensure_positive_finite("Base cell size")?;
+        let final_layer_thickness = final_layer_thickness.ensure_positive_finite("La altura de la última capa")?;
+        let total_thickness = total_thickness.ensure_positive_finite("La pila de capas")?;
+        let base_cell_size = base_cell_size.ensure_positive_finite("La altura de la celda base")?;
         
         if n_layers < 1 {
             return Err(EngineError::InvalidAmountOfLayers);
@@ -279,7 +279,7 @@ mod tests {
         let topology = Topology::new(&mesh);
         
         GeometryReport::new(&mesh, &topology)
-            .expect("Could create the geometry report needed for the test")
+            .expect("Could not create the geometry report needed for the test")
     }
 
     #[test]

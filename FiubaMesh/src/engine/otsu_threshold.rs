@@ -112,7 +112,7 @@ mod tests {
         let topology = Topology::new(&mesh);
         
         GeometryReport::new(&mesh, &topology)
-            .expect("Could create the geometry report needed for the test")
+            .expect("Could not create the geometry report needed for the test")
     }
     
     #[test]

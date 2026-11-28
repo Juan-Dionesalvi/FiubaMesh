@@ -1,4 +1,7 @@
 
+use crate::engine::domain_params::LayerSettings;
+use crate::engine::castellated_params::RefinementSettings;
+use crate::engine::castellated_params::MeshGeometry;
 use crate::engine::domain_params::DomainParams;
 use crate::engine::otsu_threshold::get_otsu_threshold;
 use crate::UserInputs;
@@ -37,11 +40,17 @@ impl MesherParams {
     
         let (bbox_min, bbox_max) = Self::get_bbox_values(geometry_report, total_thickness)?;
         
-        let domain_params = DomainParams::new(final_layer_thickness, total_thickness, n_layers, program_inputs.get_max_global_cells(), bbox_max, bbox_min, geometry_report, program_inputs)?;
+        let layer_settings = LayerSettings { final_layer_thickness, total_thickness, n_layers };
+        
+        let domain_params = DomainParams::new(layer_settings, program_inputs.get_max_global_cells(), bbox_max, bbox_min, geometry_report, program_inputs)?;
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
         let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, domain_params.get_base_cell_size(), domain_params.get_max_refinement_level(), n_layers, program_inputs.uses_fewer_cells(), geometry_report)?;
+        
+        let mesh_geometry = MeshGeometry { domain_min: domain_params.get_domain_min(), bbox_min, base_cell_size: domain_params.get_base_cell_size() };
+        
+        let refinement_settings = RefinementSettings { resolve_feature_angle: threshold, features_level: domain_params.get_max_refinement_level(), min_level: Self::get_min_refinement_level(&regions), n_cells_between_levels: domain_params.get_n_cells_between_levels() };
         
         Ok(MesherParams {
             domain: Domain {
@@ -51,7 +60,7 @@ impl MesherParams {
             
             included_angle: threshold,
             
-            castellated: CastellatedParams::new(domain_params.get_domain_min(), bbox_min, domain_params.get_base_cell_size(), domain_params.get_n_cells_between_levels(), program_inputs, threshold, domain_params.get_max_refinement_level(), Self::get_min_refinement_level(&regions))?,
+            castellated: CastellatedParams::new(&mesh_geometry, &refinement_settings, program_inputs)?,
             
             layers: LayerParams::new(expansion_ratio, final_layer_thickness, initial_layer_thickness, 180 - threshold)?,
             
@@ -131,10 +140,10 @@ impl MesherParams {
     
     // Ensures the inputs provided by the user are valid
     fn check_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: f64) -> Result<usize, EngineError> {
-        reynolds_number.ensure_positive_finite("Reynolds number")?;
-        initial_layer_thickness.ensure_positive_finite("Initial layer thickness")?;
-        boundary_layer_length.ensure_positive_finite("Boundary layer length")?;
-        tbl_coverage.ensure_positive_finite("Turbulent boundary layer coverage")?;
+        reynolds_number.ensure_positive_finite("El número de Reynolds")?;
+        initial_layer_thickness.ensure_positive_finite("La altura de la primera capa")?;
+        boundary_layer_length.ensure_positive_finite("La longitud característica")?;
+        tbl_coverage.ensure_positive_finite("La cobertura de la capa turbulenta")?;
         
         Ok(0)
     }
@@ -247,7 +256,7 @@ impl MesherParams {
 mod tests {
     use super::*;
     use crate::engine::user_inputs::UserInputs;
-    use crate::mesh::{MeshError, Point, Region, SurfaceMesh, Topology};
+    use crate::mesh::{Point, Region, SurfaceMesh, Topology};
 
     const VALID_INITIAL_THICKNESS: f64 = 0.001;
     const VALID_N_LAYERS: usize = 3;
@@ -303,19 +312,19 @@ mod tests {
         let topology = Topology::new(&mesh);
 
         GeometryReport::new(&mesh, &topology)
-            .expect("Could create the geometry report needed for the test")
+            .expect("Could not create the geometry report needed for the test")
     }
 
     #[test]
     fn mesher_params_get_successfully_created() {
         let user_inputs = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO)
-            .expect("Could create the user inputs needed for the test");
+            .expect("Could not create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
 
         let mesher_params = MesherParams::new(&user_inputs, &geometry_report, &program_inputs)
-            .expect("Could create the mesher params needed for the test");
+            .expect("Could not create the mesher params needed for the test");
 
         assert_eq!(mesher_params.domain.vertices.len(), 8);
         assert!(mesher_params.included_angle >= MesherParams::MIN_RESOLVE_FEATURE_ANGLE);
@@ -331,13 +340,13 @@ mod tests {
     #[test]
     fn mesher_params_get_successfully_created_using_fewer_cells() {
         let user_inputs = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO)
-            .expect("Could create the user inputs needed for the test");
+            .expect("Could not create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(true);
 
         let mesher_params = MesherParams::new(&user_inputs, &geometry_report, &program_inputs)
-            .expect("Could create the mesher params needed for the test");
+            .expect("Could not create the mesher params needed for the test");
 
         assert_eq!(mesher_params.regions.len(), 1);
         assert!(
@@ -358,7 +367,7 @@ mod tests {
             Some(0.8),
             &geometry_report,
             &program_inputs,
-        ).expect("Could create the mesher params needed for the test");
+        ).expect("Could not create the mesher params needed for the test");
 
         assert_eq!(mesher_params.domain.vertices.len(), 8);
         assert!(mesher_params.domain.n_cells.iter().all(|&cells| cells > 0));
@@ -377,7 +386,7 @@ mod tests {
             None,
             &geometry_report,
             &program_inputs,
-        ).expect("Could create the mesher params needed for the test");
+        ).expect("Could not create the mesher params needed for the test");
 
         assert_eq!(mesher_params.domain.vertices.len(), 8);
         assert!(mesher_params.domain.n_cells.iter().all(|&cells| cells > 0));
@@ -396,7 +405,7 @@ mod tests {
             Some(0.8),
             &geometry_report,
             &program_inputs,
-        ).expect("Could create the mesher params needed for the test");
+        ).expect("Could not create the mesher params needed for the test");
 
         assert_eq!(mesher_params.regions.len(), 1);
         assert!(mesher_params.regions[0].get_n_layers() > 1);
@@ -426,7 +435,7 @@ mod tests {
     #[test]
     fn can_not_create_with_an_empty_bounding_box() {
         let user_inputs = UserInputs::new(Some(VALID_INITIAL_THICKNESS), None, VALID_N_LAYERS, VALID_EXPANSION_RATIO)
-            .expect("Could create the user inputs needed for the test");
+            .expect("Could not create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report_with_empty_bounding_box();
         let program_inputs = create_valid_program_inputs(false);
@@ -438,7 +447,7 @@ mod tests {
     #[test]
     fn can_not_create_with_invalid_total_thickness() {
         let user_inputs = UserInputs::new(Some(0.2), None, 10, 1.5)
-            .expect("Could create the user inputs needed for the test");
+            .expect("Could not create the user inputs needed for the test");
         
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);

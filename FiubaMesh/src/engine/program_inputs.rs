@@ -25,8 +25,8 @@ impl ProgramInputs {
     // The refined cell size and base cell size must be positive finite floats
     // The domain minimum and maximum points must have finite coordinates
     pub fn new(max_global_cells_given: Option<usize>, n_cpus: usize, use_fewer_cells: bool, min_cells_at_bbox_axis: Option<usize>, base_cell_size: Option<f64>, refined_cell_size: Option<f64>, domain: Option<[[f64; 3]; 2]>) -> Result<ProgramInputs, EngineError> {    
-        refined_cell_size.ensure_positive_finite("Refined cell size")?;
-        base_cell_size.ensure_positive_finite("Base cell size")?;
+        refined_cell_size.ensure_positive_finite("El tamaño de celda de superficie")?;
+        base_cell_size.ensure_positive_finite("El tamaño de celda base")?;
         
         let max_global_cells = match max_global_cells_given {
             Some(global_cells) => global_cells,
@@ -41,7 +41,12 @@ impl ProgramInputs {
             return Err(EngineError::ValueSmallerThan("mínimo total de celdas base en cualquier eje de la bounding box".into(), "0".into()));
         }
         
-        let (domain_min, domain_max) = Self::get_domain_values(domain)?;
+        let domain = Self::get_domain_values(domain)?;
+        
+        let (domain_min, domain_max) = match domain {
+            Some(domain) => (Some(domain[0]), Some(domain[1])),
+            None => (None, None),
+        };
         
         Ok(ProgramInputs {
             max_global_cells,
@@ -56,10 +61,10 @@ impl ProgramInputs {
     }
     
     // Checks if the domain points are finite and then returns them with the format necessary to initialize the struct
-    fn get_domain_values(domain: Option<[[f64; 3]; 2]>) -> Result<(Option<[f64; 3]>, Option<[f64; 3]>), EngineError> {
+    fn get_domain_values(domain: Option<[[f64; 3]; 2]>) -> Result<Option<[[f64; 3]; 2]>, EngineError> {
         let domain_points = match domain {
             Some(points) => points,
-            None => return Ok((None, None)),
+            None => return Ok(None),
         };
         
         for point in domain_points {
@@ -70,7 +75,7 @@ impl ProgramInputs {
             }
         }
         
-        Ok((Some(domain_points[0]), Some(domain_points[1])))   
+        Ok(domain)
     }
     
     pub fn uses_fewer_cells(&self) -> bool {

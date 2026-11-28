@@ -18,9 +18,9 @@ impl UserInputs {
     // The expansion ratio must be bigger than 1.0 
     // The thickness provided must be positive
     pub fn new(initial_layer_thickness_given: Option<f64>, final_layer_thickness_given: Option<f64>, n_layers: usize, expansion_ratio: f64) -> Result<UserInputs, EngineError> {
-        let expansion_ratio = expansion_ratio.ensure_positive_finite("Expansion ratio")?;
-        let final_layer_thickness_given = final_layer_thickness_given.ensure_positive_finite("Final layer thickness")?;
-        let initial_layer_thickness_given = initial_layer_thickness_given.ensure_positive_finite("Initial layer thickness")?;
+        let expansion_ratio = expansion_ratio.ensure_positive_finite("El ratio de expansión")?;
+        let final_layer_thickness_given = final_layer_thickness_given.ensure_positive_finite("La altura de la última capa")?;
+        let initial_layer_thickness_given = initial_layer_thickness_given.ensure_positive_finite("La altura de la primera capa")?;
         
         if n_layers < 1 {
             return Err(EngineError::InvalidAmountOfLayers);

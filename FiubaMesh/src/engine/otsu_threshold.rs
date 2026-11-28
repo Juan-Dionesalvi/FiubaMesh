@@ -4,8 +4,8 @@ use crate::analysis::geometry_report::GeometryReport;
 // Takes each bin and calculates the variance between the groups created from it
 // Returns the bin that yields the biggest variance
 pub fn get_otsu_threshold(geometry_report: &GeometryReport) -> usize {
-    let total_sum: f64 = get_total_sum(&geometry_report);
-    let total_weighted_sum = get_total_weighted_sum(&geometry_report);
+    let total_sum: f64 = get_total_sum(geometry_report);
+    let total_weighted_sum = get_total_weighted_sum(geometry_report);
     
     let mut inferior_group_weight: f64 = 0.0;
     let mut inferior_group_weighted_sum: f64 = 0.0;
@@ -98,37 +98,33 @@ mod tests {
         mesh.add_triangle([point_b, point_a, point_d])
     }
     
-    fn create_geometry_report_with_two_pairs_of_triangles(first_edge_length: f64, first_angle: f64, second_edge_length: f64, second_angle: f64) -> Result<GeometryReport, MeshError> {
+    fn create_geometry_report_with_two_pairs_of_triangles(first_edge_length: f64, first_angle: f64, second_edge_length: f64, second_angle: f64) -> GeometryReport {
         let mut mesh = SurfaceMesh::new();
         
-        add_pair_of_triangles(&mut mesh, 0.0, first_edge_length, first_angle)?;
-        add_pair_of_triangles(&mut mesh, 10.0, second_edge_length, second_angle)?;
+        add_pair_of_triangles(&mut mesh, 0.0, first_edge_length, first_angle)
+            .expect("Could not add the triangles needed for the test");
+            
+        add_pair_of_triangles(&mut mesh, 10.0, second_edge_length, second_angle)
+            .expect("Could not add the triangles needed for the test");
 
         mesh.add_region(Region::new(&"test".to_string(), 0, 4));
         
         let topology = Topology::new(&mesh);
-        match GeometryReport::new(&mesh, &topology) {
-            Ok(report) => Ok(report),
-            Err(error) => panic!("Could not create the geometry report: {error}")
-        }  
+        
+        GeometryReport::new(&mesh, &topology)
+            .expect("Could not create the geometry report needed for the test")
     }
     
     #[test]
     fn otsu_returns_boundary_between_two_dihedral_groups() {
-        let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(1.0, 0.0, 3.0, 90.0) {
-            Ok(report) => report,
-            Err(error) => panic!("The test could not be executed because of an error: {error}"),
-        };
+        let geometry_report = create_geometry_report_with_two_pairs_of_triangles(1.0, 0.0, 3.0, 90.0);
         
         assert_eq!(get_otsu_threshold(&geometry_report), 5);
     }
     
     #[test]
     fn longer_shared_edge_has_greater_weight_in_histogram() {
-        let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(2.0, 0.0, 7.0, 90.0) {
-            Ok(report) => report,
-            Err(error) => panic!("The test could not be executed because of an error: {error}"),
-        };
+        let geometry_report = create_geometry_report_with_two_pairs_of_triangles(2.0, 0.0, 7.0, 90.0);
         
         assert!((geometry_report.get_dihedral_deg().get_frequency(0) - 2.0).abs() < EPSILON);
         assert!((geometry_report.get_dihedral_deg().get_frequency(90) - 7.0).abs() < EPSILON);
@@ -136,25 +132,16 @@ mod tests {
     
     #[test]
     fn otsu_threshold_does_not_change_when_all_edge_lengths_are_scaled() {
-        let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(1.0, 0.0, 3.0, 90.0) {
-            Ok(report) => report,
-            Err(error) => panic!("The test could not be executed because of an error: {error}"),
-        };
+        let geometry_report = create_geometry_report_with_two_pairs_of_triangles(1.0, 0.0, 3.0, 90.0);
     
-        let scaled_geometry_report = match create_geometry_report_with_two_pairs_of_triangles(10.0, 0.0, 30.0, 90.0) {
-            Ok(report) => report,
-            Err(error) => panic!("The test could not be executed because of an error: {error}"),
-        };
+        let scaled_geometry_report = create_geometry_report_with_two_pairs_of_triangles(10.0, 0.0, 30.0, 90.0);
     
         assert_eq!(get_otsu_threshold(&geometry_report), get_otsu_threshold(&scaled_geometry_report));   
     }
     
     #[test]
     fn otsu_threshold_is_multiple_of_histogram_bin_width() {
-        let geometry_report = match create_geometry_report_with_two_pairs_of_triangles(1.0, 15.0, 2.0, 115.0) {
-            Ok(report) => report,
-            Err(error) => panic!("The test could not be executed because of an error: {error}"),
-        };
+        let geometry_report = create_geometry_report_with_two_pairs_of_triangles(1.0, 15.0, 2.0, 115.0);
         
         let threshold = get_otsu_threshold(&geometry_report);
         

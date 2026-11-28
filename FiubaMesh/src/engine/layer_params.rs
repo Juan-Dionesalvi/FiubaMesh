@@ -23,14 +23,14 @@ impl LayerParams {
     // The thicknesses must be positive
     // The feature angle can not go past 180 degrees
     pub fn new(expansion_ratio: f64, final_layer_thickness: f64, initial_layer_thickness: f64, feature_angle: usize) -> Result<LayerParams, EngineError> {
-        let expansion_ratio = expansion_ratio.ensure_positive_finite("Expansion ratio")?;
-        let final_layer_thickness = final_layer_thickness.ensure_positive_finite("Final layer thickness")?;
-        let initial_layer_thickness = initial_layer_thickness.ensure_positive_finite("Initial layer thickness")?;
+        let expansion_ratio = expansion_ratio.ensure_positive_finite("El ratio de expansión")?;
+        let final_layer_thickness = final_layer_thickness.ensure_positive_finite("La altura de la última capa")?;
+        let initial_layer_thickness = initial_layer_thickness.ensure_positive_finite("La altura de la primera capa")?;
        
         if expansion_ratio <= 1.0 {
-            return Err(EngineError::InvalidExpansionRatio.into());
+            return Err(EngineError::ValueSmallerThan("ratio de expansión".into(), "1".into()));
         } else if feature_angle > Self::MAX_FEATURE_ANGLE {
-            return Err(EngineError::InvalidFeatureAngle.into());
+            return Err(EngineError::InvalidFeatureAngle);
         }
         
         let min_thickness = Self::MIN_THICKNESS_FRACTION * initial_layer_thickness;
@@ -78,10 +78,8 @@ mod tests {
     
     #[test]
     fn layer_params_gets_successfully_created() {
-        let layer_params = match LayerParams::new(EXPANSION_RATIO, FINAL_LAYER_THICKNESS, INITIAL_LAYER_THICKNESS, FEATURE_ANGLE) {
-            Ok(result) => result,
-            Err(error) => panic!("Could not create the layer params needed for the tests: {error}"),
-        };
+        let layer_params = LayerParams::new(EXPANSION_RATIO, FINAL_LAYER_THICKNESS, INITIAL_LAYER_THICKNESS, FEATURE_ANGLE)
+            .expect("Could not create the layer params needed for the test");
         
         let expansion = layer_params.get_expansion_ratio();
         let final_thickness = layer_params.get_final_layer_thickness();

@@ -11,9 +11,9 @@ mod meshing_queue;
 mod run_report;
 
 use crate::engine::user_inputs::{UserInputs};
-use crate::meshing_queue::queue::queue_mesh;
+
 use crate::run_report::SnappyReport;
-use generic_error::GenericError;
+
 use std::{io, path::Path};
 
 fn main() -> eframe::Result<()> {
@@ -39,42 +39,4 @@ fn main() -> eframe::Result<()> {
         Ok(Box::new(MyApp::default())) 
     }),
     )
-}
-
-
-fn print_mesh_results() -> io::Result<()> {
-    let path = Path::new("case_openfoam/snappyHexMesh.log");
-    let report =  SnappyReport::get_log_information(path)?;
-
-    if let Some(finished_ok) = report.get_finished_ok() {
-        if finished_ok {
-            println!("El mallado finalizó exitosamente");
-        } else {
-            println!("El mallado no finalizó exitosamente");
-        }
-    }
-
-    if let Some(total_time) = report.get_total_time() {
-        println!("El mallado duró: {} segundos", total_time);
-    }
-
-    if let Some(illegal_faces) = report.get_illegal_faces() {
-        println!("Hubo {} caras ilegales", illegal_faces);
-    }
-
-    if let Some(layers_report) = report.get_layers_report() {
-        println!("{:<10} {:<8} {:<7} {:<9} {}", "regiones", "caras", "capas", "espesor", "porcentaje del objetivo");
-        for patch in layers_report {
-            println!("{:<10} {:<8} {:<7} {:<9} {}",
-                patch.get_patch_name(),
-                patch.get_total_faces(),
-                patch.get_total_layers(),
-                patch.get_thickness_m(),
-                patch.get_thickness_pct()
-            )
-        }
-
-    }
-
-    Ok(())
 }

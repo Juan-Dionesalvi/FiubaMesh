@@ -75,6 +75,9 @@ impl MyApp {
                     self.state = AppState::Configuration;
                     self.current_msg = text;
                 }
+                Message::Log(line) => {
+                    self.historial_debug.push(line);
+                }
             }
         }
     }

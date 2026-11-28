@@ -15,6 +15,8 @@ use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::meshing_queue::queue;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::io;
+use crate::run_report::SnappyReport;
 
 pub enum LayerInputs {
     Manual {
@@ -44,6 +46,7 @@ pub enum Message {
     CaseReady,
     MeshingFinished,
     Error(String),
+    Log(String),
 }
 
 pub fn start_config(
@@ -93,10 +96,13 @@ pub fn start_meshing(emisor: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(
     start_thread("meshing", move || {
         let out_dir = PathBuf::from(CASE_FOLDER);
         let result = match run_case(&out_dir, &emisor, &stop) {
-            Ok(_) => Message::MeshingFinished,
+            Ok(_) => {
+                send_mesh_results(&emisor);
+                Message::MeshingFinished
+            }
             Err(e) => Message::Error(format!("Error ejecutando OpenFOAM: {}", e)),
         };
-        //let _ = print_mesh_results();
+        
         send_final(&emisor, result);
     })
 }
@@ -175,5 +181,57 @@ fn get_mesher_params(geometry_report: &GeometryReport, layer_inputs: LayerInputs
             .map_err(|e| GenericError::SystemFailureError(e.to_string()))
         }
     }
+}
+fn send_mesh_results(emisor: &Sender<Message>) {
+    let lines = match print_mesh_results() {
+        Ok(lines) => lines,
+        Err(e) => vec![format!("No se pudo leer el reporte del mallado: {}", e)],
+    };
+
+    let _ = send(emisor, Message::Log("--- Resultados del mallado ---".to_string()));
+    for line in lines {
+        if send(emisor, Message::Log(line)).is_err() {
+            break; 
+        }
+    }
+}
+
+
+fn print_mesh_results() -> io::Result<Vec<String>>{
+    let path = Path::new("case_openfoam/snappyHexMesh.log");
+    let report =  SnappyReport::get_log_information(path)?;
+    let mut lines = Vec::new();
+
+    if let Some(finished_ok) = report.get_finished_ok() {
+        let text = if finished_ok {
+            "El mallado finalizó exitosamente"
+        } else {
+            "El mallado no finalizó exitosamente"
+        };
+        lines.push(text.to_string());
+    }
+
+    if let Some(total_time) = report.get_total_time() {
+        lines.push(format!("El mallado duró: {} segundos", total_time));
+    }
+
+    if let Some(illegal_faces) = report.get_illegal_faces() {
+        lines.push(format!("Hubo {} caras ilegales", illegal_faces));
+    }
+
+    if let Some(layers_report) = report.get_layers_report() {
+        lines.push(format!("{:<10} {:<8} {:<7} {:<9} {}", "regiones", "caras", "capas", "espesor", "porcentaje del objetivo"));
+        for patch in layers_report {
+            lines.push(format!("{:<10} {:<8} {:<7} {:<9} {}",
+                patch.get_patch_name(),
+                patch.get_total_faces(),
+                patch.get_total_layers(),
+                patch.get_thickness_m(),
+                patch.get_thickness_pct()
+            ));
+        }
+    }
+
+    Ok(lines)
 }
 

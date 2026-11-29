@@ -7,9 +7,12 @@ use super::threads::{self, LayerInputs, Message};
 use super::widgets::{domain_bounds, AdvancedSettings, ParamMode, Parameters, Thickness};
 use crate::foam::runner::detener_mallado;
 use crate::foam::runner::open_paraview;
+use crate::gui::threads::MeshOptions;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+// Stage of the app: Configuration (input form), Processing (generating the case files),
+// MeshingApproved (asks to run OpenFOAM) and Meshing (OpenFOAM running)
 #[derive(PartialEq)]
 pub(super) enum AppState {
     Configuration,
@@ -18,6 +21,7 @@ pub(super) enum AppState {
     Meshing,
 }
 
+// Data of the whole window. The views in vistas.rs read it and the methods below change it
 pub struct MyApp {
     pub(super) path_stl: String,
     pub(super) parameters: Parameters,
@@ -25,16 +29,19 @@ pub struct MyApp {
     pub(super) state: AppState,
     pub(super) current_msg: String,
 
+    // Channel used by the threads to send messages to the GUI
     receptor_message: mpsc::Receiver<Message>,
     emisor_message: mpsc::Sender<Message>,
 
     pub(super) show_debug: bool,
     pub(super) historial_debug: Vec<String>,
+    // Raised when the user presses STOP. The threads check it before each step
     stop_flag: Arc<AtomicBool>,
+
     pub(super) show_advanced: bool,
     pub(super) advanced: AdvancedSettings,
 }
-
+// Creates the app in the Configuration stage with default parameters and an empty channel
 impl Default for MyApp {
     fn default() -> Self {
         let (emisor, receptor) = mpsc::channel();
@@ -54,6 +61,7 @@ impl Default for MyApp {
     }
 }
 
+// Reads every pending message from the threads and updates the state of the app (once per frame)
 impl MyApp {
     fn procces_messages(&mut self) {
         while let Ok(message) = self.receptor_message.try_recv() {
@@ -82,6 +90,8 @@ impl MyApp {
         }
     }
 
+    // Starts generating the case files from the STL, the layer parameters and the advanced options
+    // Shows an error instead if there is no STL or the domain is invalid
     pub(super) fn generate_case(&mut self) {
         if self.path_stl.is_empty() {
             self.current_msg = "Error: Debes seleccionar un archivo STL.".to_string();
@@ -121,14 +131,7 @@ impl MyApp {
             self.emisor_message.clone(),
             PathBuf::from(&self.path_stl),
             layer_inputs,
-            self.advanced.max_cells,
-            self.advanced.cores,
-            self.advanced.domain_min,
-            self.advanced.domain_max,
-            self.advanced.min_cells_axis,
-            self.advanced.base_cell_size,
-            self.advanced.refined_cell_size,
-            self.advanced.variable_refinement,
+            self.mesh_options(),
         );
 
         match resultado {
@@ -140,6 +143,22 @@ impl MyApp {
         }
     }
 
+    // Collects the advanced window settings into the options for the mesher
+    // The manual domain is only used when both corners were given
+    fn mesh_options(&self) -> MeshOptions {
+        let a = &self.advanced;
+        MeshOptions {
+            max_cells: a.max_cells,
+            cores: a.cores,
+            domain: a.domain_min.zip(a.domain_max).map(|(min, max)| [min, max]),
+            min_cells_at_bbox_axis: a.min_cells_axis,
+            base_cell_size: a.base_cell_size,
+            refined_cell_size: a.refined_cell_size,
+            variable_refinement: a.variable_refinement,
+        }
+    }
+
+    // Starts meshing the generated case. Goes to Meshing, or back to Configuration if the thread could not start
     pub(super) fn start_meshing(&mut self) {
         self.stop_flag.store(false, Ordering::SeqCst);
         match threads::start_meshing(self.emisor_message.clone(), self.stop_flag.clone()) {
@@ -180,6 +199,7 @@ impl MyApp {
             }
         }
     }
+    // Handles STOP: raises the stop flag first so no new step begins, then kills the running OpenFOAM processes
     pub(super) fn stop_meshing(&mut self) {
         self.stop_flag.store(true, Ordering::SeqCst);
         detener_mallado();
@@ -187,6 +207,7 @@ impl MyApp {
     }
 }
 
+// Runs every frame: reads messages, paints the background, shows the screen of the current stage and the floating windows
 impl eframe::App for MyApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.procces_messages();

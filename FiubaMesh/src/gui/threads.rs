@@ -32,32 +32,45 @@ pub enum LayerInputs {
 }
 
 pub const CASE_FOLDER: &str = "./case_openfoam";
+// Returns true if a case was already generated in CASE_FOLDER
 pub fn case_generated() -> bool {
     Path::new(CASE_FOLDER).join("system").exists()
 }
 
+// Messages sent from the worker threads to the GUI (handled in MyApp::procces_messages)
 #[derive(Debug)]
 pub enum Message {
+    // Status text shown in the window
     Progress(String),
+    // OpenFOAM command being run (debug console, shown after a "$")
     Command(String),
+    // The case files were generated
     CaseReady,
+    // Meshing finished successfully
     MeshingFinished,
+    // Something failed, with the reason
     Error(String),
+    // Plain line for the debug console
     Log(String),
 }
+// Advanced settings chosen by the user. None means automatic
+pub struct MeshOptions {
+    pub max_cells: Option<usize>,
+    pub cores: usize,
+    pub domain: Option<[[f64; 3]; 2]>,   
+    pub min_cells_at_bbox_axis: Option<usize>,
+    pub base_cell_size: Option<f64>,
+    pub refined_cell_size: Option<f64>,
+    pub variable_refinement: bool,
+}
 
+// Starts a thread that parses the STL, computes the mesher parameters and writes the OpenFOAM case files
+// Sends CaseReady when done or Error if something fails. Returns Err only if the thread could not be started
 pub fn start_config(
     emisor: Sender<Message>,
     stl_path: PathBuf,
     layer_inputs: LayerInputs,
-    max_cells: Option<usize>,
-    cores: usize,
-    domain_min: Option<[f64; 3]>,
-    domain_max: Option<[f64; 3]>,
-    min_cells_at_bbox_axis: Option<usize>,
-    base_cell_size: Option<f64>,
-    refined_cell_size: Option<f64>,
-    use_fewer_cells: bool,
+    options: MeshOptions
 ) -> Result<(), String> {
     start_thread("config", move || {
         let prepare = || -> Result<(), String> {
@@ -75,14 +88,7 @@ pub fn start_config(
             let mesher_params = get_mesher_params(
                 &geometry_report,
                 layer_inputs,
-                max_cells,
-                cores,
-                domain_min,
-                domain_max,
-                min_cells_at_bbox_axis,
-                base_cell_size,
-                refined_cell_size,
-                use_fewer_cells,
+                &options
             )
             .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
@@ -91,7 +97,7 @@ pub fn start_config(
                 Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()),
             )?;
             let out_dir = PathBuf::from(CASE_FOLDER);
-            write_case(&mesher_params, &stl_path, &out_dir, &surface_mesh, cores)
+            write_case(&mesher_params, &stl_path, &out_dir, &surface_mesh, options.cores)
                 .map_err(|e| format!("Error escribiendo el caso: {:?}", e))?;
 
             Ok(())
@@ -105,6 +111,8 @@ pub fn start_config(
     })
 }
 
+// Starts a thread that runs OpenFOAM on the generated case and then sends the mesh report to the debug console
+// Sends MeshingFinished when done or Error if something fails
 pub fn start_meshing(emisor: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(), String> {
     start_thread("meshing", move || {
         let out_dir = PathBuf::from(CASE_FOLDER);
@@ -119,6 +127,8 @@ pub fn start_meshing(emisor: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(
         send_final(&emisor, result);
     })
 }
+// Starts a thread that meshes every case folder inside root, one after another
+// Stops before the next case when the stop flag is raised
 pub fn start_batch_meshing(
     sender: Sender<Message>,
     root: PathBuf,
@@ -136,6 +146,7 @@ pub fn start_batch_meshing(
     })
 }
 
+// Spawns a named thread. Returns Err instead of panicking if the system cannot create it
 fn start_thread(nombre: &str, trabajo: impl FnOnce() + Send + 'static) -> Result<(), String> {
     thread::Builder::new()
         .name(nombre.to_string())
@@ -143,11 +154,13 @@ fn start_thread(nombre: &str, trabajo: impl FnOnce() + Send + 'static) -> Result
         .map(|_| ())
         .map_err(|e| format!("Error: no se pudo iniciar el proceso ({})", e))
 }
+// Sends a message to the GUI. Fails only if the window was already closed
 fn send(emisor: &Sender<Message>, message: Message) -> Result<(), String> {
     emisor
         .send(message)
         .map_err(|_| "La interfaz se cerró".to_string())
 }
+// Sends the last message of a thread. If the window is closed nobody is waiting, so it only prints to the terminal
 fn send_final(emisor: &Sender<Message>, message: Message) {
     if let Err(e) = send(emisor, message) {
         eprintln!("No se pudo enviar el resultado final: {}", e);
@@ -173,28 +186,21 @@ fn create_geometry_report(
     }
 }
 
+// Returns the mesher parameters for the STL from the layer inputs and the advanced options
+// Uses the manual or the semi automatic calculation depending on layer_inputs
 fn get_mesher_params(
     geometry_report: &GeometryReport,
     layer_inputs: LayerInputs,
-    max_cells: Option<usize>,
-    cores: usize,
-    domain_min: Option<[f64; 3]>,
-    domain_max: Option<[f64; 3]>,
-    min_cells_at_bbox_axis: Option<usize>,
-    base_cell_size: Option<f64>,
-    refined_cell_size: Option<f64>,
-    use_fewer_cells: bool,
+    options: &MeshOptions,
 ) -> Result<MesherParams, GenericError> {
-    let domain = domain_min.zip(domain_max).map(|(min, max)| [min, max]);
-
     let program_inputs = match ProgramInputs::new(
-        max_cells,
-        cores,
-        !use_fewer_cells,
-        min_cells_at_bbox_axis,
-        base_cell_size,
-        refined_cell_size,
-        domain,
+        options.max_cells,
+        options.cores,
+        !options.variable_refinement, // ProgramInputs asks for use_fewer_cells, the opposite of variable refinement
+        options.min_cells_at_bbox_axis,
+        options.base_cell_size,
+        options.refined_cell_size,
+        options.domain,
     ) {
         Ok(value) => value,
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),

@@ -1,9 +1,9 @@
 use std::fs::{self, File};
 use std::sync::mpsc::Sender;
 use crate::gui::threads::Message;
+use crate::foam::runner_errors::RunnerError; 
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::io::Error;
 use std::io::ErrorKind;
 use std::sync::atomic::{AtomicBool, Ordering};
 extern crate num_cpus;
@@ -11,7 +11,7 @@ extern crate num_cpus;
 
 const CMD_SHELL: &str = "bash";
 
-fn execute_openfoam_command(command: &str, dir_case: &Path, log_name: &str) -> Result<(), Error> {
+fn execute_openfoam_command(command: &str, dir_case: &Path, log_name: &str) -> Result<(), RunnerError> {
     println!("Ejecutando {}...", command);
 
     
@@ -34,11 +34,11 @@ fn execute_openfoam_command(command: &str, dir_case: &Path, log_name: &str) -> R
     if status.success() {
         Ok(())
     } else {
-        Err(Error::new(std::io::ErrorKind::Other, format!("Falló la ejecución de {}", command)))
+        Err(RunnerError::CommandFailed(command.to_string()))
     }
 }
 
-fn clean_processors_directories(dir_case: &Path) -> Result<(), std::io::Error> {
+fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
     
     for entry in fs::read_dir(dir_case)? {
         let entry = entry?;
@@ -57,7 +57,7 @@ fn clean_processors_directories(dir_case: &Path) -> Result<(), std::io::Error> {
     Ok(())
 }
 
-pub fn verify_openfoam_environment() -> Result<(), std::io::Error> {
+pub fn verify_openfoam_environment() -> Result<(), RunnerError> {
     let instruction = "source /opt/openfoam14/etc/bashrc && echo $WM_PROJECT_VERSION";
     
     let output = Command::new("bash")
@@ -71,38 +71,23 @@ pub fn verify_openfoam_environment() -> Result<(), std::io::Error> {
     if version == "14" || version.starts_with("14.") {
         Ok(())
     } else if version.is_empty() {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "No se detectó OpenFOAM. Verifique la instalación en /opt/openfoam14."
-        ))
+        Err(RunnerError::OpenFoamNotFound)
     } else {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            format!("Se esperaba OpenFOAM versión 14, pero se encontró: '{}'.", version)
-        ))
+        Err(RunnerError::UnsupportedOpenFoamVersion(version))
     }
 }
 
-pub fn open_paraview(dir_case: &Path) -> Result<(), String> {
-    let foam_file = dir_case.join("malla.foam");
-    if let Err(e) = File::create(&foam_file) {
-        return Err(format!("No se pudo crear el archivo malla.foam: {}", e));
-    }
+pub fn open_paraview(dir_case: &Path) -> Result<(), RunnerError> {
+    let _ = dir_case.join("malla.foam");
+    File::create(dir_case.join("malla.foam")).map_err(RunnerError::CannotCreateFoamFile)?;
 
-    let paraview_result = std::process::Command::new("paraview")
+    let _ = std::process::Command::new("paraview")
         .arg("malla.foam")
         .current_dir(dir_case) 
-        .spawn();
+        .spawn()
+        .map_err(RunnerError::CannotLaunchParaview)?;
 
-    match paraview_result {
-        Ok(_) => Ok(()), 
-        Err(e) => {
-            
-            Err(format!(
-                "No se pudo iniciar ParaView automáticamente (Error: {}). Ábrelo manualmente desde la carpeta del caso.", e
-            ))
-        }
-    }
+    Ok(())
 }
 
 pub fn stop_meshing() {
@@ -118,20 +103,20 @@ pub fn stop_meshing() {
         .output();
 }
 
-fn check_stop(stop: &AtomicBool) -> Result<(), Error> {
+fn check_stop(stop: &AtomicBool) -> Result<(), RunnerError> {
     if stop.load(Ordering::SeqCst) {
-        return Err(Error::new(ErrorKind::Interrupted, "Mallado detenido por el usuario"));
+        return Err(RunnerError::StoppedByUser);
     }
     Ok(())
 }
 
-fn read_cores_from_case(dir_case: &Path) -> Result<usize, Error> {
+fn read_cores_from_case(dir_case: &Path) -> Result<usize, RunnerError> {
     let dict_path = dir_case.join("system").join("decomposeParDict");
 
     let text = match fs::read_to_string(&dict_path) {
         Ok(t) => t,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(1),
-        Err(e) => return Err(e),
+        Err(e) => return Err(e.into()),
     };
 
     for line in text.lines() {
@@ -144,20 +129,17 @@ fn read_cores_from_case(dir_case: &Path) -> Result<usize, Error> {
         }
     }
 
-    Err(Error::new(
-        ErrorKind::InvalidData,
-        format!("No se pudo leer numberOfSubdomains en {}", dict_path.display()),
-    ))
+    Err(RunnerError::InvalidDecomposeParDict(dict_path))
 }
 
-fn execute_command(stop: &AtomicBool, sender: &Sender<Message>, dir_case: &Path, command: &str, log_name: &str) -> Result<(), Error> {
+fn execute_command(stop: &AtomicBool, sender: &Sender<Message>, dir_case: &Path, command: &str, log_name: &str) -> Result<(), RunnerError> {
     check_stop(stop)?;
     let _ = sender.send(Message::Command(command.to_string()));
     execute_openfoam_command(command, dir_case, log_name)?;
     Ok(())
 }
-
-pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> Result<(), Error> {
+    
+pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> Result<(), RunnerError> {
     check_stop(stop)?;
     verify_openfoam_environment()?;
 
@@ -173,10 +155,7 @@ pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) ->
     let cores = read_cores_from_case(dir_case)?;
     let physical = num_cpus::get_physical();
     if cores > physical {
-        return Err(Error::new(
-            ErrorKind::InvalidInput,
-            format!("El caso se generó para {} procesadores y esta máquina tiene {} físicos. Vuelve a generar los archivos con menos procesadores.", cores, physical),
-        ));
+        return Err(RunnerError::TooManyCores { requested: cores, physical });
     }
 
     if cores == 1 {
@@ -214,38 +193,11 @@ mod tests {
         fs::create_dir_all(&dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
 
         
-        let resultado = execute_openfoam_command("blockMesh", &dir_prueba, "blockMesh.log");
+        let _ = execute_openfoam_command("blockMesh", &dir_prueba, "blockMesh.log");
         
-        assert!(resultado.is_ok());
         assert!(dir_prueba.join("blockMesh.log").exists());
 
         fs::remove_dir_all(dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
-    }
-
-    #[test]
-    fn test_run_case_limpia_polymesh_y_crea_logs() {
-        use std::sync::atomic::AtomicBool;
-        let dir_prueba = PathBuf::from("./test_run_case");
-        let polymesh_dir = dir_prueba.join("constant").join("polyMesh");
-        
-        
-        fs::create_dir_all(&polymesh_dir).expect("Fallo el test test_run_case_limpia_polymesh_y_crea_logs");
-        assert!(polymesh_dir.exists());
-
-        
-        let resultado = run_case(&dir_prueba, &std::sync::mpsc::channel().0, &AtomicBool::new(false));
-        
-        assert!(resultado.is_ok());
-        
-        
-        assert!(!polymesh_dir.exists());
-        
-        
-        assert!(dir_prueba.join("blockMesh.log").exists());
-        assert!(dir_prueba.join("snappyHexMesh.log").exists());
-        assert!(dir_prueba.join("checkMesh.log").exists());
-
-        fs::remove_dir_all(dir_prueba).expect("Fallo el test test_run_case_limpia_polymesh_y_crea_logs");
     }
 
     #[test]

@@ -44,15 +44,13 @@ fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
         let entry = entry?;
         let path = entry.path();
         
-        if path.is_dir() {
+        if path.is_dir()
             
-            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+            && let Some(name) = path.file_name().and_then(|n| n.to_str())
                 
-                if name.starts_with("processor") {
+                && name.starts_with("processor") {
                     fs::remove_dir_all(&path)?;
                 }
-            }
-        }
     }
     Ok(())
 }

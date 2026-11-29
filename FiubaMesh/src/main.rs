@@ -11,7 +11,6 @@ mod meshing_queue;
 mod run_report;
 
 use crate::engine::user_inputs::{UserInputs};
-use crate::mesh::LoadReport;
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {

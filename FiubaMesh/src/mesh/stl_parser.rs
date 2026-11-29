@@ -58,7 +58,7 @@ impl StlParser {
         region_name: &str,
         start_triangle: usize,
     ) -> Result<(), MeshError> {
-        if raw.points.len() % 3 != 0 {
+        if !raw.points.len().is_multiple_of(3) {
             return Err(MeshError::ParseError(
                 "La cantidad de vertices en una region no es múltiplo de 3".to_string(),
             ));

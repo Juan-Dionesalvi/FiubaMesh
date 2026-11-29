@@ -66,7 +66,7 @@ pub fn write_case(
     })?;
 
     StlWriter::create_stl_ascii(mesh, destino_str)
-        .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+        .map_err(|e| io::Error::other(e.to_string()))?;
 
     write_dicts(params, &stl_filename, &dirs.system,cores)?;
 

@@ -116,11 +116,10 @@ pub fn stl_selector(ui: &mut egui::Ui, path_stl: &mut String) {
         .strong();
     ui.horizontal(|ui| {
         let stl_button = egui::Button::new(stl_text).fill(egui::Color32::from_rgb(43, 111, 185));
-        if ui.add(stl_button).clicked() {
-            if let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file() {
+        if ui.add(stl_button).clicked()
+            && let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file() {
                 *path_stl = ruta.display().to_string();
             }
-        }
         ui.label(if path_stl.is_empty() {
             "Ningún archivo seleccionado"
         } else {

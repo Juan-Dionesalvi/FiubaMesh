@@ -1,4 +1,3 @@
-use std::error::Error;
 use std::fmt;
 
 use crate::generic_error::GenericError::SystemFailureError;

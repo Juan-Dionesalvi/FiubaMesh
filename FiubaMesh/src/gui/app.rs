@@ -87,7 +87,7 @@ impl MyApp {
                     self.historial_debug.push(line);
                 }
                 Message::Clear => {
-                    self.historial_debug.clear();;
+                    self.historial_debug.clear();
                 }
             }
         }

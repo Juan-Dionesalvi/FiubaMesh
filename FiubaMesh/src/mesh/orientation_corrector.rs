@@ -95,7 +95,7 @@ impl OrientationCorrector {
     fn orient_and_enqueue_neighbors(
         mesh: &mut SurfaceMesh,
         topology: &Topology,
-        visited: &mut Vec<bool>,
+        visited: &mut [bool],
         triangle: u32,
         queue: &mut VecDeque<u32>,
         component_tris: &mut Vec<u32>,

@@ -55,7 +55,7 @@ impl Welder {
                             let another_point = mesh.vertices[idx as usize];
                             let distance_squared = point.distance_squared(&another_point);
                             if distance_squared <= tolerance_sq
-                                && best.map_or(true, |(_, min_dist)| distance_squared < min_dist)
+                                && best.is_none_or(|(_, min_dist)| distance_squared < min_dist)
                             {
                                 best = Some((idx, distance_squared));
                             }
@@ -102,7 +102,7 @@ impl Welder {
     /// Validates the tolerance and the raw stl structure
     fn validate_inputs(raw: &RawStl, tolerance: f64) -> Result<(), MeshError> {
         if !(tolerance.is_finite() && tolerance > 0.0) {
-            return Err(MeshError::ParseError(format!("Tolerancia de soldadura invalida")));
+            return Err(MeshError::ParseError("Tolerancia de soldadura invalida".to_string()));
         }
 
         let declared_tris: usize = raw.regions.iter().map(|(_, n)| n).sum();

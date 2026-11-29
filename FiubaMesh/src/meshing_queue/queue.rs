@@ -1,6 +1,5 @@
 use std::path::{Path};
 use std::{io, fs};
-use std::io::{Error, Write};
 use crate::gui::threads::Message;
 
 use std::sync::atomic::AtomicBool;
@@ -46,8 +45,8 @@ fn process_directories(path: &Path, sender: &Sender<Message>, stop: &AtomicBool)
 // Controls the flow of a starting a meshing queue
 pub fn queue_mesh(path: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> io::Result<()> {
 
-    if let Err(e) = process_directories(&path, sender, stop) {
-        eprintln!("{}: {}", "Algo salio mal, no se pudo leer el directorio: ", e.to_string());
+    if let Err(e) = process_directories(path, sender, stop) {
+        eprintln!("Algo salio mal, no se pudo leer el directorio: : {}", e);
     }
 
     Ok(())

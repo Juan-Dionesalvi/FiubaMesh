@@ -175,8 +175,8 @@ fn send_final(emisor: &Sender<Message>, message: Message) {
 fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), GenericError> {
     println!("Parsing stl");
     match StlParser::load_stl(path, None) {
-        Ok(res) => return Ok(res),
-        Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
+        Ok(res) => Ok(res),
+        Err(e) => Err(GenericError::SystemFailureError(e.to_string())),
     }
 }
 
@@ -186,8 +186,8 @@ fn create_geometry_report(
 ) -> Result<GeometryReport, GenericError> {
     println!("Creating geometry report");
     match GeometryReport::new(surface_mesh, topology) {
-        Ok(report) => return Ok(report),
-        Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
+        Ok(report) => Ok(report),
+        Err(e) => Err(GenericError::SystemFailureError(e.to_string())),
     }
 }
 

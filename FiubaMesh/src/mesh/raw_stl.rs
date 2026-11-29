@@ -42,8 +42,8 @@ impl RawStl {
         let mut max = [f64::NEG_INFINITY;3];
         
         for point in &self.points {
-            Self::determinate_min(&mut min, &point);
-            Self::determinate_max(&mut max, &point);
+            Self::determinate_min(&mut min, point);
+            Self::determinate_max(&mut max, point);
         }
         let diag = Self::calculate_diagonal(&min, &max);
         if diag * 1e-8 > 0.0 {

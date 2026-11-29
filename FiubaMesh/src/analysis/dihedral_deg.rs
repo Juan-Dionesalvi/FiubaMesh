@@ -13,8 +13,8 @@ pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topolo
     let mut null_angle_count = 0;
 
     for triangle in 0..triangles.len() {
-        let t1 = triangles[triangle as usize];
-        for neighbor in neighbors[triangle as usize].iter() {
+        let t1 = triangles[triangle];
+        for neighbor in neighbors[triangle].iter() {
             if triangle < *neighbor as usize {
                 let t2 = triangles[*neighbor as usize];
                 
@@ -30,7 +30,7 @@ pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topolo
                     null_angle_count += 1;
                     // if the operation fails more than 5% of times, fail
                     if null_angle_count > triangles.len() / 20 {
-                        return Err(AnalysisError::DihedralDegreeAnalysisError);
+                        return Err(AnalysisError::DihedralDegreeError);
                     }
                 }
             }
@@ -38,8 +38,8 @@ pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topolo
     }
 
     match Histogram::new(&degrees, &distances, BIN_DIHEDRAL_DEGREE) {
-        Ok(histogram) => return Ok(histogram),
-        Err(_) => return Err(AnalysisError::SystemFailureError),
+        Ok(histogram) => Ok(histogram),
+        Err(_) => Err(AnalysisError::SystemFailureError),
     }
 }
 

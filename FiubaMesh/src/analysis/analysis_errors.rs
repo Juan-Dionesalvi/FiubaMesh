@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::analysis::analysis_errors::AnalysisError::{CurvatureAnalysisError, DifferentSizeParametersError, DihedralDegreeAnalysisError, InvalidBinError, NoRegionFoundError, SystemFailureError};
+use crate::analysis::analysis_errors::AnalysisError::{CurvatureError, DifferentSizeParametersError, DihedralDegreeError, InvalidBinError, NoRegionFoundError, SystemFailureError};
  
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnalysisError {
@@ -16,13 +16,13 @@ pub enum AnalysisError {
     /// It is impossible to create a histrogram with bin width 0
     InvalidBinError,
     /// Lost to much information while analyzing the dihedral degree of the region
-    DihedralDegreeAnalysisError,
+    DihedralDegreeError,
     /// Region name not found
     NoRegionFoundError { r_name: String },
     /// Generic error for the user
     SystemFailureError,
     /// Lost to much information while analyzing the curvature of the region
-    CurvatureAnalysisError,
+    CurvatureError,
 }
 
 impl fmt::Display for AnalysisError {
@@ -43,7 +43,7 @@ impl fmt::Display for AnalysisError {
             InvalidBinError => {
                 write!(f, "It is impossible to create a histrogram with bin width 0")
             }
-            DihedralDegreeAnalysisError => {
+            DihedralDegreeError => {
                 write!(f, "Lost to much information while analyzing the dihedral degree of the region")
             }
             NoRegionFoundError { r_name} => {
@@ -52,7 +52,7 @@ impl fmt::Display for AnalysisError {
             SystemFailureError => {
                 write!(f, "Internal error creating the GeometryReport")
             }
-            CurvatureAnalysisError => {
+            CurvatureError => {
                 write!(f, "Lost to much information while analyzing the curvature of the region")
             }
         }

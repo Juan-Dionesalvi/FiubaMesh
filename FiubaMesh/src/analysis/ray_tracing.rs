@@ -9,19 +9,13 @@ use parry3d_f64::{math::Point as Parry3dPoint, query::{Ray, RayCast}, shape::Tri
 // Returns a distribution with the region's thickness
 // Returns None if the geometry has no thickness
 pub fn calculate_thickness(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Option<Distribution> {
-    match distance_to_nearest_surface_along_normal(vertices, triangles, range, -1.0) {
-        Ok(distribution) => Some(distribution),
-        Err(_) => None
-    }
+    distance_to_nearest_surface_along_normal(vertices, triangles, range, -1.0).ok()
 }
 
 // Returns a distribution with the region's gap
 // Returns None if the geometry has no gap
 pub fn calculate_gap(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Option<Distribution>{
-    match distance_to_nearest_surface_along_normal(vertices, triangles, range, 1.0) {
-        Ok(distribution) => Some(distribution),
-        Err(_) => None
-    }
+    distance_to_nearest_surface_along_normal(vertices, triangles, range, 1.0).ok()
 }
 
 // Computes, for every triangle in `range`, the distance from its centroid to the

@@ -33,8 +33,8 @@ impl Histogram {
             }
         }
 
-        if metrics.len() == 0 {
-            return Err(AnalysisError::NoFiniteDataError.into());
+        if metrics.is_empty() {
+            return Err(AnalysisError::NoFiniteDataError);
         }
 
         Ok(Histogram {metrics, bin, n_nonfinite})

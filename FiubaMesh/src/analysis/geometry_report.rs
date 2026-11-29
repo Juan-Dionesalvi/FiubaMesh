@@ -23,16 +23,16 @@ impl GeometryReport {
         let vertices = &surface_mesh.vertices;
         let triangles = &surface_mesh.triangles;
         let stl_regions = &surface_mesh.regions;
-        if stl_regions.len() == 0 {
+        if stl_regions.is_empty() {
             return Err(AnalysisError::NoRegionsError);
         }
 
-        let bbox = BBox::new(&vertices);
-        let regions = Self::create_regions(vertices, triangles, stl_regions, &topology)?;
+        let bbox = BBox::new(vertices);
+        let regions = Self::create_regions(vertices, triangles, stl_regions, topology)?;
         Ok(GeometryReport {
             bbox,
             regions,
-            dihedral_deg: calculate_dihedral_deg(vertices, triangles, &topology)?,
+            dihedral_deg: calculate_dihedral_deg(vertices, triangles, topology)?,
         })
     }
 

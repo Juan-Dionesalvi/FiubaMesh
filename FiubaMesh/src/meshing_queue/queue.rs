@@ -55,13 +55,13 @@ pub fn queue_mesh() -> io::Result<()> {
     let path = match get_path_from_user_input() {
         Ok(path) => path,
         Err(e) => {
-            eprintln!("{}: {}", "Algo salio mal, no se pudo leer el stdin: ", e.to_string());
+            eprintln!("Algo salio mal, no se pudo leer el stdin: {}", e);
             return Ok(()); //temporal, esta porción de codigo deberia ser eliminada al integrar GUI
         },
     };
 
     if let Err(e) = process_directories(&path) {
-        eprintln!("{}: {}", "Algo salio mal, no se pudo leer el directorio: ", e.to_string());
+        eprintln!("Algo salio mal, no se pudo leer el directorio: {}", e);
     }
 
     Ok(())

@@ -22,8 +22,8 @@ impl Distribution {
             }
         }
         
-        if data.len() == 0 {
-            return Err(AnalysisError::NoFiniteDataError.into());
+        if data.is_empty() {
+            return Err(AnalysisError::NoFiniteDataError);
         }
 
         data.sort_by(|a, b| a.total_cmp(b));

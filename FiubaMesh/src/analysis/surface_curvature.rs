@@ -28,7 +28,7 @@ pub fn calculate_surface_curvature(vertices: &[Point], triangles: &[[u32; 3]], r
             } else {
                 invalid_neighbors_count += 1;
                 if invalid_neighbors_count > range.len() / 20 {
-                    return Err(AnalysisError::CurvatureAnalysisError);
+                    return Err(AnalysisError::CurvatureError);
                 }
             }
         }
@@ -63,9 +63,9 @@ fn get_triangle_centroid(vertices: &[Point], triangle: &[u32; 3]) -> Point {
     let p3 = vertices[*c as usize];
     
     let mut centroid = p1 + p2 + p3;
-    centroid.x = centroid.x / 3.0;
-    centroid.y = centroid.y / 3.0;
-    centroid.z = centroid.z / 3.0;
+    centroid.x /= 3.0;
+    centroid.y /= 3.0;
+    centroid.z /= 3.0;
 
     centroid
 }

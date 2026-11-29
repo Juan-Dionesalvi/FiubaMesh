@@ -112,6 +112,16 @@ impl MyApp {
         let p = &self.parameters;
         let layer_inputs = match p.mode {
             ParamMode::Manual => {
+                if p.thickness_value_str.trim().is_empty()
+                    || p.expansion_ratio_str.trim().is_empty()
+                    || p.n_layers_str.trim().is_empty()
+                {
+                    self.current_msg =
+                        "Error: Debes especificar espesor, expansion ratio y número de capas."
+                            .to_string();
+                    return;
+                }
+
                 let (initial_thick, final_thick) = match p.thickness {
                     Thickness::Inicial => (Some(p.thickness_value), None),
                     Thickness::Final => (None, Some(p.thickness_value)),
@@ -123,11 +133,24 @@ impl MyApp {
                     exp_ratio: p.expansion_ratio,
                 }
             }
-            ParamMode::SemiAutomatic => LayerInputs::SemiAutomatic {
-                reynolds_number: p.reynolds,
-                initial_layer_thickness: p.first_layer,
-                boundary_layer_length: p.arc_length,
-            },
+
+            ParamMode::SemiAutomatic => {
+                if p.first_layer_str.trim().is_empty()
+                    || p.reynolds_str.trim().is_empty()
+                    || p.arc_length_str.trim().is_empty()
+                {
+                    self.current_msg =
+                        "Error: Debes especificar espesor de primera capa, número de Reynolds y longitud característica."
+                            .to_string();
+                    return;
+                }
+            
+                LayerInputs::SemiAutomatic {
+                    reynolds_number: p.reynolds,
+                    initial_layer_thickness: p.first_layer,
+                    boundary_layer_length: p.arc_length,
+                }
+            }
         };
 
         let resultado = threads::start_config(

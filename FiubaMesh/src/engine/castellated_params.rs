@@ -59,7 +59,7 @@ impl CastellatedParams {
             features_level: refinement_settings.features_level,
             refinement_surfaces_min_level: refinement_settings.min_level,
             refinement_surfaces_max_level: refinement_settings.features_level,
-            n_cells_between_levels: refinement_settings.features_level,
+            n_cells_between_levels: refinement_settings.n_cells_between_levels,
         })
     }
     

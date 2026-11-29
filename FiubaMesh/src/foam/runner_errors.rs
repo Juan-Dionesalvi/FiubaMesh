@@ -25,12 +25,6 @@ pub enum RunnerError {
     CannotLaunchParaview(io::Error),
 }
 
-impl RunnerError {
-    pub fn is_stopped_by_user(&self) -> bool {
-        matches!(self, RunnerError::StoppedByUser)
-    }
-}
-
 
 impl fmt::Display for RunnerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -4,8 +4,6 @@ use super::app::{AppState, MyApp};
 use super::threads;
 use super::widgets::{self, Action, ParamMode};
 
-
-
 impl MyApp {
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {
         let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
@@ -22,7 +20,7 @@ impl MyApp {
             }
             widgets::panel_parameters(ui, &mut self.parameters);
             ui.add_space(20.0);
-        
+
             match widgets::buttons_action(ui, is_busy, threads::case_generated()) {
                 Some(Action::Generate) => self.generate_case(),
                 Some(Action::Mesh) => self.start_meshing(),
@@ -43,9 +41,10 @@ impl MyApp {
                 ui.label(egui::RichText::new(&self.current_msg).color(egui::Color32::LIGHT_BLUE));
                 ui.add_space(10.0);
 
-                let boton_detener = egui::Button::new("⏹ STOP").fill(egui::Color32::from_rgb(200, 50, 50));
+                let boton_detener =
+                    egui::Button::new("⏹ STOP").fill(egui::Color32::from_rgb(200, 50, 50));
                 if ui.add(boton_detener).clicked() {
-                    self.stop_meshing();   
+                    self.stop_meshing();
                     self.current_msg = "Deteniendo procesos...".to_string();
                 }
             } else if matches!(self.state, AppState::Processing) {
@@ -75,7 +74,8 @@ impl MyApp {
 
             if ui.button("No, salir").clicked() {
                 self.state = AppState::Configuration;
-                self.current_msg = "Proceso cancelado por el usuario. Archivos guardados.".to_string();
+                self.current_msg =
+                    "Proceso cancelado por el usuario. Archivos guardados.".to_string();
             }
         });
     }
@@ -88,9 +88,11 @@ impl MyApp {
             .default_height(300.0)
             .default_pos(egui::pos2(15.0, 15.0))
             .show(ctx, |ui| {
-                ui.label(egui::RichText::new("Comandos OpenFOAM")
-                    .italics()
-                    .color(egui::Color32::GRAY));
+                ui.label(
+                    egui::RichText::new("Comandos OpenFOAM")
+                        .italics()
+                        .color(egui::Color32::GRAY),
+                );
 
                 ui.add_space(10.0);
 
@@ -99,9 +101,11 @@ impl MyApp {
                     .stick_to_bottom(true)
                     .show(ui, |ui| {
                         for linea in &self.historial_debug {
-                            ui.label(egui::RichText::new(linea)
-                                .family(egui::FontFamily::Monospace)
-                                .color(egui::Color32::from_rgb(100, 255, 100)));
+                            ui.label(
+                                egui::RichText::new(linea)
+                                    .family(egui::FontFamily::Monospace)
+                                    .color(egui::Color32::from_rgb(100, 255, 100)),
+                            );
                         }
                     });
             });
@@ -120,4 +124,3 @@ impl MyApp {
             });
     }
 }
-

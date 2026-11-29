@@ -3,12 +3,12 @@ use std::sync::mpsc;
 
 use eframe::egui;
 
-use super::threads::{self, Message, LayerInputs};
-use super::widgets::{Parameters, Thickness,AdvancedSettings, ParamMode, domain_bounds};
-use crate::foam::runner::open_paraview;
+use super::threads::{self, LayerInputs, Message};
+use super::widgets::{domain_bounds, AdvancedSettings, ParamMode, Parameters, Thickness};
 use crate::foam::runner::detener_mallado;
-use std::sync::{ Arc};
+use crate::foam::runner::open_paraview;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 #[derive(PartialEq)]
 pub(super) enum AppState {
@@ -32,7 +32,7 @@ pub struct MyApp {
     pub(super) historial_debug: Vec<String>,
     stop_flag: Arc<AtomicBool>,
     pub(super) show_advanced: bool,
-    pub(super) advanced: AdvancedSettings,  
+    pub(super) advanced: AdvancedSettings,
 }
 
 impl Default for MyApp {
@@ -49,7 +49,7 @@ impl Default for MyApp {
             historial_debug: Vec::new(),
             stop_flag: Arc::new(AtomicBool::new(false)),
             show_advanced: false,
-            advanced:AdvancedSettings::default(),
+            advanced: AdvancedSettings::default(),
         }
     }
 }
@@ -89,7 +89,7 @@ impl MyApp {
         }
 
         match domain_bounds(&mut self.advanced) {
-            Ok(_) => {},
+            Ok(_) => {}
             Err(e) => {
                 self.current_msg = format!("Error: {}", e);
                 return;
@@ -103,22 +103,19 @@ impl MyApp {
                     Thickness::Inicial => (Some(p.thickness_value), None),
                     Thickness::Final => (None, Some(p.thickness_value)),
                 };
-                LayerInputs::Manual { 
-                    initial_thickness: initial_thick, 
-                    final_thickness: final_thick, 
-                    n_layers: p.n_layers, 
-                    exp_ratio: p.expansion_ratio, 
+                LayerInputs::Manual {
+                    initial_thickness: initial_thick,
+                    final_thickness: final_thick,
+                    n_layers: p.n_layers,
+                    exp_ratio: p.expansion_ratio,
                 }
             }
-            ParamMode::SemiAutomatic => {
-                LayerInputs::SemiAutomatic { 
-                    reynolds_number: p.reynolds, 
-                    initial_layer_thickness: p.first_layer, 
-                    boundary_layer_length: p.arc_length 
-                }
-            }
-        };  
-        
+            ParamMode::SemiAutomatic => LayerInputs::SemiAutomatic {
+                reynolds_number: p.reynolds,
+                initial_layer_thickness: p.first_layer,
+                boundary_layer_length: p.arc_length,
+            },
+        };
 
         let resultado = threads::start_config(
             self.emisor_message.clone(),
@@ -131,8 +128,7 @@ impl MyApp {
             self.advanced.min_cells_axis,
             self.advanced.base_cell_size,
             self.advanced.refined_cell_size,
-            self.advanced.variable_refinement, 
-            
+            self.advanced.variable_refinement,
         );
 
         match resultado {
@@ -159,15 +155,19 @@ impl MyApp {
     }
 
     pub(super) fn start_batch_meshing(&mut self, root: PathBuf) {
-    self.stop_flag.store(false, Ordering::SeqCst);
-    match threads::start_batch_meshing(self.emisor_message.clone(), root, self.stop_flag.clone()) {
-        Ok(()) => {
-            self.state = AppState::Meshing; // bloquea la UI y muestra STOP
-            self.current_msg = "Iniciando mallado por lotes...".to_string();
+        self.stop_flag.store(false, Ordering::SeqCst);
+        match threads::start_batch_meshing(
+            self.emisor_message.clone(),
+            root,
+            self.stop_flag.clone(),
+        ) {
+            Ok(()) => {
+                self.state = AppState::Meshing; // bloquea la UI y muestra STOP
+                self.current_msg = "Iniciando mallado por lotes...".to_string();
+            }
+            Err(error) => self.current_msg = error,
         }
-        Err(error) => self.current_msg = error,
     }
-}
 
     pub(super) fn open_paraview(&mut self) {
         let out_dir = PathBuf::from(threads::CASE_FOLDER);
@@ -181,8 +181,8 @@ impl MyApp {
         }
     }
     pub(super) fn stop_meshing(&mut self) {
-        self.stop_flag.store(true, Ordering::SeqCst);  
-        detener_mallado(); 
+        self.stop_flag.store(true, Ordering::SeqCst);
+        detener_mallado();
         self.current_msg = "Deteniendo procesos...".to_string();
     }
 }
@@ -206,16 +206,13 @@ impl eframe::App for MyApp {
             ui.style_mut().spacing.item_spacing = egui::vec2(10.0, 15.0);
             ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);
             egui::ScrollArea::vertical()
-            .auto_shrink([false, false])        
-            .show(ui, |ui| {
-                
-                match self.state {
+                .auto_shrink([false, false])
+                .show(ui, |ui| match self.state {
                     AppState::Configuration | AppState::Processing | AppState::Meshing => {
                         self.configuration_view(ui)
                     }
                     AppState::MeshingApproved => self.confirmation_view(ui),
-                }
-            });
+                });
         });
 
         if self.show_debug {

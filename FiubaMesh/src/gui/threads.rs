@@ -75,8 +75,10 @@ pub fn start_config(
     start_thread("config", move || {
         let prepare = || -> Result<(), String> {
             send(&emisor, Message::Progress("Parseando STL...".to_string()))?;
-            let (surface_mesh, topology, _) =
+            let (surface_mesh, topology, load_report) =
                 parse_stl(&stl_path).map_err(|e| format!("Error en parse_stl: {:?}", e))?;
+
+            send_load_report(&emisor, load_report);
 
             send(
                 &emisor,
@@ -252,6 +254,15 @@ fn send_mesh_results(emisor: &Sender<Message>) {
     }
 }
 
+fn send_load_report(emisor: &Sender<Message>, load_report: LoadReport) {
+    let _ = send(emisor, Message::Log("--- Reporte de carga del STL ---".to_string()));
+    for line in load_report_lines(load_report) {
+        if send(emisor, Message::Log(line)).is_err() {
+            break;
+        }
+    }
+}
+
 fn print_mesh_results() -> io::Result<Vec<String>> {
     let path = Path::new("case_openfoam/snappyHexMesh.log");
     let report = SnappyReport::get_log_information(path)?;
@@ -292,4 +303,23 @@ fn print_mesh_results() -> io::Result<Vec<String>> {
     }
 
     Ok(lines)
+}
+
+fn load_report_lines(load_report: LoadReport) -> Vec<String> {
+    let triangles_removed = load_report.degenerate_removed();
+    let orientation_corrected = load_report.orientation_fixed();
+    let vertex_welded = load_report.welded_with_tolerance();
+
+    let orientation_text = if orientation_corrected {
+        "Se corrigió la orientación de algunos triángulos"
+    } else {
+        "No se corrigió la orientación de ningún triángulo"
+    };
+
+    vec![
+        
+        format!("Se soldaron {} vértices", vertex_welded),
+        format!("Se eliminaron {} triángulos durante la soldadura", triangles_removed),
+        orientation_text.to_string(),
+    ]
 }

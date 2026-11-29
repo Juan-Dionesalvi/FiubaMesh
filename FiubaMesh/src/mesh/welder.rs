@@ -146,7 +146,7 @@ impl Welder {
         raw: &RawStl,
         tolerance: f64,
         number_of_tris: &usize,
-        name: &String,
+        name: &str,
         next_point: &mut usize,
         load_report: &mut LoadReport
     ) -> Result<(), MeshError> {
@@ -161,7 +161,7 @@ impl Welder {
     }
 
     pub fn weld(raw: &RawStl, tolerance: f64, load_report: &mut LoadReport) -> Result<SurfaceMesh, MeshError> {
-        let _valid = Self::validate_inputs(raw, tolerance)?;
+        Self::validate_inputs(raw, tolerance)?;
 
         let mut mesh = SurfaceMesh::new();
         let mut grid = Grid::new();

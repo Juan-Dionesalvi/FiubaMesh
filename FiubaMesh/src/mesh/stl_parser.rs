@@ -55,7 +55,7 @@ impl StlParser {
     /// stores the region in 'RawStl'
     fn read_region_end(
         raw: &mut RawStl,
-        region_name: &String,
+        region_name: &str,
         start_triangle: usize,
     ) -> Result<(), MeshError> {
         if raw.points.len() % 3 != 0 {
@@ -67,7 +67,7 @@ impl StlParser {
         let region_name = if region_name.is_empty() {
             format!("region{}", raw.regions.len())
         } else {
-            region_name.clone()
+            region_name.to_string()
         };
         raw.regions.push((region_name, number_of_triangles));
         Ok(())

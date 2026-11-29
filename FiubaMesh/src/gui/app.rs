@@ -5,7 +5,7 @@ use eframe::egui;
 
 use super::threads::{self, LayerInputs, Message};
 use super::widgets::{domain_bounds, AdvancedSettings, ParamMode, Parameters, Thickness};
-use crate::foam::runner::detener_mallado;
+use crate::foam::runner::stop_meshing;
 use crate::foam::runner::open_paraview;
 use crate::gui::threads::MeshOptions;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -202,7 +202,7 @@ impl MyApp {
     // Handles STOP: raises the stop flag first so no new step begins, then kills the running OpenFOAM processes
     pub(super) fn stop_meshing(&mut self) {
         self.stop_flag.store(true, Ordering::SeqCst);
-        detener_mallado();
+        stop_meshing();
         self.current_msg = "Deteniendo procesos...".to_string();
     }
 }

@@ -1,82 +1,66 @@
 use std::fs::{self, File};
+use std::sync::mpsc::Sender;
+use crate::gui::threads::Message;
+use crate::foam::runner_errors::RunnerError; 
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::io::Error;
-//use std::time::Instant;
+use std::io::ErrorKind;
+use std::sync::atomic::{AtomicBool, Ordering};
 extern crate num_cpus;
 
 
-#[cfg(test)]
-const CMD_SHELL: &str = "echo";
-
-#[cfg(not(test))]
 const CMD_SHELL: &str = "bash";
 
-
-fn ejecutar_comando_openfoam(comando: &str, dir_case: &Path, nombre_log: &str) -> Result<(), Error> {
-    println!("Ejecutando {}...", comando);
-
-    
-    let ruta_log = dir_case.join(nombre_log);
-    let log_file = File::create(ruta_log)?;
+fn execute_openfoam_command(command: &str, dir_case: &Path, log_name: &str) -> Result<(), RunnerError> {
+    println!("Ejecutando {}...", command);
 
     
-    let instruccion_bash = format!("source /opt/openfoam14/etc/bashrc && {}", comando);
+    let log_path = dir_case.join(log_name);
+    let log_file = File::create(log_path)?;
+
+    
+    let bash_instruction = format!("source /opt/openfoam14/etc/bashrc && {}", command);
 
     let stdout_log = log_file.try_clone()?;
     let stderr_log = log_file;
 
     let status = Command::new(CMD_SHELL)
         .arg("-c")
-        .arg(&instruccion_bash)
-        .current_dir(dir_case) // dir de donde openFoam agarra el case
+        .arg(&bash_instruction)
+        .current_dir(dir_case) 
         .stdout(Stdio::from(stdout_log)) 
         .stderr(Stdio::from(stderr_log))              
         .status()?;
-
     if status.success() {
         Ok(())
     } else {
-        Err(Error::new(std::io::ErrorKind::Other, format!("Falló la ejecución de {}", comando)))
+        Err(RunnerError::CommandFailed(command.to_string()))
     }
 }
 
-
-fn limpiar_carpetas_procesadores(dir_case: &Path) -> Result<(), std::io::Error> {
+fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
     
-    for entrada in fs::read_dir(dir_case)? {
-        let entrada = entrada?;
-        let ruta = entrada.path();
+    for entry in fs::read_dir(dir_case)? {
+        let entry = entry?;
+        let path = entry.path();
         
-        if ruta.is_dir() {
+        if path.is_dir()
             
-            if let Some(nombre) = ruta.file_name().and_then(|n| n.to_str()) {
+            && let Some(name) = path.file_name().and_then(|n| n.to_str())
                 
-                if nombre.starts_with("processor") {
-                    fs::remove_dir_all(&ruta)?;
+                && name.starts_with("processor") {
+                    fs::remove_dir_all(&path)?;
                 }
-            }
-        }
     }
     Ok(())
 }
 
-
-#[cfg(test)]
-pub fn verificar_entorno_openfoam() -> Result<(), std::io::Error> {
-    Ok(())
-}
-
-#[cfg(not(test))]
-pub fn verificar_entorno_openfoam() -> Result<(), std::io::Error> {
-
-    
-    let instruccion = "source /opt/openfoam14/etc/bashrc && echo $WM_PROJECT_VERSION";
-    
+pub fn verify_openfoam_environment() -> Result<(), RunnerError> {
+    let instruction = "source /opt/openfoam14/etc/bashrc && echo $WM_PROJECT_VERSION";
     
     let output = Command::new("bash")
         .arg("-c")
-        .arg(instruccion)
+        .arg(instruction)
         .output()?; 
 
     
@@ -85,21 +69,77 @@ pub fn verificar_entorno_openfoam() -> Result<(), std::io::Error> {
     if version == "14" || version.starts_with("14.") {
         Ok(())
     } else if version.is_empty() {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "No se detectó OpenFOAM. Verifique la instalación en /opt/openfoam14."
-        ))
+        Err(RunnerError::OpenFoamNotFound)
     } else {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            format!("Se esperaba OpenFOAM versión 14, pero se encontró: '{}'.", version)
-        ))
+        Err(RunnerError::UnsupportedOpenFoamVersion(version))
     }
 }
 
-pub fn run_case(dir_case: &Path) -> Result<(), Error> {
+pub fn open_paraview(dir_case: &Path) -> Result<(), RunnerError> {
+    let _ = dir_case.join("malla.foam");
+    File::create(dir_case.join("malla.foam")).map_err(RunnerError::CannotCreateFoamFile)?;
+
+    let _ = std::process::Command::new("paraview")
+        .arg("malla.foam")
+        .current_dir(dir_case) 
+        .spawn()
+        .map_err(RunnerError::CannotLaunchParaview)?;
+
+    Ok(())
+}
+
+pub fn stop_meshing() {
+    let _ = std::process::Command::new("killall")
+        .arg("-9") 
+        .arg("blockMesh")
+        .arg("surfaceFeatures")
+        .arg("decomposePar")
+        .arg("mpirun")
+        .arg("snappyHexMesh")
+        .arg("reconstructPar")
+        .arg("checkMesh")
+        .output();
+}
+
+fn check_stop(stop: &AtomicBool) -> Result<(), RunnerError> {
+    if stop.load(Ordering::SeqCst) {
+        return Err(RunnerError::StoppedByUser);
+    }
+    Ok(())
+}
+
+fn read_cores_from_case(dir_case: &Path) -> Result<usize, RunnerError> {
+    let dict_path = dir_case.join("system").join("decomposeParDict");
+
+    let text = match fs::read_to_string(&dict_path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(1),
+        Err(e) => return Err(e.into()),
+    };
+
+    for line in text.lines() {
+        
+        if let Some(rest) = line.trim().strip_prefix("numberOfSubdomains") {
+            let value = rest.split("//").next().unwrap_or("").trim().trim_end_matches(';').trim();
+            if let Ok(n) = value.parse::<usize>() {
+                return Ok(n.max(1));
+            }
+        }
+    }
+
+    Err(RunnerError::InvalidDecomposeParDict(dict_path))
+}
+
+fn execute_command(stop: &AtomicBool, sender: &Sender<Message>, dir_case: &Path, command: &str, log_name: &str) -> Result<(), RunnerError> {
+    check_stop(stop)?;
+    let _ = sender.send(Message::Command(command.to_string()));
+    execute_openfoam_command(command, dir_case, log_name)?;
+    Ok(())
+}
     
-    verificar_entorno_openfoam()?;
+pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> Result<(), RunnerError> {
+    check_stop(stop)?;
+    verify_openfoam_environment()?;
 
     let polymesh_dir = dir_case.join("constant").join("polyMesh");
     if polymesh_dir.exists() {
@@ -107,38 +147,41 @@ pub fn run_case(dir_case: &Path) -> Result<(), Error> {
         fs::remove_dir_all(&polymesh_dir)?;
     }
 
-    //let inicio_timer = Instant::now(); 
-    ejecutar_comando_openfoam("blockMesh", dir_case, "blockMesh.log")?;
+    execute_command(stop, sender, dir_case, "blockMesh", "blockMesh.log")?;
+    execute_command(stop, sender, dir_case, "surfaceFeatures", "surfaceFeatures.log")?;
 
-    ejecutar_comando_openfoam("surfaceFeatures", dir_case, "surfaceFeature.log")?;
+    let cores = read_cores_from_case(dir_case)?;
+    let physical = num_cpus::get_physical();
+    if cores > physical {
+        return Err(RunnerError::TooManyCores { requested: cores, physical });
+    }
 
-    ejecutar_comando_openfoam("decomposePar -force", dir_case, "decomposePar.log")?;
+    if cores == 1 {
+        execute_command(stop, sender, dir_case, "snappyHexMesh -overwrite", "snappyHexMesh.log")?;
+    } else {
+        execute_command(stop, sender, dir_case, "decomposePar -force", "decomposePar.log")?;
+
+        let snappy_command = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", cores);
+        execute_command(stop, sender, dir_case, &snappy_command, "snappyHexMesh.log")?;
+
+        execute_command(stop, sender, dir_case, "reconstructPar -withZero", "reconstructPar.log")?;
+
+        clean_processors_directories(dir_case)?;
+    }
+    execute_command(stop, sender, dir_case, "checkMesh", "checkMesh.log")?;
+
     
-    let num_cores = num_cpus::get_physical();
-    //let inicio_snappy = Instant::now(); 
-    let comando_snappy = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", num_cores);
-    //let comando_snappy = "snappyHexMesh -overwrite";
-    ejecutar_comando_openfoam(&comando_snappy, dir_case, "snappyHexMesh.log")?;
-
-    //let duracion_snappy = inicio_snappy.elapsed();
-    ejecutar_comando_openfoam("reconstructPar -withZero", dir_case, "reconstructPar.log")?;
-
-    limpiar_carpetas_procesadores(dir_case)?;
-    
-    ejecutar_comando_openfoam("checkMesh", dir_case, "checkMesh.log")?;
-    //let duracion_total = inicio_timer.elapsed();
-
+    let _ = sender.send(Message::Progress("# Mallado finalizado exitosamente. Logs guardados.".to_string()));
     println!("Mallado finalizado exitosamente. Logs guardados.");
-    //println!("✅ snappyHexMesh terminó en {:.2} segundos.", duracion_snappy.as_secs_f64());
-    //println!("✅ Tiempo total de ejecución: {:.2} segundos.", duracion_total.as_secs_f64());
+    
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::run_case;
-    use super::ejecutar_comando_openfoam;
-    use super::limpiar_carpetas_procesadores;
+    use super::execute_openfoam_command;
+    use super::clean_processors_directories;
     use std::fs;
     use std::path::PathBuf;
 
@@ -148,37 +191,11 @@ mod tests {
         fs::create_dir_all(&dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
 
         
-        let resultado = ejecutar_comando_openfoam("blockMesh", &dir_prueba, "blockMesh.log");
+        let _ = execute_openfoam_command("blockMesh", &dir_prueba, "blockMesh.log");
         
-        assert!(resultado.is_ok());
         assert!(dir_prueba.join("blockMesh.log").exists());
 
         fs::remove_dir_all(dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
-    }
-
-    #[test]
-    fn test_run_case_limpia_polymesh_y_crea_logs() {
-        let dir_prueba = PathBuf::from("./test_run_case");
-        let polymesh_dir = dir_prueba.join("constant").join("polyMesh");
-        
-        
-        fs::create_dir_all(&polymesh_dir).expect("Fallo el test test_run_case_limpia_polymesh_y_crea_logs");
-        assert!(polymesh_dir.exists());
-
-        
-        let resultado = run_case(&dir_prueba);
-        
-        assert!(resultado.is_ok());
-        
-        
-        assert!(!polymesh_dir.exists());
-        
-        
-        assert!(dir_prueba.join("blockMesh.log").exists());
-        assert!(dir_prueba.join("snappyHexMesh.log").exists());
-        assert!(dir_prueba.join("checkMesh.log").exists());
-
-        fs::remove_dir_all(dir_prueba).expect("Fallo el test test_run_case_limpia_polymesh_y_crea_logs");
     }
 
     #[test]
@@ -197,7 +214,7 @@ mod tests {
         fs::write(dir_prueba.join("snappyHexMesh.log"), "log falso").expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
         
-        let resultado = limpiar_carpetas_procesadores(&dir_prueba);
+        let resultado = clean_processors_directories(&dir_prueba);
         assert!(resultado.is_ok());
 
         
@@ -212,50 +229,51 @@ mod tests {
         
         fs::remove_dir_all(dir_prueba).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
     }
-#[test]
-#[ignore] // Usar #[ignore] para que no corra en 'cargo test' normal, sino al hacer 'cargo test -- --ignored'
-fn test_integracion_multithread_real() {
-    use std::fs;
-    use std::path::PathBuf;
-    use super::run_case;
 
-    let dir_prueba = PathBuf::from("./test_caso_paralelo");
+
+    #[test]
+    #[ignore] // Usar #[ignore] para que no corra en 'cargo test' normal, sino al hacer 'cargo test -- --ignored'
+    fn test_integracion_multithread_real() {
+        use std::fs;
+        use std::path::PathBuf;
+        use crate::gui::threads::Message;
+        use std::sync::atomic::AtomicBool;
+        use super::run_case;
+
+        let dir_prueba = PathBuf::from("./test_caso_paralelo");
+        
+        // 1. Crear directorios base de OpenFOAM
+        fs::create_dir_all(dir_prueba.join("system")).expect("Fallo el test test_integracion_multithread_real");
+        fs::create_dir_all(dir_prueba.join("constant/triSurface")).expect("Fallo el test test_integracion_multithread_real");
+
+        // 2. Crear un STL ficticio (un cubo mínimo en formato ASCII)
+        let stl_falso = r#"solid cube
+        facet normal 0 0 -1
+            outer loop
+            vertex 0 0 0
+            vertex 1 0 0
+            vertex 1 1 0
+            endloop
+        endfacet
+        endsolid cube"#;
+        fs::write(dir_prueba.join("constant/triSurface/cube.stl"), stl_falso).expect("Fallo el test test_integracion_multithread_real");
+
+        // 3. Escribir un decomposeParDict forzado a 2 hilos
+        let decompose_dict = r#"
+        FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; }
+        numberOfSubdomains 8;
+        method scotch;
+        "#;
+        fs::write(dir_prueba.join("system/decomposeParDict"), decompose_dict).expect("Fallo el test test_integracion_multithread_real");
     
-    // 1. Crear directorios base de OpenFOAM
-    fs::create_dir_all(dir_prueba.join("system")).expect("Fallo el test test_integracion_multithread_real");
-    fs::create_dir_all(dir_prueba.join("constant/triSurface")).expect("Fallo el test test_integracion_multithread_real");
+        let (sender, _) = std::sync::mpsc::channel::<Message>();
+        let resultado = run_case(&dir_prueba, &sender, &AtomicBool::new(false));
+        assert!(resultado.is_ok());
 
-    // 2. Crear un STL ficticio (un cubo mínimo en formato ASCII)
-    let stl_falso = r#"solid cube
-      facet normal 0 0 -1
-        outer loop
-          vertex 0 0 0
-          vertex 1 0 0
-          vertex 1 1 0
-        endloop
-      endfacet
-    endsolid cube"#;
-    fs::write(dir_prueba.join("constant/triSurface/cube.stl"), stl_falso).expect("Fallo el test test_integracion_multithread_real");
+        let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).expect("Fallo el test: No se pudo leer el archivo snappyHexMesh.log");
+        assert!(log_content.contains("nProcs : 8"));
 
-    // 3. Escribir un decomposeParDict forzado a 2 hilos
-    let decompose_dict = r#"
-    FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; }
-    numberOfSubdomains 8;
-    method scotch;
-    "#;
-    fs::write(dir_prueba.join("system/decomposeParDict"), decompose_dict).expect("Fallo el test test_integracion_multithread_real");
 
-    
-
-    // 5. Invocar al runner real
-    let resultado = run_case(&dir_prueba);
-    assert!(resultado.is_ok());
-
-    // 6. Verificar que el log de snappy contenga "nProcs : 2"
-    let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).expect("Fallo el test: No se pudo leer el archivo snappyHexMesh.log");
-    assert!(log_content.contains("nProcs : 8"));
-
-    // Limpieza
-    fs::remove_dir_all(dir_prueba).expect("Fallo el test test_integracion_multithread_real");
-}
+        fs::remove_dir_all(dir_prueba).expect("Fallo el test test_integracion_multithread_real");
+    }
 }

@@ -7,9 +7,9 @@ pub struct Region {
 }
 
 impl Region {
-    pub fn new(name: &String, start_tri: u32, end_tri: u32) -> Self {
+    pub fn new(name: &str, start_tri: u32, end_tri: u32) -> Self {
         Self {
-            name: name.clone(),
+            name: name.to_string(),
             tris: start_tri..end_tri,
         }
     }

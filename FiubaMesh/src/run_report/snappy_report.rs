@@ -92,13 +92,13 @@ impl SnappyReport {
     fn handle_line<R: BufRead>(&mut self,current_line: &str, lines: &mut Lines<R>) -> io::Result<()>{
         let trimmed_line = current_line.trim();
 
-        if Self::is_finished_without_errors_line(&trimmed_line) {
+        if Self::is_finished_without_errors_line(trimmed_line) {
             self.finished_ok = Some(true);
-        } else if Self::is_total_time_line(&trimmed_line) {
-            self.parse_total_time(&trimmed_line);
-        } else if Self::is_illegal_faces_line(&trimmed_line) {
-            self.parse_illegal_faces(&trimmed_line);
-        } else if Self::is_layer_header(&trimmed_line) {
+        } else if Self::is_total_time_line(trimmed_line) {
+            self.parse_total_time(trimmed_line);
+        } else if Self::is_illegal_faces_line(trimmed_line) {
+            self.parse_illegal_faces(trimmed_line);
+        } else if Self::is_layer_header(trimmed_line) {
             self.read_layers_table(lines)?;
         } 
 

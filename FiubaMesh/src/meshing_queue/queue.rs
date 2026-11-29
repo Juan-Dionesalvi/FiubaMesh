@@ -1,24 +1,16 @@
-use std::path::{Path, PathBuf};
+use std::path::{Path};
 use std::{io, fs};
-use std::io::{Error, Write};
+use crate::gui::threads::Message;
+
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Sender;
 
 use crate::foam::runner::run_case;
 
-// Returns the user's input in the stdin as PathBuf
-// Fails if system was not able to read stdin
-fn get_path_from_user_input() -> Result<PathBuf, Error> {
-    print!("Ingrese la ruta de la carpeta con las subcarpetas de configuracion: ");
-    let _ = io::stdout().flush();
-
-    let mut input = String::new();
-    io::stdin().read_line(&mut input)?;
-
-    Ok(PathBuf::from(input.trim()))
-}
 
 // Executes the meshing process for every case in every directory
 // If the directory is not prepared for executing a meshing process in it, it continues to the next one
-fn process_directories(path: &Path) -> io::Result<()> {
+fn process_directories(path: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> io::Result<()> {
 
     for entry in fs::read_dir(path)? {
         let entry = match entry {
@@ -42,7 +34,7 @@ fn process_directories(path: &Path) -> io::Result<()> {
         if file_type.is_dir() {
             let entry_path = entry.path();
 
-            if let Err(e) = run_case(&entry_path) {
+             if let Err(e) = run_case(&entry_path, sender, stop) {
                 eprintln!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
             }
         }
@@ -51,17 +43,10 @@ fn process_directories(path: &Path) -> io::Result<()> {
 }
 
 // Controls the flow of a starting a meshing queue
-pub fn queue_mesh() -> io::Result<()> {
-    let path = match get_path_from_user_input() {
-        Ok(path) => path,
-        Err(e) => {
-            eprintln!("Algo salio mal, no se pudo leer el stdin: {}", e);
-            return Ok(()); //temporal, esta porción de codigo deberia ser eliminada al integrar GUI
-        },
-    };
+pub fn queue_mesh(path: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> io::Result<()> {
 
-    if let Err(e) = process_directories(&path) {
-        eprintln!("Algo salio mal, no se pudo leer el directorio: {}", e);
+    if let Err(e) = process_directories(path, sender, stop) {
+        eprintln!("Algo salio mal, no se pudo leer el directorio: : {}", e);
     }
 
     Ok(())

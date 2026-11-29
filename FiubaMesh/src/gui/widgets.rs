@@ -1,6 +1,7 @@
 use eframe::egui;
 use rfd::FileDialog;
 use std::path::PathBuf;
+use egui::{Color32, RichText};
 
 #[derive(PartialEq, Clone)]
 pub enum Thickness {
@@ -366,87 +367,146 @@ pub fn domain_bounds(a: &mut AdvancedSettings) -> Result<(), String> {
     Ok(())
 }
 
+
+fn row_label(ui: &mut egui::Ui, text: &str, hover: Option<&str>) {
+    let resp = ui.label(RichText::new(text).color(Color32::WHITE));
+    if let Some(h) = hover {
+        resp.on_hover_text(h);
+    }
+}
+
+fn row(
+    ui: &mut egui::Ui,
+    label: &str,
+    hover: Option<&str>,
+    add_widget: impl FnOnce(&mut egui::Ui),
+) {
+    row_label(ui, label, hover);
+    add_widget(ui);
+    ui.end_row();
+}
+
+fn text_field(ui: &mut egui::Ui, value: &mut String, hint: &str, width: f32) {
+    ui.add(
+        egui::TextEdit::singleline(value)
+            .hint_text(hint)
+            .desired_width(width),
+    );
+}
+
+fn xyz_fields(ui: &mut egui::Ui, values: &mut [String; 3]) {
+    ui.horizontal(|ui| {
+        for (axis, s) in ["x", "y", "z"].into_iter().zip(values.iter_mut()) {
+            text_field(ui, s, axis, 110.0);
+        }
+    });
+}
+
+fn keep_digits(s: &mut String) {
+    s.retain(|c| c.is_ascii_digit());
+}
+
+fn keep_float_chars(s: &mut String) {
+    s.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'));
+}
+
+fn parse_usize(s: &str) -> Option<usize> {
+    s.parse::<usize>().ok().filter(|&v| v > 0)
+}
+
+fn parse_positive_f64(s: &str) -> Option<f64> {
+    s.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)
+}
+
+fn sync_advanced(a: &mut AdvancedSettings) {
+    keep_digits(&mut a.max_cells_str);
+    a.max_cells = parse_usize(&a.max_cells_str);
+
+    keep_digits(&mut a.min_cells_axis_str);
+    a.min_cells_axis = parse_usize(&a.min_cells_axis_str);
+
+    for s in a.domain_min_str.iter_mut().chain(a.domain_max_str.iter_mut()) {
+        keep_float_chars(s);
+    }
+
+    keep_float_chars(&mut a.base_cell_size_str);
+    a.base_cell_size = parse_positive_f64(&a.base_cell_size_str);
+
+    keep_float_chars(&mut a.refined_cell_size_str);
+    a.refined_cell_size = parse_positive_f64(&a.refined_cell_size_str);
+}
+
 pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
-    egui::Grid::new("advanced_grid").num_columns(2).spacing([25.0, 8.0]).show(ui, |ui| {
-            ui.label(egui::RichText::new("Procesadores:").color(egui::Color32::WHITE))
-                .on_hover_text(format!(
-                    "Procesadores para el mallado (máximo {} físicos). Con 1 se ejecuta \
-                     snappyHexMesh en serie, sin decomposePar.", a.max_cores));
-            ui.add(egui::Slider::new(&mut a.cores, 1..=a.max_cores));
-            ui.end_row();
+    egui::Grid::new("advanced_grid")
+        .num_columns(2)
+        .spacing([25.0, 8.0])
+        .show(ui, |ui| {
+            let max_cores = a.max_cores;
+            row(
+                ui,
+                "Procesadores:",
+                Some(&format!(
+                    "Procesadores para el mallado (máximo {max_cores} físicos). \
+                     Con 1 se ejecuta snappyHexMesh en serie, sin decomposePar."
+                )),
+                |ui| {
+                    ui.add(egui::Slider::new(&mut a.cores, 1..=max_cores));
+                },
+            );
 
-            ui.label(egui::RichText::new("Máximo de celdas:").color(egui::Color32::WHITE))
-                .on_hover_text(
-                    "Tope de celdas del refinamiento (maxGlobalCells). Vacío = valor automático. ");
-            ui.add(egui::TextEdit::singleline(&mut a.max_cells_str)
-                .hint_text("automático").desired_width(100.0));
-            ui.end_row();
+            row(
+                ui,
+                "Máximo de celdas:",
+                Some("Tope de celdas del refinamiento (maxGlobalCells). Vacío = valor automático."),
+                |ui| text_field(ui, &mut a.max_cells_str, "automático", 100.0),
+            );
 
-            ui.label(egui::RichText::new("Dominio, punto mínimo (m):").color(egui::Color32::WHITE))
-                .on_hover_text("Esquina mínima (x, y, z) del dominio. Dejá los seis campos del dominio vacíos para usar el dominio automático.");
-            ui.horizontal(|ui| {
-                for (axis, s) in ["x", "y", "z"].iter().zip(a.domain_min_str.iter_mut()) {
-                    ui.add(egui::TextEdit::singleline(s).hint_text(*axis).desired_width(70.0));
-                }
+            row(
+                ui,
+                "Dominio, punto mínimo (m):",
+                Some(
+                    "Esquina mínima (x, y, z) del dominio. Dejá los seis campos \
+                     del dominio vacíos para usar el dominio automático.",
+                ),
+                |ui| xyz_fields(ui, &mut a.domain_min_str),
+            );
+
+            row(
+                ui,
+                "Dominio, punto máximo (m):",
+                Some("Esquina máxima (x, y, z) del dominio."),
+                |ui| xyz_fields(ui, &mut a.domain_max_str),
+            );
+
+            row(ui, "Malla de alta definición:", None, |ui| {
+                ui.checkbox(&mut a.variable_refinement, "Activar");
             });
-            ui.end_row();
 
-            ui.label(egui::RichText::new("Dominio, punto máximo (m):").color(egui::Color32::WHITE))
-                .on_hover_text("Esquina máxima (x, y, z) del dominio.");
-            ui.horizontal(|ui| {
-                for (axis, s) in ["x", "y", "z"].iter().zip(a.domain_max_str.iter_mut()) {
-                    ui.add(egui::TextEdit::singleline(s).hint_text(*axis).desired_width(70.0));
-                }
-            });
-            ui.end_row();
-            ui.label(egui::RichText::new("Malla de alta definicion:").color(egui::Color32::WHITE));
-            ui.checkbox(&mut a.variable_refinement, "Activar");
-            ui.end_row();
+            row(
+                ui,
+                "Mínimo celdas por eje:",
+                Some("Cantidad mínima de celdas de la malla base en CADA eje de la bounding box."),
+                |ui| text_field(ui, &mut a.min_cells_axis_str, "automático", 100.0),
+            );
 
-            ui.label(egui::RichText::new("Mínimo celdas por eje:").color(egui::Color32::WHITE))
-                .on_hover_text("Cantidad mínima de celdas de la malla base en CADA eje de la bounding box.");
-            ui.add(egui::TextEdit::singleline(&mut a.min_cells_axis_str)
-                .hint_text("automático").desired_width(100.0));
-            ui.end_row();
+            row(
+                ui,
+                "Tamaño de celda base (m):",
+                Some("Tamaño de las celdas de la malla base."),
+                |ui| text_field(ui, &mut a.base_cell_size_str, "automático", 100.0),
+            );
 
-            ui.label(egui::RichText::new("Tamaño de celda base (m):").color(egui::Color32::WHITE))
-                .on_hover_text("Tamaño de las celdas de la malla base. ");
-            ui.add(egui::TextEdit::singleline(&mut a.base_cell_size_str)
-                .hint_text("automático").desired_width(100.0));
-            ui.end_row();
-
-            ui.label(egui::RichText::new("Tamaño de celda refinada (m):").color(egui::Color32::WHITE))
-                .on_hover_text("Tamaño de las celdas en la superficie, al máximo nivel de refinamiento.");
-            ui.add(egui::TextEdit::singleline(&mut a.refined_cell_size_str)
-                .hint_text("automático").desired_width(100.0));
-            ui.end_row();
+            row(
+                ui,
+                "Tamaño de celda refinada (m):",
+                Some("Tamaño de las celdas en la superficie, al máximo nivel de refinamiento."),
+                |ui| text_field(ui, &mut a.refined_cell_size_str, "automático", 100.0),
+            );
         });
 
     if let Err(e) = domain_bounds(a) {
-        ui.label(egui::RichText::new(format!("⚠ {}", e)).color(egui::Color32::LIGHT_RED));
+        ui.label(RichText::new(format!("⚠ {e}")).color(Color32::LIGHT_RED));
     }
 
-    a.max_cells_str.retain(|c| c.is_ascii_digit());
-    a.max_cells = a.max_cells_str.parse::<usize>().ok().filter(|&v| v > 0);
-    a.min_cells_axis_str.retain(|c| c.is_ascii_digit());
-    a.min_cells_axis = a
-        .min_cells_axis_str
-        .parse::<usize>()
-        .ok()
-        .filter(|&v| v > 0);
-
-    for s in a
-        .domain_min_str
-        .iter_mut()
-        .chain(a.domain_max_str.iter_mut())
-    {
-        s.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'));
-    }
-    for (s, valor) in [
-        (&mut a.base_cell_size_str, &mut a.base_cell_size),
-        (&mut a.refined_cell_size_str, &mut a.refined_cell_size),
-    ] {
-        s.retain(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
-        *valor = s.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0);
-    }
+    sync_advanced(a);
 }

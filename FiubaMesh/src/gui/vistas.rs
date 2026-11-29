@@ -115,7 +115,7 @@ impl MyApp {
         let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
         egui::Window::new("⚙ Configuración avanzada")
             .open(&mut self.show_advanced)
-            .resizable(false)
+            .resizable(true)
             .default_pos(egui::pos2(40.0, 60.0))
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!is_busy, |ui| {

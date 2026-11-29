@@ -52,6 +52,8 @@ pub enum Message {
     Error(String),
     // Plain line for the debug console
     Log(String),
+    // Clears the history
+    Clear,
 }
 // Advanced settings chosen by the user. None means automatic
 pub struct MeshOptions {
@@ -117,6 +119,7 @@ pub fn start_config(
 // Sends MeshingFinished when done or Error if something fails
 pub fn start_meshing(emisor: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(), String> {
     start_thread("meshing", move || {
+        send(&emisor, Message::Clear);
         let out_dir = PathBuf::from(CASE_FOLDER);
         let result = match run_case(&out_dir, &emisor, &stop) {
             Ok(_) => {

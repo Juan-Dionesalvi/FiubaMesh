@@ -18,7 +18,7 @@ fn main() -> eframe::Result<()> {
         
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([720.0, 560.0])
-            .with_min_inner_size([600.0, 400.0])
+            .with_min_inner_size([720.0, 560.0])
             .with_resizable(true),
         
         ..Default::default()

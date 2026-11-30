@@ -42,6 +42,7 @@ fn main() -> eframe::Result<()> {
     )
 }
 
+// The logo was generated with gemini.google.com 
 fn load_icon() -> Option<egui::IconData> {
     let icon_bytes = include_bytes!("../assets/logo.png");
     match image::load_from_memory(icon_bytes) {

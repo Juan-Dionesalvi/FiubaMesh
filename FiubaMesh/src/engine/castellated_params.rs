@@ -44,7 +44,7 @@ impl CastellatedParams {
     pub fn new(mesh_geometry: &MeshGeometry, refinement_settings: &RefinementSettings, program_inputs: &ProgramInputs) -> Result<CastellatedParams, EngineError> {
         Self::check_valid_parameters(mesh_geometry, refinement_settings)?;
         
-        let inside_point = match Self::get_inside_point_priv(mesh_geometry.domain_min, mesh_geometry.base_cell_size, mesh_geometry.bbox_min) {
+        let inside_point = match Self::calculate_inside_point(mesh_geometry.domain_min, mesh_geometry.base_cell_size, mesh_geometry.bbox_min) {
             Some(point) => point,
             None => {
                 return Err(EngineError::SmallDomainMargin);
@@ -76,11 +76,11 @@ impl CastellatedParams {
         }
         
         for axis in mesh_geometry.domain_min {
-            axis.ensure_finite("Domain walls")?;
+            axis.ensure_finite("Cada punto del dominio")?;
         }
         
         for axis in mesh_geometry.bbox_min {
-            axis.ensure_finite("Bounding box walls")?;
+            axis.ensure_finite("Cada punto de la bounding box")?;
         }
         
         if refinement_settings.resolve_feature_angle > Self::MAX_RESOLVE_FEATURE_ANGLE {
@@ -92,7 +92,7 @@ impl CastellatedParams {
     
     // Calculates a point inside the mesh that does not end up in a cell face at any refinement level nor fits inside the bounding box
     // This is the minimum point at the domain plus the base cell size multiplied by 4/3
-    fn get_inside_point_priv(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3]) -> Option<[f64; 3]> {
+    fn calculate_inside_point(domain_min: [f64; 3], base_cell_size: f64, bbox_min: [f64; 3]) -> Option<[f64; 3]> {
         let mut inside_point = [0.0; 3];
         let mut valid_point = false;
         

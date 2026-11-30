@@ -180,7 +180,7 @@ impl MyApp {
             min_cells_at_bbox_axis: a.min_cells_axis,
             base_cell_size: a.base_cell_size,
             refined_cell_size: a.refined_cell_size,
-            variable_refinement: a.variable_refinement,
+            high_quality_mesh: a.high_quality_mesh,
         }
     }
 

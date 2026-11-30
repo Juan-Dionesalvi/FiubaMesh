@@ -6,7 +6,7 @@ use crate::engine::engine_errors::EngineError;
 pub struct ProgramInputs {
     max_global_cells: usize,
     n_cpus: usize,
-    use_fewer_cells: bool,
+    high_quality_mesh: bool,
     min_cells_at_bbox_axis: Option<usize>,
     base_cell_size: Option<f64>,
     refined_cell_size: Option<f64>,
@@ -17,14 +17,14 @@ pub struct ProgramInputs {
 
 impl ProgramInputs {
     const UNBALANCE_MARGIN: f64 = 1.1;
-    const DEFAULT_MAX_GLOBAL_CELLS: usize = 4_000_000;
+    const DEFAULT_MAX_GLOBAL_CELLS: usize = 5_000_000;
     
     // Stores the program inputs and ensures they are valid
     // If any optional parameter is not specified, a default value is assigned to it
     // All integers must be greater than 0
     // The refined cell size and base cell size must be positive finite floats
     // The domain minimum and maximum points must have finite coordinates
-    pub fn new(max_global_cells_given: Option<usize>, n_cpus: usize, use_fewer_cells: bool, min_cells_at_bbox_axis: Option<usize>, base_cell_size: Option<f64>, refined_cell_size: Option<f64>, domain: Option<[[f64; 3]; 2]>) -> Result<ProgramInputs, EngineError> {    
+    pub fn new(max_global_cells_given: Option<usize>, n_cpus: usize, high_quality_mesh: bool, min_cells_at_bbox_axis: Option<usize>, base_cell_size: Option<f64>, refined_cell_size: Option<f64>, domain: Option<[[f64; 3]; 2]>) -> Result<ProgramInputs, EngineError> {    
         refined_cell_size.ensure_positive_finite("El tamaño de celda de superficie")?;
         base_cell_size.ensure_positive_finite("El tamaño de celda base")?;
         
@@ -51,7 +51,7 @@ impl ProgramInputs {
         Ok(ProgramInputs {
             max_global_cells,
             n_cpus,
-            use_fewer_cells,
+            high_quality_mesh,
             min_cells_at_bbox_axis,
             base_cell_size,
             refined_cell_size,
@@ -78,8 +78,8 @@ impl ProgramInputs {
         Ok(domain)
     }
     
-    pub fn uses_fewer_cells(&self) -> bool {
-        self.use_fewer_cells
+    pub fn is_a_high_quality_mesh(&self) -> bool {
+        self.high_quality_mesh
     }
     
     pub fn get_max_global_cells(&self) -> usize {
@@ -120,12 +120,12 @@ mod tests {
 
     #[test]
     fn program_inputs_uses_default_values_when_options_are_none() {
-        let inputs = ProgramInputs::new(None, VALID_N_CPUS, false, None, None, None, None)
+        let inputs = ProgramInputs::new(None, VALID_N_CPUS, true, None, None, None, None)
             .expect("Could not create the program inputs needed for the test");
 
         assert_eq!(inputs.get_max_global_cells(), ProgramInputs::DEFAULT_MAX_GLOBAL_CELLS);
         assert!(inputs.get_max_local_cells() <= inputs.get_max_global_cells());
-        assert!(!inputs.uses_fewer_cells());
+        assert!(inputs.is_a_high_quality_mesh());
         assert_eq!(inputs.get_min_cells_at_bbox_axis(), None);
         assert_eq!(inputs.get_base_cell_size(), None);
         assert_eq!(inputs.get_refined_cell_size(), None);
@@ -137,12 +137,12 @@ mod tests {
     fn program_inputs_stores_explicit_values_and_domain_bounds() {
         let domain = [[-5.0, -2.0, -1.0], [10.0, 8.0, 6.0]];
 
-        let inputs = ProgramInputs::new(Some(2_000_000), 2, true, Some(15), Some(1.0), Some(0.125), Some(domain))
+        let inputs = ProgramInputs::new(Some(2_000_000), 2, false, Some(15), Some(1.0), Some(0.125), Some(domain))
             .expect("Could not create the program inputs needed for the test");
         
         assert_eq!(inputs.get_max_global_cells(), 2_000_000);
         assert!(inputs.get_max_local_cells() <= inputs.get_max_global_cells());
-        assert!(inputs.uses_fewer_cells());
+        assert!(!inputs.is_a_high_quality_mesh());
         assert_eq!(inputs.get_min_cells_at_bbox_axis(), Some(15));
         
         match inputs.get_base_cell_size() {

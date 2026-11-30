@@ -63,7 +63,7 @@ pub struct MeshOptions {
     pub min_cells_at_bbox_axis: Option<usize>,
     pub base_cell_size: Option<f64>,
     pub refined_cell_size: Option<f64>,
-    pub variable_refinement: bool,
+    pub high_quality_mesh: bool,
 }
 
 // Starts a thread that parses the STL, computes the mesher parameters and writes the OpenFOAM case files
@@ -201,7 +201,7 @@ fn get_mesher_params(
     let program_inputs = match ProgramInputs::new(
         options.max_cells,
         options.cores,
-        !options.variable_refinement, // ProgramInputs asks for use_fewer_cells, the opposite of variable refinement
+        options.high_quality_mesh,
         options.min_cells_at_bbox_axis,
         options.base_cell_size,
         options.refined_cell_size,

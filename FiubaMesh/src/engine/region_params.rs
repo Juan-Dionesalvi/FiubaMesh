@@ -41,7 +41,7 @@ impl RegionParams {
     }
     
     // Returns a vector with the parameters for each region found in the geometry report, based on the sizes of cells produced by the domain and refinement levels available
-    pub fn create_regions_from_geometry_report(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, use_fewer_cells: bool, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {
+    pub fn create_regions_from_geometry_report(final_layer_thickness: f64, total_thickness: f64, base_cell_size: f64, max_refinement_level: usize, n_layers: usize, high_quality_mesh: bool, geometry_report: &GeometryReport) -> Result<Vec<RegionParams>, EngineError> {
         let final_layer_thickness = final_layer_thickness.ensure_positive_finite("La altura de la última capa")?;
         let total_thickness = total_thickness.ensure_positive_finite("La pila de capas")?;
         let base_cell_size = base_cell_size.ensure_positive_finite("La altura de la celda base")?;
@@ -50,11 +50,11 @@ impl RegionParams {
             return Err(EngineError::InvalidAmountOfLayers);
         }
         
-        if use_fewer_cells {
-            return Self::get_regions_using_fewer_cells(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers, geometry_report);
+        if high_quality_mesh {
+            return Self::get_regions_with_maximum_quality(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers, geometry_report);
         }
         
-        Self::get_regions_with_maximum_quality(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers, geometry_report)
+        Self::get_regions_using_fewer_cells(final_layer_thickness, total_thickness, base_cell_size, max_refinement_level, n_layers, geometry_report)
     }
     
     // Applies the maximum level of refinement to all regions and levels
@@ -303,7 +303,7 @@ mod tests {
             VALID_BASE_CELL_SIZE,
             VALID_MAX_REFINEMENT_LEVEL,
             VALID_N_LAYERS,
-            false,
+            true,
             &report,
         ).expect("Could not create the region params needed for the test");
 
@@ -315,7 +315,7 @@ mod tests {
     }
 
     #[test]
-    fn region_params_from_geometry_report_fewer_cells_mode() {
+    fn region_params_from_geometry_report_with_lower_quality_mesh() {
         let report = create_geometry_report_with_unitary_cube();
 
         let regions = RegionParams::create_regions_from_geometry_report(
@@ -324,7 +324,7 @@ mod tests {
             VALID_BASE_CELL_SIZE,
             VALID_MAX_REFINEMENT_LEVEL,
             VALID_N_LAYERS,
-            true,
+            false,
             &report,
         ).expect("Could not create the region params needed for the test");
 

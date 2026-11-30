@@ -10,6 +10,12 @@ pub struct Histogram {
 }
 
 impl Histogram {
+    // Creates a histogram out of the given keys and frequencies grouping by the bin size
+    // Fails if:
+    // - keys and frequencies are empty
+    // - keys and frequencies have different lengths
+    // - bin size is 0
+    // - all data is Nan
     pub fn new(keys: &[usize], frequencies: &[f64], bin: usize) -> Result<Histogram, AnalysisError> {
         if keys.len() != frequencies.len() {
             return Err(DifferentSizeParametersError);
@@ -27,21 +33,25 @@ impl Histogram {
             }
         }
 
-        if metrics.len() == 0 {
-            return Err(AnalysisError::NoFiniteDataError.into());
+        if metrics.is_empty() {
+            return Err(AnalysisError::NoFiniteDataError);
         }
 
         Ok(Histogram {metrics, bin, n_nonfinite})
     }
 
+    // Returns the histogram's bin size
     pub fn get_bin(&self) -> usize {
         self.bin
     }
 
+    // Returns the number of non-finite frequencies (`NaN` or ±infinity) that were discarded
     pub fn get_nonfinite_count(&self) -> usize {
         self.n_nonfinite
     }
 
+    // Returns the accumulated frequency of the bin that contains `key`,
+    // or 0.0 if no data fell into that bin.
     pub fn get_frequency(&self, key: usize) -> f64 {
         let frequency = self.metrics.get(&(key - key % self.bin));
         if let Some(v) = frequency {

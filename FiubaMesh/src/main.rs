@@ -3,206 +3,54 @@ mod analysis;
 mod engine;
 mod generic_error;
 mod foam;
+mod gui;
 
+use eframe::egui;
+use gui::app::MyApp;
+mod meshing_queue;
+mod run_report;
 
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-use std::str::FromStr;
-
-use crate::analysis::geometry_report::{GeometryReport};
-use crate::engine::mesher_params::MesherParams;
-use crate::foam::writer::write_case;
-use crate::foam::runner::run_case;
-use crate::mesh::stl_parser::{StlParser};
-use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::engine::user_inputs::{UserInputs};
-use generic_error::GenericError;
 
-fn get_path_from_user_input() -> PathBuf {
-    print!("Ingrese la ruta del archivo STL del objeto a mallar: ");
-    let _ = io::stdout().flush();
-
-    let mut input = String::new();
-    io::stdin().read_line(&mut input).unwrap();
-
-    PathBuf::from(input.trim())
-}
-
-fn parse_stl(path: &Path) -> Result<(SurfaceMesh, Topology, LoadReport), GenericError> {
-    println!("Parsing stl");
-    match StlParser::load_stl(path, None) {
-        Ok(res) => return Ok(res),
-        Err(e) => return Err(GenericError::SystemFailureError(e.to_string()))
+fn main() -> eframe::Result<()> {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([720.0, 560.0])
+        .with_min_inner_size([720.0, 560.0])
+        .with_resizable(true);
+    
+    if let Some(icon) = load_icon() {
+        viewport = viewport.with_icon(icon);
     }
-} 
-
-fn create_geometry_report(surface_mesh: &SurfaceMesh, topology: Topology) -> Result<GeometryReport, GenericError> {
-    println!("Creating geometry report");
-    match GeometryReport::new(surface_mesh, topology) {
-        Ok(report) => return Ok(report),
-        Err(e) => return Err(GenericError::SystemFailureError(e.to_string()))
-    }
-}
-
-fn read_line(mensaje: &str) -> Result<String, GenericError> {
-    print!("{}", mensaje);
-    io::stdout()
-        .flush()
-        .map_err(|_| GenericError::SystemFailureError("Error produced while flushin stdout".to_string()))?;
-
-    let mut input = String::new();
-    io::stdin()
-        .read_line(&mut input)
-        .map_err(|_| GenericError::SystemFailureError("Error produced while reading stdin".to_string()))?;
-
-    Ok(input.trim().to_string())
-}
-
-fn read<T: FromStr>(mensaje: &str) -> Result<T, GenericError> {
-    read_line(mensaje)?
-        .parse::<T>()
-        .map_err(|_| GenericError::SystemFailureError("Error produced casting users input".to_string()))
-}
-
-pub fn pedir_parametros() -> Result<(Option<f64>, Option<f64>, f64, usize), GenericError> {
-    let opcion = read_line("Especificar espesor (1 = espesor inicial, 2 = espesor final): ")?;
-
-    let (initial_layer_thickness, final_layer_thickness) = match opcion.as_str() {
-        "1" => (Some(read::<f64>("Espesor inicial: ")?), None),
-        "2" => (None, Some(read::<f64>("Espesor final: ")?)),
-        _ => return Err(GenericError::SystemFailureError("Invalid option, choose 1 or 2 next time".to_string())),
+    
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
     };
-
-    let expansion_ratio = read::<f64>("Expansion ratio: ")?;
-    let n_layers = read::<usize>("Número de capas: ")?;
-
-    Ok((
-        initial_layer_thickness,
-        final_layer_thickness,
-        expansion_ratio,
-        n_layers,
-    ))
-}
-
-fn get_user_inputs() -> Result<UserInputs, GenericError> {
-    let (initial_layer_thickness, final_layer_thickness, expansion_ratio, n_layers) = pedir_parametros()?;
-    match UserInputs::new(initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio) {
-        Ok(user_inputs) => return Ok(user_inputs),
-        Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
-    }
-}
-
-fn get_mesher_params(user_inputs: &UserInputs, geometry_report: &GeometryReport) -> Result<MesherParams, GenericError> {
-    println!("Calculating mesher parameters");
-    match MesherParams::new(user_inputs, geometry_report) {
-        Ok(mesher_params) => return Ok(mesher_params),
-        Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
-    }
-}
-
-fn print_mesher_params(mesher_params: &MesherParams) {
-    println!();
-    println!("==================== PARAMETROS DEL MALLADOR ====================");
-
-    // ---------------- Dominio ----------------
-    println!();
-    println!("--- DOMINIO (blockMeshDict) ---");
-    println!("Vertices (en orden de blockMesh):");
-    for (i, v) in mesher_params.domain.vertices.iter().enumerate() {
-        println!("  {}: ({} {} {})", i, v[0], v[1], v[2]);
-    }
-    let [nx, ny, nz] = mesher_params.domain.n_cells;
-    println!("Celdas base (nx ny nz): ({} {} {})", nx, ny, nz);
-    println!("Total de celdas base: {}", nx * ny * nz);
-
-    // ---------------- Castellated ----------------
-    let inside_point = mesher_params.castellated.get_inside_point();
-    let max_local_cells = mesher_params.castellated.get_max_local_cells();
-    let max_global_cells = mesher_params.castellated.get_max_global_cells();
-    let resolve_feature_angle = mesher_params.castellated.get_resolve_feature_angle();
-
-
-    println!();
-    println!("--- CASTELLATED MESH (snappyHexMeshDict) ---");
-    println!(
-        "locationInMesh:      ({} {} {})",
-        inside_point[0], inside_point[1], inside_point[2]
-    );
-    println!("maxLocalCells:       {}", max_local_cells);
-    println!("maxGlobalCells:      {}", max_global_cells);
-    println!("resolveFeatureAngle: {}", resolve_feature_angle);
-
-    // ---------------- Snap ----------------
-    println!();
-    println!("--- SNAP ---");
-    println!("includedAngle:       {}", mesher_params.included_angle);
-
-    // ---------------- Capas ----------------
-    let expansion_ratio = mesher_params.layers.get_expansion_ratio();
-    let final_layer_thickness = mesher_params.layers.get_final_layer_thickness();
-    let min_thickness = mesher_params.layers.get_min_thickness();
-    let layer_feature_angle = mesher_params.layers.get_feature_angle();
-
-    println!();
-    println!("--- CAPAS (addLayersControls) ---");
-    println!("expansionRatio:      {}", expansion_ratio);
-    println!("finalLayerThickness: {}", final_layer_thickness);
-    println!("minThickness:        {}", min_thickness);
-    println!("featureAngle:        {}", layer_feature_angle);
-
-    // ---------------- Regiones ----------------
-    println!();
-    println!("--- REGIONES ({} en total) ---", mesher_params.regions.len());
-    for region in &mesher_params.regions {
-        let name = region.get_name();
-        let min_level = region.get_min_level();
-        let max_level = region.get_max_level();
-        let n_layers = region.get_n_layers();
+    
+    eframe::run_native(
+        "FiubaMesh",
+        options,
+        Box::new(|cc| {
         
-        println!("Region '{}':", name);
-        println!("  refinamiento (level):  ({} {})", min_level, max_level);
-        println!("  nSurfaceLayers:        {}", n_layers);
-    }
-
-    println!();
-    println!("==================================================================");
+        egui_extras::install_image_loaders(&cc.egui_ctx);
+        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        cc.egui_ctx.set_pixels_per_point(1.2);
+        
+       
+        Ok(Box::new(MyApp::default())) 
+    }),
+    )
 }
 
-fn preguntar_mallado() -> Result<bool,GenericError> {
-    loop {
-        let respuesta = read_line("¿Desea ejecutar OpenFOAM para generar la malla? (y/n): ")?;
-        match respuesta.to_lowercase().as_str() {
-            "y" => return Ok(true),
-            "n" => return Ok(false),
-            _ => println!("Respuesta inválida. Por favor, ingrese 'y' o 'n'."),
+// The logo was generated with gemini.google.com 
+fn load_icon() -> Option<egui::IconData> {
+    let icon_bytes = include_bytes!("../assets/logo.png");
+    match image::load_from_memory(icon_bytes) {
+        Ok(img) => {
+            let rgba = img.into_rgba8();
+            let (width, height) = rgba.dimensions();
+            Some(egui::IconData { rgba: rgba.into_raw(), width, height, })
         }
+        Err(_) => None,
     }
-}
-
-fn main() -> Result<(), GenericError> {
-    let path = get_path_from_user_input();
-    
-    let (surface_mesh, topology, load_report) = parse_stl(&path)?;
-
-    let geometry_report = create_geometry_report(&surface_mesh, topology)?;
-    
-    let user_inputs = get_user_inputs()?;
-
-    let mesher_params = get_mesher_params(&user_inputs, &geometry_report)?;
-
-    print_mesher_params(&mesher_params);
-
-    let out_dir = PathBuf::from("./case_openfoam");
-    write_case(&mesher_params, &path, &out_dir, &surface_mesh)
-    .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
-
-    
-    if preguntar_mallado()? {
-        println!("Iniciando OpenFOAM...");
-        run_case(&out_dir)
-        .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
-    } else {
-        println!("Ejecución cancelada. Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
-    }
-    Ok(())
 }

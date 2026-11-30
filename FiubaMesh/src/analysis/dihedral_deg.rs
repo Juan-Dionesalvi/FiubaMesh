@@ -3,6 +3,8 @@ use super::analysis_errors::AnalysisError;
 use crate::mesh::{Point, Topology};
 use std::f64::consts::PI;
 
+// Returns a Histogram with the dihedral degree of the triangles given as parameters with bin width of 5 degrees
+// Fails if data is corrupted and there is big uncertainty about how precise the histogram is
 pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topology: &Topology) -> Result<Histogram, AnalysisError> {
     const BIN_DIHEDRAL_DEGREE: usize = 5;
     let mut degrees = Vec::new();
@@ -11,8 +13,8 @@ pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topolo
     let mut null_angle_count = 0;
 
     for triangle in 0..triangles.len() {
-        let t1 = triangles[triangle as usize];
-        for neighbor in neighbors[triangle as usize].iter() {
+        let t1 = triangles[triangle];
+        for neighbor in neighbors[triangle].iter() {
             if triangle < *neighbor as usize {
                 let t2 = triangles[*neighbor as usize];
                 
@@ -28,7 +30,7 @@ pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topolo
                     null_angle_count += 1;
                     // if the operation fails more than 5% of times, fail
                     if null_angle_count > triangles.len() / 20 {
-                        return Err(AnalysisError::DihedralDegreeAnalysisError);
+                        return Err(AnalysisError::DihedralDegreeError);
                     }
                 }
             }
@@ -36,11 +38,12 @@ pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topolo
     }
 
     match Histogram::new(&degrees, &distances, BIN_DIHEDRAL_DEGREE) {
-        Ok(histogram) => return Ok(histogram),
-        Err(_) => return Err(AnalysisError::SystemFailureError),
+        Ok(histogram) => Ok(histogram),
+        Err(_) => Err(AnalysisError::SystemFailureError),
     }
 }
 
+// Returns the normal vector of a triangle
 fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point {
     let [a, b, c] = triangle;
     let v_a = vertices[*a as usize];
@@ -53,6 +56,7 @@ fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point 
     v_ab.cross(&v_ac)
 }
 
+// Returns the common edge between two triangules assuming that both triangles share exactly one edge
 fn get_edge_in_common(vertices: &[Point], t1: &[u32; 3], t2: &[u32; 3]) -> [Point; 2] {
     let mut res: [usize; 2] = [0; 2];
     let mut n = 0;
@@ -118,7 +122,7 @@ mod tests {
         mesh.add_region(Region::new(&String::from(CUBE_1), 0, 6));
         mesh.add_region(Region::new(&String::from(CUBE_2), 6, 12));
 
-        GeometryReport::new(&mesh, topology)
+        GeometryReport::new(&mesh, &topology)
             .expect("Error produced when creating the GeometryReport")
     }
 

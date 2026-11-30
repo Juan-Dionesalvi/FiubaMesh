@@ -1,15 +1,17 @@
 use crate::mesh::Point;
 
 pub struct BBox {
-    pub x_min: f64,
-    pub x_max: f64,
-    pub y_min: f64,
-    pub y_max: f64,
-    pub z_min: f64,
-    pub z_max: f64,
+    x_min: f64,
+    x_max: f64,
+    y_min: f64,
+    y_max: f64,
+    z_min: f64,
+    z_max: f64,
 }
 
 impl BBox {
+    // Vertices must contain at least one vertex
+    // Creates a minimal bounding box axis-aligned that contains every vertex in vertices 
     pub fn new(vertices: &[Point]) -> BBox {
         let mut x_min: f64 = vertices[0].x;
         let mut x_max: f64 = vertices[0].x;
@@ -41,6 +43,7 @@ impl BBox {
         BBox {x_min, x_max, y_min, y_max, z_min, z_max}
     }
 
+    // Returns two specific points from the bbox, the one with the minimal x, y, z and the one with maximal x, y, z
     pub fn get_extrema(&self) -> [Point; 2] {
         [
             Point::new(self.x_min, self.y_min, self.z_min),

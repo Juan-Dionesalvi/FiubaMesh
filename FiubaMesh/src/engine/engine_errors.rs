@@ -5,60 +5,57 @@ use std::fmt;
 pub enum EngineError {
     EmptyBoundingBox,
     InvalidTotalThickness(f64),
-    ExcesiveAmountOfCells,
     SmallDomainMargin,
     NonPositiveFiniteFloat(String),
     NonFiniteFloat(String),
+    ValueSmallerThan(String, String),
     InvalidAmountOfLayers,
-    InvalidExpansionRatio,
     InvalidLayerInputs,
     InvalidFeatureAngle,
-    InvalidAmountOfCells,
-    ZeroCellsRequired,
+    InvalidRefinedCellSize,
+    InsufficientAmountOfCells,
     InvalidRefinementLevels,
+    
 }
  
 impl fmt::Display for EngineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             EngineError::EmptyBoundingBox => {
-                write!(f, "The bounding box of the STL is empty")
+                write!(f, "La bounding box del stl se encuentra vacía")
             }
             EngineError::InvalidTotalThickness(max_total_thickness_percentage) => {
-                write!(f, "The total thickness resulting from the user inputs is too big.\nThe total thickness should not be bigger than {:.0}% of the smallest axis of the bounding box", max_total_thickness_percentage * 100.0)
-            }
-            EngineError::ExcesiveAmountOfCells => {
-                write!(f, "The base mesh exceedes the maximum amount of cells allowed")
+                write!(f, "El espesor total de la pila de capas resulta muy grande.\nEste no debería ser superior al {:.0}% del eje más corto de la bounding box", max_total_thickness_percentage * 100.0)
             }
             EngineError::SmallDomainMargin => {
-                write!(f, "The domain margin is too small to place a point outside the geometry")
+                write!(f, "El margen entre el dominio y la bounding box es demasiado chico y no permite colocar un punto fuera de la geometría")
             }
             EngineError::NonPositiveFiniteFloat(float_name) => {
-                write!(f, "{} must be a positive finite float", float_name)
+                write!(f, "{} debe ser un número de punto flotante positivo", float_name)
             }
             EngineError::NonFiniteFloat(float_name) => {
-                write!(f, "{} must be a finite float", float_name)
+                write!(f, "{} debe ser un número de punto flotante finito", float_name)
             }
             EngineError::InvalidAmountOfLayers => {
-                write!(f, "There must be at least one layer")
-            }
-            EngineError::InvalidExpansionRatio => {
-                write!(f, "The expansion ratio must be greater than 1")
+                write!(f, "Debe haber al menos una capa")
             }
             EngineError::InvalidLayerInputs => {
-                write!(f, "Either the initial or final layer thickness must be specified")
+                write!(f, "Se debe especificar el espesor de la primera o de la última capa")
             }
             EngineError::InvalidFeatureAngle => {
-                write!(f, "The feature angle must be between 0 and 180 degrees")
+                write!(f, "El feature angle debe estar entre 0 y 180 grados")
             }
-            EngineError::InvalidAmountOfCells => {
-                write!(f, "The amount of cells must be greater than 1")
+            EngineError::ValueSmallerThan(value_name, minimum_allowed) => {
+                write!(f, "El {} debe ser mayor a {}", value_name, minimum_allowed)
             }
-            EngineError::ZeroCellsRequired => {
-                write!(f, "The given parameters would require a domain without cells")
+            EngineError::InvalidRefinedCellSize => {
+                write!(f, "No es posible alcanzar el tamaño de celda de superficie pedido con el límite actual de celdas, considere incrementarlo")
+            }
+            EngineError::InsufficientAmountOfCells => {
+                write!(f, "No fue posible hallar una configuración compatible con el límite actual de celdas, considere incrementarlo")
             }
             EngineError::InvalidRefinementLevels => {
-                write!(f, "The minimum level of the refinement is bigger than the maximum")
+                write!(f, "El máximo nivel de refinamiento debe ser superior al mínimo")
             }
         }
     }

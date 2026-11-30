@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 pub struct OrientationCorrector;
 
 impl OrientationCorrector {
+    /// returns the index of the triangle that contains the vertex with the maximum X coordinate
     fn find_extrema_face_in_x(mesh: &SurfaceMesh, component_tris: &[u32]) -> u32 {
         let mut max_x = f64::NEG_INFINITY;
         let mut extreme_tri_idx = component_tris[0];
@@ -22,6 +23,7 @@ impl OrientationCorrector {
         extreme_tri_idx
     }
 
+    /// retuns the normal of the triangle calculated following the right-hand rule 
     fn calculate_triangle_normal(mesh: &SurfaceMesh, triangle: &[u32; 3]) -> Point {
         let a = &mesh.vertices[triangle[0] as usize];
         let b = &mesh.vertices[triangle[1] as usize];
@@ -33,6 +35,8 @@ impl OrientationCorrector {
         ab.cross(&ac)
     }
 
+    /// determines whether a mesh component has inverted normals by checking
+    /// if the normal of its extreme face in the +X direction points is positive
     fn is_component_inverted_by_extremal_face(mesh: &SurfaceMesh, component_tris: &[u32]) -> bool {
         let extreme_tri_idx = Self::find_extrema_face_in_x(mesh, component_tris);
         let normal =
@@ -41,6 +45,7 @@ impl OrientationCorrector {
         normal.x < 0.0
     }
 
+    /// ensures all triangles in a mesh component are oriented outward
     fn ensure_outward_orientation(mesh: &mut SurfaceMesh, component_tris: &[u32], load_report: &mut LoadReport) {
         if Self::is_component_inverted_by_extremal_face(mesh, component_tris) {
             load_report.record_orientation_fix();
@@ -50,6 +55,7 @@ impl OrientationCorrector {
         }
     }
 
+    /// Returns the edges from a triangle
     fn get_edges_from_triangle(triangle: &[u32; 3]) -> [(u32, u32); 3] {
         [
             (triangle[0], triangle[1]),
@@ -58,6 +64,7 @@ impl OrientationCorrector {
         ]
     }
 
+    /// Returns true if the triangles edges run in opposite directions
     fn shared_edge_runs_in_opposite_direction(
         a_triangle: &[u32; 3],
         another_triangle: &[u32; 3],
@@ -75,6 +82,7 @@ impl OrientationCorrector {
         None
     }
 
+    /// aligns the orientation of the neighbor in relation to the trinagle 
     fn align_neighbor_orientation(triangle: &[u32; 3], neighbor: &mut [u32; 3], load_report: &mut LoadReport) {
         if let Some(false) = Self::shared_edge_runs_in_opposite_direction(triangle, neighbor) {
             load_report.record_orientation_fix();
@@ -82,10 +90,12 @@ impl OrientationCorrector {
         }
     }
 
+    /// corrects the orientation of the neighboring triangles.
+    /// enqueues the neighbors to continue with the bfs
     fn orient_and_enqueue_neighbors(
         mesh: &mut SurfaceMesh,
         topology: &Topology,
-        visited: &mut Vec<bool>,
+        visited: &mut [bool],
         triangle: u32,
         queue: &mut VecDeque<u32>,
         component_tris: &mut Vec<u32>,
@@ -110,6 +120,7 @@ impl OrientationCorrector {
         }
     }
 
+    /// performs a bfs correcting the orientations of the triangles' normals
     fn bfs_orient_connected_component(
         mesh: &mut SurfaceMesh,
         topology: &Topology,
@@ -140,6 +151,7 @@ impl OrientationCorrector {
         Self::ensure_outward_orientation(mesh, component_tris, load_report);
     }
 
+    /// corrects the orientation of each surface component
     fn correct_local_orientation(mesh: &mut SurfaceMesh, topology: &Topology, load_report: &mut LoadReport) {
         let mut visited: Vec<bool> = vec![false; mesh.num_triangles() as usize];
         let mut component_tris: Vec<u32> = Vec::with_capacity(mesh.num_triangles() as usize);

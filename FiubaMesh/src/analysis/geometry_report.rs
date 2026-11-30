@@ -8,30 +8,37 @@ use super::histogram::Histogram;
 use super::dihedral_deg::calculate_dihedral_deg;
 
 pub struct GeometryReport {
-    pub bbox: BBox,
-    pub regions: Vec<RegionGeometry>, 
+    bbox: BBox,
+    regions: Vec<RegionGeometry>, 
     dihedral_deg: Histogram,
 }
 
 impl GeometryReport {
-    pub fn new(surface_mesh: &SurfaceMesh, topology: Topology) -> Result<GeometryReport, AnalysisError> {
+    // Creates a geometry report out of the surface mesh and topology
+    // Fails if:
+    // - there are no regions 
+    // - the report of any region cannot be created
+    // - the dihedral angles cannot be computed
+    pub fn new(surface_mesh: &SurfaceMesh, topology: &Topology) -> Result<GeometryReport, AnalysisError> {
         let vertices = &surface_mesh.vertices;
         let triangles = &surface_mesh.triangles;
         let stl_regions = &surface_mesh.regions;
-        if stl_regions.len() == 0 {
+        if stl_regions.is_empty() {
             return Err(AnalysisError::NoRegionsError);
         }
 
-        let regions = Self::create_regions(vertices, triangles, stl_regions, &topology)?;
-
+        let bbox = BBox::new(vertices);
+        let regions = Self::create_regions(vertices, triangles, stl_regions, topology)?;
         Ok(GeometryReport {
-            bbox: BBox::new(&vertices),
+            bbox,
             regions,
-            dihedral_deg: calculate_dihedral_deg(vertices, triangles, &topology)?,
+            dihedral_deg: calculate_dihedral_deg(vertices, triangles, topology)?,
         })
     }
 
 
+    // Creates a vector of region geometries with every region passed by
+    // Fails if the report of any region cannot be created 
     fn create_regions (vertices: &[Point], triangles: &[[u32; 3]], stl_regions: &[Region], topology: &Topology) -> Result<Vec<RegionGeometry>, AnalysisError> {
         let mut regions: Vec<RegionGeometry> = Vec::new();
         for r in stl_regions {
@@ -41,6 +48,7 @@ impl GeometryReport {
     }
 
 
+    // Returns a vector with the names of every region
     pub fn get_region_names(&self) -> Vec<String> {
         let mut names = Vec::new();
         for r in self.regions.iter() {
@@ -49,10 +57,12 @@ impl GeometryReport {
         names
     }
 
+    // Returns the extrema points of the geometry's bounding box 
     pub fn get_bbox_extrema(&self) -> [Point; 2] {
         self.bbox.get_extrema()
     }
 
+    // Returns the geometry total area
     pub fn get_total_area(&self) -> f64 {
         let mut area = 0.0;
         for r in self.regions.iter() {
@@ -61,11 +71,14 @@ impl GeometryReport {
         area
     }
 
+    // Returns the geometry's dihedral degree histogram 
     pub fn get_dihedral_deg(&self) -> &Histogram {
         &self.dihedral_deg
     }
 
 
+    // Returns the region with the same name as r_name
+    // Fails if there is no region with that name
     fn find_region(&self, r_name: &str) -> Result<&RegionGeometry, AnalysisError> {
         self.regions
             .iter()
@@ -73,21 +86,29 @@ impl GeometryReport {
             .ok_or_else(|| AnalysisError::NoRegionFoundError { r_name: r_name.to_string() })
     }
 
+    // Returns the edge length distribution of a specific region
+    // Fails if there is no region with that name
     pub fn get_edge_length_distribution_in_region(&self, r_name: &str) -> Result<&Distribution, AnalysisError> {
         let region = self.find_region(r_name)?;
         Ok(region.get_edge_length())
     }
- 
+
+    // Returns the curvature distribution of a specific region
+    // Fails if there is no region with that name
     pub fn get_curvature_distribution_in_region(&self, r_name: &str)-> Result<&Distribution, AnalysisError> {
         let region = self.find_region(r_name)?;
         Ok(region.get_curvature())
     }
 
+    // Returns the thickness distribution of a specific region
+    // Fails if there is no region with that name
     pub fn get_thickness_distribution_in_region(&self, r_name: &str)-> Result<Option<&Distribution>, AnalysisError> {
         let region = self.find_region(r_name)?;
         Ok(region.get_thickness())
     }
 
+    // Returns the gap distribution of a specific region
+    // Fails if there is no region with that name
     pub fn get_gap_distribution_in_region(&self, r_name: &str) -> Result<Option<&Distribution>, AnalysisError> {
         let region = self.find_region(r_name)?;
         Ok(region.get_gap())
@@ -146,7 +167,7 @@ mod tests {
         mesh.add_region(Region::new(&String::from(CUBE_1), 0, 6));
         mesh.add_region(Region::new(&String::from(CUBE_2), 6, 12));
 
-        GeometryReport::new(&mesh, topology)
+        GeometryReport::new(&mesh, &topology)
             .expect("Error produced when creating the GeometryReport")
     }
 
@@ -164,7 +185,7 @@ mod tests {
         let mesh = unit_cube_mesh();
         let topology = Topology::new(&mesh);
 
-        match GeometryReport::new(&mesh, topology) {
+        match GeometryReport::new(&mesh, &topology) {
             Err(AnalysisError::NoRegionsError) => assert!(true),
             Err(_) => assert!(false),
             Ok(_) => assert!(false),

@@ -8,7 +8,8 @@ use std::path::Path;
 pub struct StlParser;
 
 impl StlParser {
-    /// Elimina la palabra clave de la línea si es que la contiene y devuelve el resto
+    
+    /// Strips the leading keyword from the line if present, returning the remainder.
     fn strip_keyword<'a>(line: &'a str, key_word: &str) -> Option<&'a str> {
         let head = line.get(..key_word.len())?;
         if head.eq_ignore_ascii_case(key_word) {
@@ -25,7 +26,8 @@ impl StlParser {
         }
     }
 
-    /// Parsea las coordenadas y devuelve las coordenadas si se parseo un número válido
+    /// Parses three whitespace-separated coordinates and returns a 'Point'
+    /// if all values are valid finite numbers.
     fn parse_finite_coords(rest_of_line: &str) -> Option<Point> {
         let mut parts = rest_of_line.split_whitespace();
         let x: f64 = parts.next()?.parse().ok()?;
@@ -38,7 +40,7 @@ impl StlParser {
         }
     }
 
-    /// Lee una línea que corres
+    /// Handles the start of an STL region
     fn read_region_start(
         raw: &mut RawStl,
         rest_of_line: &str,
@@ -49,13 +51,14 @@ impl StlParser {
         *start_triangle = raw.points.len() / 3;
     }
 
-    /// Lee una línea que corresponde al final de una región y la guarda en la estructura RawStl
+    /// Handles the end of an STL region 
+    /// stores the region in 'RawStl'
     fn read_region_end(
         raw: &mut RawStl,
-        region_name: &String,
+        region_name: &str,
         start_triangle: usize,
     ) -> Result<(), MeshError> {
-        if raw.points.len() % 3 != 0 {
+        if !raw.points.len().is_multiple_of(3) {
             return Err(MeshError::ParseError(
                 "La cantidad de vertices en una region no es múltiplo de 3".to_string(),
             ));
@@ -64,13 +67,13 @@ impl StlParser {
         let region_name = if region_name.is_empty() {
             format!("region{}", raw.regions.len())
         } else {
-            region_name.clone()
+            region_name.to_string()
         };
         raw.regions.push((region_name, number_of_triangles));
         Ok(())
     }
 
-    /// Lee una línea que corresponde a un vértice y lo guarda en la estructura RawStl
+    /// Parses a vertex line and appends the resulting 'Point' to the 'RawStl' structure.
     fn read_vertex(
         raw: &mut RawStl,
         rest_of_line: &str,
@@ -86,7 +89,7 @@ impl StlParser {
         Ok(())
     }
 
-    /// En base a la palabre clave al principio de una línea determina como parsearla
+    /// Dispatches an ASCII STL line to the appropriate parser based on its leading keyword
     fn handle_line(
         raw: &mut RawStl,
         trimmed_line: &str,
@@ -103,6 +106,7 @@ impl StlParser {
         Ok(())
     }
 
+    /// Reads and parses an ASCII STL stream line by line into a 'RawStl' structure
     fn read_ascii_stl<R: BufRead>(reader: R) -> Result<RawStl, MeshError> {
         let mut raw = RawStl::new();
         let mut name = String::new();
@@ -118,6 +122,7 @@ impl StlParser {
         Ok(raw)
     }
 
+    /// Parses a point from a 12-byte slice starting at 'offset'
     fn parse_point_from_slice(buf: &[u8], offset: usize) -> Result<Point, MeshError> {
         let slice = buf.get(offset..offset + 12).ok_or_else(|| {
             MeshError::ParseError("Buffer incompleto: se esperaba leer 12 bytes".to_string())
@@ -144,6 +149,8 @@ impl StlParser {
         }
     }
 
+    // Reads the specified number triangle records from a binary STL stream
+    /// into a 'RawStl' structure.
     fn read_binary_stl<R: Read>(reader: &mut R, num_triangles: usize) -> Result<RawStl, MeshError> {
         let mut raw = RawStl::new();
 
@@ -165,6 +172,8 @@ impl StlParser {
         Ok(raw)
     }
 
+    /// Detects whether the STL stream is binary or ASCII based on file size and header metadata,
+    /// and parses it into a 'RawStl'.
     fn read_raw_from_reader<R: Read + Seek>(reader: &mut R) -> Result<RawStl, MeshError> {
         let total_file_len = reader.seek(SeekFrom::End(0))?;
         
@@ -190,7 +199,7 @@ impl StlParser {
         Self::read_ascii_stl(buf_reader)
     }
 
-    /// lee todo el archivo y lo guarda en una estructura RawStl
+    /// Opens the STL file at the given path and parses its contents into a 'RawStl'
     fn read_raw(path: &Path) -> Result<RawStl, MeshError> {
         let mut file = File::open(path)?;
 

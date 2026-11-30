@@ -9,6 +9,8 @@ pub struct Distribution {
 }
 
 impl Distribution {
+    // Creates a distribution out of the given data
+    // Fails if all data is corrupted
     pub fn new(raw_data: Vec<f64>) -> Result<Distribution, AnalysisError> { 
         let mut data: Vec<f64> = Vec::new();
         let mut n_nonfinite = 0;
@@ -20,8 +22,8 @@ impl Distribution {
             }
         }
         
-        if data.len() == 0 {
-            return Err(AnalysisError::NoFiniteDataError.into());
+        if data.is_empty() {
+            return Err(AnalysisError::NoFiniteDataError);
         }
 
         data.sort_by(|a, b| a.total_cmp(b));
@@ -33,6 +35,9 @@ impl Distribution {
         Ok(Distribution { metrics, len, n_nonfinite, avg }) 
     }
 
+    // data must be sorted in ascending order and must not contain `NaN`
+    // Returns the values of data at each percentile (0th, 1st, ..., 100th)
+    // If data has 101 elements or fewer, it is returned unchanged
     fn get_metrics(data: Vec<f64>) -> Vec<f64> {
         if data.len() <= 101 {
             return data;
@@ -46,31 +51,39 @@ impl Distribution {
         metrics
     }
 
+    // Returns the amount of numeric elements used to build the distribution
     pub fn len(&self) -> usize {
         self.len
     }
 
+    // Returns the number of non-finite frequencies (`NaN` or ±infinity) that were discarded
     pub fn n_nonfinite(&self) -> usize {
         self.n_nonfinite
     }
 
+    // Returns the average value of the distribution
     pub fn avg(&self) -> f64 {
         self.avg
     }
 
+    // Returns the median value of the distribution
     pub fn median(&self) -> f64 {
         self.metrics[self.metrics.len() / 2]
     }
 
+    // Returns the minimal value of the distribution
     pub fn min(&self) -> f64 {
         self.metrics[0]
     }
 
+    // Returns the maximal value of the distribution
     pub fn max(&self) -> f64 {
         self.metrics[self.metrics.len() - 1]
     }
 
     // q is a number ranging from 0 to 100 representing a percentage
+    // Returns the quantile at that percentile
+    // Fails if q is not in the range 0 to 100
     pub fn quantile(&self, q: usize) -> Result<f64, AnalysisError> {
         if q > 100 {
             return Err(AnalysisError::InvalidQuantileError { q });
@@ -79,6 +92,7 @@ impl Distribution {
         Ok(self.metrics[q * (self.metrics.len() - 1) / 100])
     }
 
+    // Returns the percentage of values below x with a 1% precision margin
     pub fn fraction_below(&self, x: f64) -> usize {
         let mut izq = 0;
         let mut der = self.metrics.len();
@@ -207,9 +221,9 @@ mod tests {
                 assert!(dist.median() == 4999.0);
                 assert!(dist.min() == 0.0);
                 assert!(dist.max() == 9999.0);
-                assert!(dist.quantile(10).unwrap() == 999.0);
-                assert!(dist.quantile(25).unwrap() == 2499.0);
-                assert!(dist.quantile(70).unwrap() == 6999.0);
+                assert!(dist.quantile(10) == Ok(999.0));
+                assert!(dist.quantile(25) == Ok(2499.0));
+                assert!(dist.quantile(70) == Ok(6999.0));
                 assert!(dist.fraction_below(7900.0) == 79);
             },
             Err(_) => panic!("Error while instancing the distribution")

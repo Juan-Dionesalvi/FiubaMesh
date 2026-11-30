@@ -45,7 +45,7 @@ impl MesherParams {
         
         let threshold = get_otsu_threshold(geometry_report).clamp(Self::MIN_RESOLVE_FEATURE_ANGLE, Self::MAX_RESOLVE_FEATURE_ANGLE);
         
-        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, domain_params.get_base_cell_size(), domain_params.get_max_refinement_level(), n_layers, program_inputs.uses_fewer_cells(), geometry_report)?;
+        let regions = RegionParams::create_regions_from_geometry_report(final_layer_thickness, total_thickness, domain_params.get_base_cell_size(), domain_params.get_max_refinement_level(), n_layers, program_inputs.is_a_high_quality_mesh(), geometry_report)?;
         
         let mesh_geometry = MeshGeometry { domain_min: domain_params.get_domain_min(), bbox_min, base_cell_size: domain_params.get_base_cell_size() };
         

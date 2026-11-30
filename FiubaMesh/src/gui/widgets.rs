@@ -40,7 +40,7 @@ pub struct AdvancedSettings {
     pub domain_max_str: [String; 3],
     pub domain_min: Option<[f64; 3]>,
     pub domain_max: Option<[f64; 3]>,
-    pub variable_refinement: bool,
+    pub high_quality_mesh: bool,
     pub min_cells_axis_str: String,
     pub min_cells_axis: Option<usize>,
     pub base_cell_size_str: String,
@@ -80,7 +80,7 @@ impl Default for AdvancedSettings {
             domain_min: None,
             domain_max_str: Default::default(),
             domain_max: None,
-            variable_refinement: true,
+            high_quality_mesh: true,
             min_cells_axis_str: String::new(),
             min_cells_axis: None,
             base_cell_size_str: String::new(),
@@ -478,7 +478,7 @@ pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
             );
 
             row(ui, "Malla de alta definición:", None, |ui| {
-                ui.checkbox(&mut a.variable_refinement, "Activar");
+                ui.checkbox(&mut a.high_quality_mesh, "Activar");
             });
 
             row(

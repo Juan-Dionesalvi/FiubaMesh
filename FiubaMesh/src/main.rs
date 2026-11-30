@@ -13,17 +13,22 @@ mod run_report;
 use crate::engine::user_inputs::{UserInputs};
 
 fn main() -> eframe::Result<()> {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([720.0, 560.0])
+        .with_min_inner_size([720.0, 560.0])
+        .with_resizable(true);
+    
+    if let Some(icon) = load_icon() {
+        viewport = viewport.with_icon(icon);
+    }
+    
     let options = eframe::NativeOptions {
-        
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([720.0, 560.0])
-            .with_min_inner_size([720.0, 560.0])
-            .with_resizable(true),
-        
+        viewport,
         ..Default::default()
     };
+    
     eframe::run_native(
-        "Generador de Mallas OpenFOAM",
+        "FiubaMesh",
         options,
         Box::new(|cc| {
         
@@ -35,4 +40,17 @@ fn main() -> eframe::Result<()> {
         Ok(Box::new(MyApp::default())) 
     }),
     )
+}
+
+// The logo was generated with gemini.google.com 
+fn load_icon() -> Option<egui::IconData> {
+    let icon_bytes = include_bytes!("../assets/logo.png");
+    match image::load_from_memory(icon_bytes) {
+        Ok(img) => {
+            let rgba = img.into_rgba8();
+            let (width, height) = rgba.dimensions();
+            Some(egui::IconData { rgba: rgba.into_raw(), width, height, })
+        }
+        Err(_) => None,
+    }
 }

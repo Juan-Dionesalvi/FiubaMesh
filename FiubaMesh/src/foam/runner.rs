@@ -130,11 +130,20 @@ fn read_cores_from_case(dir_case: &Path) -> Result<usize, RunnerError> {
     Err(RunnerError::InvalidDecomposeParDict(dict_path))
 }
 
-fn execute_command(stop: &AtomicBool, sender: &Sender<Message>, dir_case: &Path, command: &str, log_name: &str) -> Result<(), RunnerError> {
+fn execute_command(
+    stop: &AtomicBool, 
+    sender: &Sender<Message>, 
+    dir_case: &Path, 
+    command: &str, 
+    log_name: &str
+) -> Result<(), RunnerError> {
     check_stop(stop)?;
     let _ = sender.send(Message::Command(command.to_string()));
-    execute_openfoam_command(command, dir_case, log_name)?;
-    Ok(())
+    match execute_openfoam_command(command, dir_case, log_name) {
+        Ok(()) => Ok(()),
+        Err(_) if stop.load(Ordering::SeqCst) => Err(RunnerError::StoppedByUser),
+        Err(e) => Err(e),
+    }
 }
     
 pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> Result<(), RunnerError> {

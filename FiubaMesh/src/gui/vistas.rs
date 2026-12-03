@@ -1,8 +1,14 @@
-use eframe::egui;
+use eframe::egui::{self, Color32};
 
-use super::app::{AppState, MyApp};
+use super::app::{AppState, MyApp, StatusMessage};
 use super::threads;
 use super::widgets::{self, Action, ParamMode};
+
+const COLOR_BUSY: Color32 = Color32::LIGHT_BLUE;
+const COLOR_INFO: Color32 = Color32::LIGHT_GRAY;
+const COLOR_SUCCESS: Color32 = Color32::GREEN;
+const COLOR_ERROR: Color32 = Color32::RED;
+const COLOR_STOP: Color32 = Color32::from_rgb(200, 50, 50);
 
 impl MyApp {
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {
@@ -31,32 +37,29 @@ impl MyApp {
                 self.start_batch_meshing(folder);
             }
         });
-        self.state_bar(ui);
+        self.status_bar(ui);
     }
 
-    fn state_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            if matches!(self.state, AppState::Meshing) {
-                ui.spinner();
-                ui.label(egui::RichText::new(&self.current_msg).color(egui::Color32::LIGHT_BLUE));
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| match self.state {
+            AppState::Meshing => {
+                busy_indicator(ui, self.status.text());
                 ui.add_space(10.0);
 
-                let stop_button =
-                    egui::Button::new("⏹ STOP").fill(egui::Color32::from_rgb(200, 50, 50));
+                let stop_button = egui::Button::new("⏹ STOP").fill(COLOR_STOP);
                 if ui.add(stop_button).clicked() {
                     self.stop_meshing();
-                    self.current_msg = "Deteniendo procesos...".to_string();
                 }
-            } else if matches!(self.state, AppState::Processing) {
-                ui.spinner();
-                ui.label(egui::RichText::new(&self.current_msg).color(egui::Color32::LIGHT_BLUE));
-            } else if !self.current_msg.is_empty() {
-                let color = if self.current_msg.to_lowercase().contains("error") {
-                    egui::Color32::RED
-                } else {
-                    egui::Color32::GREEN
+            }
+            AppState::Processing => busy_indicator(ui, self.status.text()),
+            _ => {
+                let (text, color) = match &self.status {
+                    StatusMessage::None => return,
+                    StatusMessage::Info(text) => (text, COLOR_INFO),
+                    StatusMessage::Success(text) => (text, COLOR_SUCCESS),
+                    StatusMessage::Error(text) => (text, COLOR_ERROR),
                 };
-                ui.label(egui::RichText::new(&self.current_msg).color(color));
+                ui.label(egui::RichText::new(text).color(color));
             }
         });
     }
@@ -74,8 +77,9 @@ impl MyApp {
 
             if ui.button("No, volver").clicked() {
                 self.state = AppState::Configuration;
-                self.current_msg =
-                    "Proceso cancelado por el usuario. Archivos guardados.".to_string();
+                self.status = StatusMessage::Info(
+                    "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
+                );
             }
         });
     }
@@ -91,20 +95,20 @@ impl MyApp {
                 ui.label(
                     egui::RichText::new("Comandos OpenFOAM")
                         .italics()
-                        .color(egui::Color32::GRAY),
+                        .color(Color32::GRAY),
                 );
 
                 ui.add_space(10.0);
 
                 egui::ScrollArea::vertical()
-                    .auto_shrink([false; 2])
+                    .auto_shrink([false, false])
                     .stick_to_bottom(true)
                     .show(ui, |ui| {
                         for instruction in &self.history {
                             ui.label(
                                 egui::RichText::new(instruction)
                                     .family(egui::FontFamily::Monospace)
-                                    .color(egui::Color32::from_rgb(100, 255, 100)),
+                                    .color(Color32::from_rgb(100, 255, 100)),
                             );
                         }
                     });
@@ -127,4 +131,9 @@ impl MyApp {
     fn is_busy(&self) -> bool {
         matches!(self.state, AppState::Processing | AppState::Meshing)
     }
+}
+
+fn busy_indicator(ui: &mut egui::Ui, msg: &str) {
+    ui.spinner();
+    ui.label(egui::RichText::new(msg).color(COLOR_BUSY));
 }

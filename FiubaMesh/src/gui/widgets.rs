@@ -30,8 +30,6 @@ pub struct Parameters {
     pub reynolds_str: String,
     pub characteristic_length: f64,
     pub characteristic_length_str: String,
-    pub tbl_coverage: Option<f64>,
-    pub tbl_coverage_str: String,
 }
 pub struct AdvancedSettings {
     pub cores: usize,
@@ -49,6 +47,9 @@ pub struct AdvancedSettings {
     pub base_cell_size: Option<f64>,
     pub refined_cell_size_str: String,
     pub refined_cell_size: Option<f64>,
+    pub tbl_coverage_str: String,
+    pub tbl_coverage: Option<f64>
+
 }
 impl Default for Parameters {
     fn default() -> Self {
@@ -67,8 +68,6 @@ impl Default for Parameters {
             reynolds_str: String::new(),
             characteristic_length: 1.0,
             characteristic_length_str: String::new(),
-            tbl_coverage: None,
-            tbl_coverage_str: String::new(),
         }
     }
 }
@@ -91,6 +90,8 @@ impl Default for AdvancedSettings {
             base_cell_size: None,
             refined_cell_size_str: String::new(),
             refined_cell_size: None,
+            tbl_coverage_str: String::new(),
+            tbl_coverage: None,
         }
     }
 }
@@ -194,10 +195,6 @@ fn panel_reynolds(ui: &mut egui::Ui, p: &mut Parameters) {
                         egui::RichText::new("Longitud característica(m):")
                             .color(egui::Color32::WHITE),
                     );
-                    ui.label(
-                        egui::RichText::new("Cobertura de capa turbulenta:")
-                            .color(egui::Color32::WHITE),
-                    );
                     ui.end_row();
 
                     ui.add(
@@ -215,11 +212,7 @@ fn panel_reynolds(ui: &mut egui::Ui, p: &mut Parameters) {
                             .hint_text("1.0")
                             .desired_width(100.0),
                     );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut p.tbl_coverage_str)
-                            .hint_text("1.0")
-                            .desired_width(100.0),
-                    );
+                
                     ui.end_row();
                 });
 
@@ -238,9 +231,6 @@ fn panel_reynolds(ui: &mut egui::Ui, p: &mut Parameters) {
             if let Ok(valor) = p.characteristic_length_str.parse::<f64>() {
                 p.characteristic_length = valor;
             }
-
-            p.tbl_coverage_str.retain(|c| c.is_ascii_digit() || c == '.');
-            p.tbl_coverage = p.tbl_coverage_str.parse::<f64>().ok();
         });
 }
 
@@ -430,7 +420,7 @@ fn parse_usize(s: &str) -> Option<usize> {
 }
 
 fn parse_positive_f64(s: &str) -> Option<f64> {
-    s.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)
+    s.parse::<f64>().ok()
 }
 
 fn sync_advanced(a: &mut AdvancedSettings) {
@@ -449,6 +439,9 @@ fn sync_advanced(a: &mut AdvancedSettings) {
 
     keep_float_chars(&mut a.refined_cell_size_str);
     a.refined_cell_size = parse_positive_f64(&a.refined_cell_size_str);
+
+    keep_float_chars(&mut a.tbl_coverage_str);
+    a.tbl_coverage = parse_positive_f64(&a.tbl_coverage_str);
 }
 
 pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
@@ -516,6 +509,12 @@ pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
                 "Tamaño de celda refinada (m):",
                 Some("Tamaño de las celdas en la superficie, al máximo nivel de refinamiento."),
                 |ui| text_field(ui, &mut a.refined_cell_size_str, "automático", 100.0),
+            );
+            row(
+                ui,
+                "Covertura de capa turbulenta (%):",
+                Some("Porcentaje a cubrir de la capa turbulenta."),
+                |ui| text_field(ui, &mut a.tbl_coverage_str, "automático", 100.0),
             );
         });
 

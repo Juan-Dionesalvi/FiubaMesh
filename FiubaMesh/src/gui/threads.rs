@@ -28,7 +28,6 @@ pub enum LayerInputs {
         reynolds_number: f64,
         initial_layer_thickness: f64,
         boundary_layer_length: f64,
-        tbl_coverage: Option<f64>
     },
 }
 
@@ -65,6 +64,7 @@ pub struct MeshOptions {
     pub base_cell_size: Option<f64>,
     pub refined_cell_size: Option<f64>,
     pub high_quality_mesh: bool,
+    pub tbl_coverage: Option<f64>,
 }
 
 // Starts a thread that parses the STL, computes the mesher parameters and writes the OpenFOAM case files
@@ -212,6 +212,8 @@ fn get_mesher_params(
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
     };
 
+    let tbl_coverage = get_adjusted_tbl_coverage(options.tbl_coverage);
+
     match layer_inputs {
         LayerInputs::Manual {
             initial_thickness,
@@ -230,7 +232,6 @@ fn get_mesher_params(
             reynolds_number,
             initial_layer_thickness,
             boundary_layer_length,
-            tbl_coverage
         } => MesherParams::with_automatic_inputs(
             reynolds_number,
             initial_layer_thickness,
@@ -242,6 +243,11 @@ fn get_mesher_params(
         .map_err(|e| GenericError::SystemFailureError(e.to_string())),
     }
 }
+
+fn get_adjusted_tbl_coverage(tbl_coverage: Option<f64>) -> Option<f64>{
+    tbl_coverage.map(|val| val / 100.0)
+}
+
 fn send_mesh_results(emisor: &Sender<Message>) {
     let lines = match print_mesh_results() {
         Ok(lines) => lines,

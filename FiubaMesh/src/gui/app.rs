@@ -149,7 +149,6 @@ impl MyApp {
                     reynolds_number: p.reynolds,
                     initial_layer_thickness: p.first_layer,
                     boundary_layer_length: p.characteristic_length,
-                    tbl_coverage: p.tbl_coverage
                 }
             }
         };
@@ -182,6 +181,7 @@ impl MyApp {
             base_cell_size: a.base_cell_size,
             refined_cell_size: a.refined_cell_size,
             high_quality_mesh: a.high_quality_mesh,
+            tbl_coverage: a.tbl_coverage,
         }
     }
 

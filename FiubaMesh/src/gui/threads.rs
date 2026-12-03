@@ -28,6 +28,7 @@ pub enum LayerInputs {
         reynolds_number: f64,
         initial_layer_thickness: f64,
         boundary_layer_length: f64,
+        tbl_coverage: Option<f64>
     },
 }
 
@@ -229,11 +230,12 @@ fn get_mesher_params(
             reynolds_number,
             initial_layer_thickness,
             boundary_layer_length,
+            tbl_coverage
         } => MesherParams::with_automatic_inputs(
             reynolds_number,
             initial_layer_thickness,
             boundary_layer_length,
-            None,
+            tbl_coverage,
             geometry_report,
             &program_inputs,
         )

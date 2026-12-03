@@ -137,7 +137,7 @@ impl MyApp {
             ParamMode::SemiAutomatic => {
                 if p.first_layer_str.trim().is_empty()
                     || p.reynolds_str.trim().is_empty()
-                    || p.arc_length_str.trim().is_empty()
+                    || p.characteristic_length_str.trim().is_empty()
                 {
                     self.current_msg =
                         "Error: Debes especificar espesor de primera capa, número de Reynolds y longitud característica."
@@ -148,7 +148,8 @@ impl MyApp {
                 LayerInputs::SemiAutomatic {
                     reynolds_number: p.reynolds,
                     initial_layer_thickness: p.first_layer,
-                    boundary_layer_length: p.arc_length,
+                    boundary_layer_length: p.characteristic_length,
+                    tbl_coverage: p.tbl_coverage
                 }
             }
         };

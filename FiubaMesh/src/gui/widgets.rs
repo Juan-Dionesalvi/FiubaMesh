@@ -1,7 +1,7 @@
 use eframe::egui;
 use rfd::FileDialog;
 use std::path::PathBuf;
-use egui::{Color32, RichText};
+use egui::{Color32, RichText, os::OperatingSystem};
 
 #[derive(PartialEq, Clone)]
 pub enum Thickness {
@@ -28,8 +28,10 @@ pub struct Parameters {
     pub first_layer_str: String,
     pub reynolds: f64,
     pub reynolds_str: String,
-    pub arc_length: f64,
-    pub arc_length_str: String,
+    pub characteristic_length: f64,
+    pub characteristic_length_str: String,
+    pub tbl_coverage: Option<f64>,
+    pub tbl_coverage_str: String,
 }
 pub struct AdvancedSettings {
     pub cores: usize,
@@ -63,8 +65,10 @@ impl Default for Parameters {
             first_layer_str: String::new(),
             reynolds: 1.0e6,
             reynolds_str: String::new(),
-            arc_length: 1.0,
-            arc_length_str: String::new(),
+            characteristic_length: 1.0,
+            characteristic_length_str: String::new(),
+            tbl_coverage: None,
+            tbl_coverage_str: String::new(),
         }
     }
 }
@@ -190,6 +194,10 @@ fn panel_reynolds(ui: &mut egui::Ui, p: &mut Parameters) {
                         egui::RichText::new("Longitud característica(m):")
                             .color(egui::Color32::WHITE),
                     );
+                    ui.label(
+                        egui::RichText::new("Cobertura de capa turbulenta:")
+                            .color(egui::Color32::WHITE),
+                    );
                     ui.end_row();
 
                     ui.add(
@@ -203,7 +211,12 @@ fn panel_reynolds(ui: &mut egui::Ui, p: &mut Parameters) {
                             .desired_width(100.0),
                     );
                     ui.add(
-                        egui::TextEdit::singleline(&mut p.arc_length_str)
+                        egui::TextEdit::singleline(&mut p.characteristic_length_str)
+                            .hint_text("1.0")
+                            .desired_width(100.0),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut p.tbl_coverage_str)
                             .hint_text("1.0")
                             .desired_width(100.0),
                     );
@@ -221,10 +234,13 @@ fn panel_reynolds(ui: &mut egui::Ui, p: &mut Parameters) {
                 p.reynolds = valor;
             }
 
-            p.arc_length_str.retain(|c| c.is_ascii_digit() || c == '.');
-            if let Ok(valor) = p.arc_length_str.parse::<f64>() {
-                p.arc_length = valor;
+            p.characteristic_length_str.retain(|c| c.is_ascii_digit() || c == '.');
+            if let Ok(valor) = p.characteristic_length_str.parse::<f64>() {
+                p.characteristic_length = valor;
             }
+
+            p.tbl_coverage_str.retain(|c| c.is_ascii_digit() || c == '.');
+            p.tbl_coverage = p.tbl_coverage_str.parse::<f64>().ok();
         });
 }
 

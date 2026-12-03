@@ -1,8 +1,9 @@
 use eframe::egui;
 
 use super::app::{AppState, MyApp};
+use super::parameters::ParamMode;
 use super::threads;
-use super::widgets::{self, Action, ParamMode};
+use super::widgets::{self, Action};
 
 impl MyApp {
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {

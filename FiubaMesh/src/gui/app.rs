@@ -3,13 +3,14 @@ use std::sync::mpsc;
 
 use eframe::egui;
 
+use super::advanced_settings::AdvancedSettings;
+use super::parameters::{ParamMode, Parameters, Thickness};
 use super::threads::{self, LayerInputs, Message};
-use super::widgets::{domain_bounds, AdvancedSettings, ParamMode, Parameters, Thickness};
-use crate::foam::runner::stop_meshing;
 use crate::foam::runner::open_paraview;
+use crate::foam::runner::stop_meshing;
 use crate::gui::threads::MeshOptions;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // Stage of the app: Configuration (input form), Processing (generating the case files),
 // MeshingApproved (asks to run OpenFOAM) and Meshing (OpenFOAM running)
@@ -101,7 +102,7 @@ impl MyApp {
             return;
         }
 
-        match domain_bounds(&mut self.advanced) {
+        match self.advanced.domain_bounds() {
             Ok(_) => {}
             Err(e) => {
                 self.current_msg = format!("Error: {}", e);
@@ -144,7 +145,7 @@ impl MyApp {
                             .to_string();
                     return;
                 }
-            
+
                 LayerInputs::SemiAutomatic {
                     reynolds_number: p.reynolds,
                     initial_layer_thickness: p.first_layer,

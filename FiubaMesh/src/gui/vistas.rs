@@ -5,9 +5,10 @@ use super::threads;
 use super::widgets::{self, Action, ParamMode};
 
 const COLOR_BUSY: Color32 = Color32::LIGHT_BLUE;
-const COLOR_INFO: Color32 = Color32::LIGHT_GRAY;
-const COLOR_SUCCESS: Color32 = Color32::GREEN;
-const COLOR_ERROR: Color32 = Color32::RED;
+const TOAST_INFO: Color32 = Color32::from_rgb(70, 80, 95);
+const TOAST_SUCCESS: Color32 = Color32::from_rgb(46, 125, 80);
+const TOAST_ERROR: Color32 = Color32::from_rgb(160, 60, 60);
+const TOAST_DURATION: f32 = 5.0;
 const COLOR_STOP: Color32 = Color32::from_rgb(200, 50, 50);
 
 impl MyApp {
@@ -41,27 +42,23 @@ impl MyApp {
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| match self.state {
+        match self.state {
             AppState::Meshing => {
-                busy_indicator(ui, self.status.text());
-                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    busy_indicator(ui, self.status.text());
+                    ui.add_space(10.0);
 
-                let stop_button = egui::Button::new("⏹ STOP").fill(COLOR_STOP);
-                if ui.add(stop_button).clicked() {
-                    self.stop_meshing();
-                }
+                    let stop_button = egui::Button::new("⏹ STOP").fill(COLOR_STOP);
+                    if ui.add(stop_button).clicked() {
+                        self.stop_meshing();
+                    }
+                });
             }
-            AppState::Processing => busy_indicator(ui, self.status.text()),
-            _ => {
-                let (text, color) = match &self.status {
-                    StatusMessage::None => return,
-                    StatusMessage::Info(text) => (text, COLOR_INFO),
-                    StatusMessage::Success(text) => (text, COLOR_SUCCESS),
-                    StatusMessage::Error(text) => (text, COLOR_ERROR),
-                };
-                ui.label(egui::RichText::new(text).color(color));
+            AppState::Processing => {
+                ui.horizontal(|ui| busy_indicator(ui, self.status.text()));
             }
-        });
+            _ => {}
+        }
     }
 
     pub(super) fn confirmation_view(&mut self, ui: &mut egui::Ui) {
@@ -77,9 +74,9 @@ impl MyApp {
 
             if ui.button("No, volver").clicked() {
                 self.state = AppState::Configuration;
-                self.status = StatusMessage::Info(
+                self.set_status(StatusMessage::Info(
                     "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
-                );
+                ));
             }
         });
     }
@@ -130,6 +127,57 @@ impl MyApp {
 
     fn is_busy(&self) -> bool {
         matches!(self.state, AppState::Processing | AppState::Meshing)
+    }
+
+    pub(super) fn toast(&mut self, ctx: &egui::Context) {
+        if self.is_busy() {
+            return;
+        }
+
+        let (text, color) = match &self.status {
+            StatusMessage::None => return,
+            StatusMessage::Info(t) => (t.clone(), TOAST_INFO),
+            StatusMessage::Success(t) => (t.clone(), TOAST_SUCCESS),
+            StatusMessage::Error(t) => (t.clone(), TOAST_ERROR),
+        };
+
+        let elapsed = self.status_at.elapsed().as_secs_f32();
+        if elapsed >= TOAST_DURATION {
+            return;
+        }
+
+        ctx.request_repaint_after(std::time::Duration::from_secs_f32(TOAST_DURATION - elapsed));
+
+        let mut dismissed = false;
+
+        egui::Area::new(egui::Id::unique("toast"))
+            .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(15.0, -15.0))
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(color)
+                    .corner_radius(8.0)
+                    .inner_margin(egui::Margin::symmetric(14, 10))
+                    .show(ui, |ui| {
+                        ui.set_max_width(350.0);
+                        ui.horizontal_top(|ui| {
+                            ui.label(egui::RichText::new(&text).color(Color32::WHITE));
+                            ui.add_space(6.0);
+
+                            let close = egui::Button::new(
+                                egui::RichText::new("✕").color(Color32::WHITE),
+                            )
+                            .frame(false);
+                            if ui.add(close).on_hover_text("Cerrar").clicked() {
+                                dismissed = true;
+                            }
+                        });
+                    });
+            });
+
+        if dismissed {
+            self.set_status(StatusMessage::None);
+        }
     }
 }
 

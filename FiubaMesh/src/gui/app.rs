@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::mpsc;
+use std::time::Instant;
 
 use eframe::egui;
 
@@ -44,6 +45,7 @@ pub struct MyApp {
 
     pub(super) state: AppState,
     pub(super) status: StatusMessage,
+    pub(super) status_at: Instant,
 
     // Channel used by the threads to send messages to the GUI
     receptor_message: mpsc::Receiver<Message>,
@@ -56,6 +58,7 @@ pub struct MyApp {
 
     pub(super) show_advanced: bool,
     pub(super) advanced: AdvancedSettings,
+
 }
 // Creates the app in the Configuration stage with default parameters and an empty channel
 impl Default for MyApp {
@@ -73,6 +76,7 @@ impl Default for MyApp {
             stop_flag: Arc::new(AtomicBool::new(false)),
             show_advanced: false,
             advanced: AdvancedSettings::default(),
+            status_at: Instant::now(),
         }
     }
 }
@@ -86,19 +90,19 @@ impl MyApp {
                     self.history.push(format!("$ {}", command));
                 }
                 Message::Progress(text) => {
-                    self.status = StatusMessage::Info(text);
+                    self.set_status(StatusMessage::Info(text));
                 }
                 Message::CaseReady => {
                     self.state = AppState::MeshingApproved;
+                    self.set_status(StatusMessage::None);
                 }
                 Message::MeshingFinished => {
                     self.state = AppState::Configuration;
-                    self.status =
-                        StatusMessage::Success("✅ Proceso finalizado con éxito.".to_string());
+                    self.set_status(StatusMessage::Success("✅ Proceso finalizado con éxito.".to_string()));
                 }
                 Message::Error(text) => {
                     self.state = AppState::Configuration;
-                    self.status = StatusMessage::Error(text);
+                    self.set_status(StatusMessage::Error(text));
                 }
                 Message::Log(line) => {
                     self.history.push(line);
@@ -108,9 +112,9 @@ impl MyApp {
                 }
                 Message::Stopped => {
                     self.state = AppState::Configuration;
-                    self.status = StatusMessage::Info(
+                    self.set_status(StatusMessage::Info(
                         "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
-                    );
+                    ));
                 }
             }
         }
@@ -120,13 +124,12 @@ impl MyApp {
     // Shows an error instead if there is no STL or the domain is invalid
     pub(super) fn generate_case(&mut self) {
         if self.path_stl.is_empty() {
-            self.status =
-                StatusMessage::Error("Error: Debes seleccionar un archivo STL.".to_string());
+            self.set_status(StatusMessage::Error("Error: Debes seleccionar un archivo STL.".to_string()));
             return;
         }
 
         if let Err(e) = domain_bounds(&mut self.advanced) {
-            self.status = StatusMessage::Error(format!("Error: {}", e));
+            self.set_status(StatusMessage::Error(format!("Error: {}", e)));
             return;
         }
 
@@ -137,10 +140,10 @@ impl MyApp {
                     || p.expansion_ratio_str.trim().is_empty()
                     || p.n_layers_str.trim().is_empty()
                 {
-                    self.status = StatusMessage::Error(
+                    self.set_status(StatusMessage::Error(
                         "Error: Debes especificar espesor, expansion ratio y número de capas."
                             .to_string(),
-                    );
+                    ));
                     return;
                 }
 
@@ -161,10 +164,10 @@ impl MyApp {
                     || p.reynolds_str.trim().is_empty()
                     || p.arc_length_str.trim().is_empty()
                 {
-                    self.status = StatusMessage::Error(
+                    self.set_status(StatusMessage::Error(
                         "Error: Debes especificar espesor de primera capa, número de Reynolds y longitud característica."
                             .to_string(),
-                    );
+                    ));
                     return;
                 }
 
@@ -186,9 +189,9 @@ impl MyApp {
         match resultado {
             Ok(()) => {
                 self.state = AppState::Processing;
-                self.status = StatusMessage::Info("Iniciando...".to_string());
+                self.set_status(StatusMessage::Info("Iniciando...".to_string()));
             }
-            Err(error) => self.status = StatusMessage::Error(error),
+            Err(error) => self.set_status(StatusMessage::Error(error)),
         }
     }
 
@@ -213,13 +216,13 @@ impl MyApp {
         match threads::start_meshing(self.emisor_message.clone(), self.stop_flag.clone()) {
             Ok(()) => {
                 self.state = AppState::Meshing;
-                self.status = StatusMessage::Info(
+                self.set_status(StatusMessage::Info(
                     "Ejecutando OpenFOAM (esto tardará unos minutos)...".to_string(),
-                );
+                ));
             }
             Err(error) => {
                 self.state = AppState::Configuration;
-                self.status = StatusMessage::Error(error);
+                self.set_status(StatusMessage::Error(error));
             }
         }
     }
@@ -232,10 +235,10 @@ impl MyApp {
             self.stop_flag.clone(),
         ) {
             Ok(()) => {
-                self.state = AppState::Meshing; // bloquea la UI y muestra STOP
-                self.status = StatusMessage::Info("Iniciando mallado por lotes...".to_string());
+                self.state = AppState::Meshing; 
+                self.set_status(StatusMessage::Info("Iniciando mallado por lotes...".to_string()));
             }
-            Err(error) => self.status = StatusMessage::Error(error),
+            Err(error) => self.set_status(StatusMessage::Error(error)),
         }
     }
 
@@ -243,10 +246,10 @@ impl MyApp {
         let out_dir = PathBuf::from(threads::CASE_FOLDER);
         match open_paraview(&out_dir) {
             Ok(_) => {
-                self.status = StatusMessage::Success("ParaView ejecutándose.".to_string());
+                self.set_status(StatusMessage::Success("ParaView ejecutándose.".to_string()));
             }
             Err(mensaje_error) => {
-                self.status = StatusMessage::Error(format!("Error: {}", mensaje_error));
+                self.set_status(StatusMessage::Error(format!("Error: {}", mensaje_error)));
             }
         }
     }
@@ -254,7 +257,12 @@ impl MyApp {
     pub(super) fn stop_meshing(&mut self) {
         self.stop_flag.store(true, Ordering::SeqCst);
         stop_meshing();
-        self.status = StatusMessage::Info("Deteniendo procesos...".to_string());
+        self.set_status(StatusMessage::Info("Deteniendo procesos...".to_string()));
+    }
+
+    pub(super) fn set_status(&mut self, status: StatusMessage) {
+        self.status = status;
+        self.status_at = Instant::now();
     }
 }
 
@@ -295,6 +303,7 @@ impl eframe::App for MyApp {
             self.advanced_window(ui.ctx());
         }
 
+        self.toast(ui.ctx());
         if matches!(self.state, AppState::Processing | AppState::Meshing) {
             ui.ctx().request_repaint();
         }

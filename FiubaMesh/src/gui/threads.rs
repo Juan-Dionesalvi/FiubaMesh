@@ -7,6 +7,7 @@ use crate::engine::mesher_params::MesherParams;
 use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::user_inputs::UserInputs;
 use crate::foam::runner::run_case;
+use crate::foam::runner_errors::RunnerError;
 use crate::foam::writer::write_case;
 use crate::generic_error::GenericError;
 use crate::mesh::stl_parser::StlParser;
@@ -54,6 +55,8 @@ pub enum Message {
     Log(String),
     // Clears the history
     Clear,
+    // Process interrupted by user
+    Stopped,
 }
 // Advanced settings chosen by the user. None means automatic
 pub struct MeshOptions {
@@ -125,7 +128,8 @@ pub fn start_meshing(emisor: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(
             Ok(_) => {
                 send_mesh_results(&emisor);
                 Message::MeshingFinished
-            }
+            },
+            Err(RunnerError::StoppedByUser) => Message::Stopped,
             Err(e) => Message::Error(format!("Error ejecutando OpenFOAM: {}", e)),
         };
 
@@ -141,9 +145,7 @@ pub fn start_batch_meshing(
 ) -> Result<(), String> {
     start_thread("batch_meshing", move || {
         let result = match queue::queue_mesh(&root, &sender, &stop) {
-            Ok(()) if stop.load(Ordering::SeqCst) => {
-                Message::Error("Error: mallado por lotes detenido por el usuario.".to_string())
-            }
+            Ok(()) if stop.load(Ordering::SeqCst) => Message::Stopped,
             Ok(()) => Message::MeshingFinished,
             Err(e) => Message::Error(format!("Error: no se pudo leer la carpeta: {}", e)),
         };

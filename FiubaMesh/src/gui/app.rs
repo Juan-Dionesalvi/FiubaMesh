@@ -106,6 +106,12 @@ impl MyApp {
                 Message::Clear => {
                     self.history.clear();
                 }
+                Message::Stopped => {
+                    self.state = AppState::Configuration;
+                    self.status = StatusMessage::Info(
+                        "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
+                    );
+                }
             }
         }
     }

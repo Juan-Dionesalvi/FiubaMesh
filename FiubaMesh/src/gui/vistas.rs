@@ -6,7 +6,7 @@ use super::widgets::{self, Action, ParamMode};
 
 impl MyApp {
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {
-        let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
+        let is_busy = self.is_busy();
 
         widgets::title(ui, &mut self.show_debug, &mut self.show_advanced);
         ui.separator();
@@ -41,9 +41,9 @@ impl MyApp {
                 ui.label(egui::RichText::new(&self.current_msg).color(egui::Color32::LIGHT_BLUE));
                 ui.add_space(10.0);
 
-                let boton_detener =
+                let stop_button =
                     egui::Button::new("⏹ STOP").fill(egui::Color32::from_rgb(200, 50, 50));
-                if ui.add(boton_detener).clicked() {
+                if ui.add(stop_button).clicked() {
                     self.stop_meshing();
                     self.current_msg = "Deteniendo procesos...".to_string();
                 }
@@ -72,7 +72,7 @@ impl MyApp {
                 self.start_meshing();
             }
 
-            if ui.button("No, salir").clicked() {
+            if ui.button("No, volver").clicked() {
                 self.state = AppState::Configuration;
                 self.current_msg =
                     "Proceso cancelado por el usuario. Archivos guardados.".to_string();
@@ -100,9 +100,9 @@ impl MyApp {
                     .auto_shrink([false; 2])
                     .stick_to_bottom(true)
                     .show(ui, |ui| {
-                        for linea in &self.historial_debug {
+                        for instruction in &self.history {
                             ui.label(
-                                egui::RichText::new(linea)
+                                egui::RichText::new(instruction)
                                     .family(egui::FontFamily::Monospace)
                                     .color(egui::Color32::from_rgb(100, 255, 100)),
                             );
@@ -112,7 +112,7 @@ impl MyApp {
     }
 
     pub(super) fn advanced_window(&mut self, ctx: &egui::Context) {
-        let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
+        let is_busy = self.is_busy();
         egui::Window::new("⚙ Configuración avanzada")
             .open(&mut self.show_advanced)
             .resizable(true)
@@ -122,5 +122,9 @@ impl MyApp {
                     widgets::advanced_panel(ui, &mut self.advanced);
                 });
             });
+    }
+
+    fn is_busy(&self) -> bool {
+        matches!(self.state, AppState::Processing | AppState::Meshing)
     }
 }

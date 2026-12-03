@@ -34,7 +34,7 @@ pub struct MyApp {
     emisor_message: mpsc::Sender<Message>,
 
     pub(super) show_debug: bool,
-    pub(super) historial_debug: Vec<String>,
+    pub(super) history: Vec<String>,
     // Raised when the user presses STOP. The threads check it before each step
     stop_flag: Arc<AtomicBool>,
 
@@ -53,7 +53,7 @@ impl Default for MyApp {
             receptor_message: receptor,
             emisor_message: emisor,
             show_debug: false,
-            historial_debug: Vec::new(),
+            history: Vec::new(),
             stop_flag: Arc::new(AtomicBool::new(false)),
             show_advanced: false,
             advanced: AdvancedSettings::default(),
@@ -67,7 +67,7 @@ impl MyApp {
         while let Ok(message) = self.receptor_message.try_recv() {
             match message {
                 Message::Command(command) => {
-                    self.historial_debug.push(format!("$ {}", command));
+                    self.history.push(format!("$ {}", command));
                 }
                 Message::Progress(text) => {
                     self.current_msg = text;
@@ -84,10 +84,10 @@ impl MyApp {
                     self.current_msg = text;
                 }
                 Message::Log(line) => {
-                    self.historial_debug.push(line);
+                    self.history.push(line);
                 }
                 Message::Clear => {
-                    self.historial_debug.clear();
+                    self.history.clear();
                 }
             }
         }

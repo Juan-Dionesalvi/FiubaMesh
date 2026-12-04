@@ -222,8 +222,8 @@ mod tests {
         fs::write(dir_prueba.join("snappyHexMesh.log"), "log falso").expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
         
-        let resultado = clean_processors_directories(&dir_prueba);
-        assert!(resultado.is_ok());
+        let result = clean_processors_directories(&dir_prueba);
+        assert!(result.is_ok());
 
         
         assert!(!dir_prueba.join("processor0").exists());
@@ -275,8 +275,8 @@ mod tests {
         fs::write(dir_prueba.join("system/decomposeParDict"), decompose_dict).expect("Fallo el test test_integracion_multithread_real");
     
         let (sender, _) = std::sync::mpsc::channel::<Message>();
-        let resultado = run_case(&dir_prueba, &sender, &AtomicBool::new(false));
-        assert!(resultado.is_ok());
+        let result = run_case(&dir_prueba, &sender, &AtomicBool::new(false));
+        assert!(result.is_ok());
 
         let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).expect("Fallo el test: No se pudo leer el archivo snappyHexMesh.log");
         assert!(log_content.contains("nProcs : 8"));

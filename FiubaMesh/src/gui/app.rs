@@ -48,8 +48,8 @@ pub struct MyApp {
     pub(super) status_at: Instant,
 
     // Channel used by the threads to send messages to the GUI
-    receptor_message: mpsc::Receiver<Message>,
-    emisor_message: mpsc::Sender<Message>,
+    receiver: mpsc::Receiver<Message>,
+    sender: mpsc::Sender<Message>,
 
     pub(super) show_debug: bool,
     pub(super) history: Vec<String>,
@@ -63,14 +63,14 @@ pub struct MyApp {
 // Creates the app in the Configuration stage with default parameters and an empty channel
 impl Default for MyApp {
     fn default() -> Self {
-        let (emisor, receptor) = mpsc::channel();
+        let (sender, receiver) = mpsc::channel();
         Self {
             path_stl: String::new(),
             parameters: Parameters::default(),
             state: AppState::Configuration,
             status: StatusMessage::None,
-            receptor_message: receptor,
-            emisor_message: emisor,
+            receiver,
+            sender,
             show_debug: false,
             history: Vec::new(),
             stop_flag: Arc::new(AtomicBool::new(false)),
@@ -83,8 +83,8 @@ impl Default for MyApp {
 
 // Reads every pending message from the threads and updates the state of the app (once per frame)
 impl MyApp {
-    fn procces_messages(&mut self) {
-        while let Ok(message) = self.receptor_message.try_recv() {
+    fn process_messages(&mut self) {
+        while let Ok(message) = self.receiver.try_recv() {
             match message {
                 Message::Command(command) => {
                     self.history.push(format!("$ {}", command));
@@ -179,14 +179,14 @@ impl MyApp {
             }
         };
 
-        let resultado = threads::start_config(
-            self.emisor_message.clone(),
+        let result = threads::start_config(
+            self.sender.clone(),
             PathBuf::from(&self.path_stl),
             layer_inputs,
             self.mesh_options(),
         );
 
-        match resultado {
+        match result {
             Ok(()) => {
                 self.state = AppState::Processing;
                 self.set_status(StatusMessage::Info("Iniciando...".to_string()));
@@ -213,7 +213,7 @@ impl MyApp {
     // Starts meshing the generated case. Goes to Meshing, or back to Configuration if the thread could not start
     pub(super) fn start_meshing(&mut self) {
         self.stop_flag.store(false, Ordering::SeqCst);
-        match threads::start_meshing(self.emisor_message.clone(), self.stop_flag.clone()) {
+        match threads::start_meshing(self.sender.clone(), self.stop_flag.clone()) {
             Ok(()) => {
                 self.state = AppState::Meshing;
                 self.set_status(StatusMessage::Info(
@@ -230,7 +230,7 @@ impl MyApp {
     pub(super) fn start_batch_meshing(&mut self, root: PathBuf) {
         self.stop_flag.store(false, Ordering::SeqCst);
         match threads::start_batch_meshing(
-            self.emisor_message.clone(),
+            self.sender.clone(),
             root,
             self.stop_flag.clone(),
         ) {
@@ -248,8 +248,8 @@ impl MyApp {
             Ok(_) => {
                 self.set_status(StatusMessage::Success("ParaView ejecutándose.".to_string()));
             }
-            Err(mensaje_error) => {
-                self.set_status(StatusMessage::Error(format!("Error: {}", mensaje_error)));
+            Err(e) => {
+                self.set_status(StatusMessage::Error(format!("Error: {}", e)));
             }
         }
     }
@@ -269,7 +269,7 @@ impl MyApp {
 // Runs every frame: reads messages, paints the background, shows the screen of the current stage and the floating windows
 impl eframe::App for MyApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.procces_messages();
+        self.process_messages();
 
         let rect = ui.max_rect();
         egui::Image::new(egui::include_image!("../../assets/BackgroundGui.jpeg"))
@@ -278,10 +278,10 @@ impl eframe::App for MyApp {
             .tint(egui::Color32::from_gray(140))
             .paint_at(ui, rect);
 
-        let mi_frame = egui::Frame::NONE
+        let main_frame = egui::Frame::NONE
             .inner_margin(25.0)
             .fill(egui::Color32::TRANSPARENT);
-        mi_frame.show(ui, |ui| {
+        main_frame.show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.style_mut().spacing.item_spacing = egui::vec2(10.0, 15.0);
             ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);

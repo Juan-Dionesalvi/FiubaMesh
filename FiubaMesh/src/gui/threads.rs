@@ -38,7 +38,7 @@ pub fn case_generated() -> bool {
     Path::new(CASE_FOLDER).join("system").exists()
 }
 
-// Messages sent from the worker threads to the GUI (handled in MyApp::procces_messages)
+// Messages sent from the worker threads to the GUI (handled in MyApp::process_messages)
 #[derive(Debug)]
 pub enum Message {
     // Status text shown in the window
@@ -72,21 +72,21 @@ pub struct MeshOptions {
 // Starts a thread that parses the STL, computes the mesher parameters and writes the OpenFOAM case files
 // Sends CaseReady when done or Error if something fails. Returns Err only if the thread could not be started
 pub fn start_config(
-    emisor: Sender<Message>,
+    sender: Sender<Message>,
     stl_path: PathBuf,
     layer_inputs: LayerInputs,
     options: MeshOptions
 ) -> Result<(), String> {
     start_thread("config", move || {
         let prepare = || -> Result<(), String> {
-            send(&emisor, Message::Progress("Parseando STL...".to_string()))?;
+            send(&sender, Message::Progress("Parseando STL...".to_string()))?;
             let (surface_mesh, topology, load_report) =
                 parse_stl(&stl_path).map_err(|e| format!("Error en parse_stl: {:?}", e))?;
 
-            send_load_report(&emisor, load_report);
+            send_load_report(&sender, load_report);
 
             send(
-                &emisor,
+                &sender,
                 Message::Progress("Calculando parámetros...".to_string()),
             )?;
             let geometry_report = create_geometry_report(&surface_mesh, &topology)
@@ -100,7 +100,7 @@ pub fn start_config(
             .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
             send(
-                &emisor,
+                &sender,
                 Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()),
             )?;
             let out_dir = PathBuf::from(CASE_FOLDER);
@@ -114,26 +114,26 @@ pub fn start_config(
             Ok(()) => Message::CaseReady,
             Err(e) => Message::Error(e),
         };
-        send_final(&emisor, result);
+        send_final(&sender, result);
     })
 }
 
 // Starts a thread that runs OpenFOAM on the generated case and then sends the mesh report to the debug console
 // Sends MeshingFinished when done or Error if something fails
-pub fn start_meshing(emisor: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(), String> {
+pub fn start_meshing(sender: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(), String> {
     start_thread("meshing", move || {
-        let _=send(&emisor, Message::Clear);
+        let _=send(&sender, Message::Clear);
         let out_dir = PathBuf::from(CASE_FOLDER);
-        let result = match run_case(&out_dir, &emisor, &stop) {
+        let result = match run_case(&out_dir, &sender, &stop) {
             Ok(_) => {
-                send_mesh_results(&emisor);
+                send_mesh_results(&sender);
                 Message::MeshingFinished
             },
             Err(RunnerError::StoppedByUser) => Message::Stopped,
             Err(e) => Message::Error(format!("Error ejecutando OpenFOAM: {}", e)),
         };
 
-        send_final(&emisor, result);
+        send_final(&sender, result);
     })
 }
 // Starts a thread that meshes every case folder inside root, one after another
@@ -162,14 +162,14 @@ fn start_thread(nombre: &str, trabajo: impl FnOnce() + Send + 'static) -> Result
         .map_err(|e| format!("Error: no se pudo iniciar el proceso ({})", e))
 }
 // Sends a message to the GUI. Fails only if the window was already closed
-fn send(emisor: &Sender<Message>, message: Message) -> Result<(), String> {
-    emisor
+fn send(sender: &Sender<Message>, message: Message) -> Result<(), String> {
+    sender
         .send(message)
         .map_err(|_| "La interfaz se cerró".to_string())
 }
 // Sends the last message of a thread. If the window is closed nobody is waiting, so it only prints to the terminal
-fn send_final(emisor: &Sender<Message>, message: Message) {
-    if let Err(e) = send(emisor, message) {
+fn send_final(sender: &Sender<Message>, message: Message) {
+    if let Err(e) = send(sender, message) {
         eprintln!("No se pudo enviar el resultado final: {}", e);
     }
 }
@@ -242,27 +242,27 @@ fn get_mesher_params(
         .map_err(|e| GenericError::SystemFailureError(e.to_string())),
     }
 }
-fn send_mesh_results(emisor: &Sender<Message>) {
+fn send_mesh_results(sender: &Sender<Message>) {
     let lines = match print_mesh_results() {
         Ok(lines) => lines,
         Err(e) => vec![format!("No se pudo leer el reporte del mallado: {}", e)],
     };
 
     let _ = send(
-        emisor,
+        sender,
         Message::Log("--- Resultados del mallado ---".to_string()),
     );
     for line in lines {
-        if send(emisor, Message::Log(line)).is_err() {
+        if send(sender, Message::Log(line)).is_err() {
             break;
         }
     }
 }
 
-fn send_load_report(emisor: &Sender<Message>, load_report: LoadReport) {
-    let _ = send(emisor, Message::Log("--- Reporte de carga del STL ---".to_string()));
+fn send_load_report(sender: &Sender<Message>, load_report: LoadReport) {
+    let _ = send(sender, Message::Log("--- Reporte de carga del STL ---".to_string()));
     for line in load_report_lines(load_report) {
-        if send(emisor, Message::Log(line)).is_err() {
+        if send(sender, Message::Log(line)).is_err() {
             break;
         }
     }

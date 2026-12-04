@@ -4,13 +4,14 @@ use std::time::Instant;
 
 use eframe::egui;
 
+use super::advanced_settings::AdvancedSettings;
+use super::parameters::{ParamMode, Parameters, Thickness};
 use super::threads::{self, LayerInputs, Message};
-use super::widgets::{domain_bounds, AdvancedSettings, ParamMode, Parameters, Thickness};
-use crate::foam::runner::stop_meshing;
 use crate::foam::runner::open_paraview;
+use crate::foam::runner::stop_meshing;
 use crate::gui::threads::MeshOptions;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub enum StatusMessage {
     None,
@@ -128,7 +129,7 @@ impl MyApp {
             return;
         }
 
-        if let Err(e) = domain_bounds(&mut self.advanced) {
+        if let Err(e) = self.advanced.domain_bounds() {
             self.set_status(StatusMessage::Error(format!("Error: {}", e)));
             return;
         }
@@ -162,7 +163,7 @@ impl MyApp {
             ParamMode::SemiAutomatic => {
                 if p.first_layer_str.trim().is_empty()
                     || p.reynolds_str.trim().is_empty()
-                    || p.arc_length_str.trim().is_empty()
+                    || p.characteristic_length_str.trim().is_empty()
                 {
                     self.set_status(StatusMessage::Error(
                         "Error: Debes especificar espesor de primera capa, número de Reynolds y longitud característica."
@@ -174,7 +175,7 @@ impl MyApp {
                 LayerInputs::SemiAutomatic {
                     reynolds_number: p.reynolds,
                     initial_layer_thickness: p.first_layer,
-                    boundary_layer_length: p.arc_length,
+                    boundary_layer_length: p.characteristic_length,
                 }
             }
         };
@@ -207,6 +208,7 @@ impl MyApp {
             base_cell_size: a.base_cell_size,
             refined_cell_size: a.refined_cell_size,
             high_quality_mesh: a.high_quality_mesh,
+            tbl_coverage: a.tbl_coverage,
         }
     }
 

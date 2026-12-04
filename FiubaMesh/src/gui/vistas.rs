@@ -1,8 +1,9 @@
 use eframe::egui::{self, Color32};
 
 use super::app::{AppState, MyApp, StatusMessage};
+use super::parameters::ParamMode;
 use super::threads;
-use super::widgets::{self, Action, ParamMode};
+use super::widgets::{self, Action};
 
 const COLOR_BUSY: Color32 = Color32::LIGHT_BLUE;
 const TOAST_INFO: Color32 = Color32::from_rgb(70, 80, 95);

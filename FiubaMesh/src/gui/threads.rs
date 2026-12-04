@@ -15,8 +15,8 @@ use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::meshing_queue::queue;
 use crate::run_report::SnappyReport;
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub enum LayerInputs {
     Manual {
@@ -62,11 +62,12 @@ pub enum Message {
 pub struct MeshOptions {
     pub max_cells: Option<usize>,
     pub cores: usize,
-    pub domain: Option<[[f64; 3]; 2]>,   
+    pub domain: Option<[[f64; 3]; 2]>,
     pub min_cells_at_bbox_axis: Option<usize>,
     pub base_cell_size: Option<f64>,
     pub refined_cell_size: Option<f64>,
     pub high_quality_mesh: bool,
+    pub tbl_coverage: Option<f64>,
 }
 
 // Starts a thread that parses the STL, computes the mesher parameters and writes the OpenFOAM case files
@@ -75,7 +76,7 @@ pub fn start_config(
     sender: Sender<Message>,
     stl_path: PathBuf,
     layer_inputs: LayerInputs,
-    options: MeshOptions
+    options: MeshOptions,
 ) -> Result<(), String> {
     start_thread("config", move || {
         let prepare = || -> Result<(), String> {
@@ -92,20 +93,22 @@ pub fn start_config(
             let geometry_report = create_geometry_report(&surface_mesh, &topology)
                 .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
 
-            let mesher_params = get_mesher_params(
-                &geometry_report,
-                layer_inputs,
-                &options
-            )
-            .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
+            let mesher_params = get_mesher_params(&geometry_report, layer_inputs, &options)
+                .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
             send(
                 &sender,
                 Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()),
             )?;
             let out_dir = PathBuf::from(CASE_FOLDER);
-            write_case(&mesher_params, &stl_path, &out_dir, &surface_mesh, options.cores)
-                .map_err(|e| format!("Error escribiendo el caso: {:?}", e))?;
+            write_case(
+                &mesher_params,
+                &stl_path,
+                &out_dir,
+                &surface_mesh,
+                options.cores,
+            )
+            .map_err(|e| format!("Error escribiendo el caso: {:?}", e))?;
 
             Ok(())
         };
@@ -122,7 +125,7 @@ pub fn start_config(
 // Sends MeshingFinished when done or Error if something fails
 pub fn start_meshing(sender: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(), String> {
     start_thread("meshing", move || {
-        let _=send(&sender, Message::Clear);
+        let _ = send(&sender, Message::Clear);
         let out_dir = PathBuf::from(CASE_FOLDER);
         let result = match run_case(&out_dir, &sender, &stop) {
             Ok(_) => {
@@ -213,6 +216,8 @@ fn get_mesher_params(
         Err(e) => return Err(GenericError::SystemFailureError(e.to_string())),
     };
 
+    let tbl_coverage = get_adjusted_tbl_coverage(options.tbl_coverage);
+
     match layer_inputs {
         LayerInputs::Manual {
             initial_thickness,
@@ -235,13 +240,18 @@ fn get_mesher_params(
             reynolds_number,
             initial_layer_thickness,
             boundary_layer_length,
-            None,
+            tbl_coverage,
             geometry_report,
             &program_inputs,
         )
         .map_err(|e| GenericError::SystemFailureError(e.to_string())),
     }
 }
+
+fn get_adjusted_tbl_coverage(tbl_coverage: Option<f64>) -> Option<f64> {
+    tbl_coverage.map(|val| val / 100.0)
+}
+
 fn send_mesh_results(sender: &Sender<Message>) {
     let lines = match print_mesh_results() {
         Ok(lines) => lines,
@@ -261,6 +271,7 @@ fn send_mesh_results(sender: &Sender<Message>) {
 
 fn send_load_report(sender: &Sender<Message>, load_report: LoadReport) {
     let _ = send(sender, Message::Log("--- Reporte de carga del STL ---".to_string()));
+
     for line in load_report_lines(load_report) {
         if send(sender, Message::Log(line)).is_err() {
             break;
@@ -322,9 +333,11 @@ fn load_report_lines(load_report: LoadReport) -> Vec<String> {
     };
 
     vec![
-        
         format!("Se soldaron {} vértices", vertex_welded),
-        format!("Se eliminaron {} triángulos durante la soldadura", triangles_removed),
+        format!(
+            "Se eliminaron {} triángulos durante la soldadura",
+            triangles_removed
+        ),
         orientation_text.to_string(),
     ]
 }

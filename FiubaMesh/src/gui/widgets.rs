@@ -1,107 +1,44 @@
+use crate::gui::advanced_settings::AdvancedSettings;
+use crate::gui::parameters::{ParamMode, Parameters, Thickness};
 use eframe::egui;
+use egui::{Button, Color32, RichText, TextEdit, Ui};
 use rfd::FileDialog;
 use std::path::PathBuf;
-use egui::{Color32, RichText};
 
-#[derive(PartialEq, Clone)]
-pub enum Thickness {
-    Inicial,
-    Final,
-}
-
-#[derive(PartialEq, Clone, Copy)]
-pub enum ParamMode {
-    Manual,
-    SemiAutomatic,
-}
-
-pub struct Parameters {
-    pub mode: ParamMode,
-    pub thickness: Thickness,
-    pub thickness_value: f64,
-    pub thickness_value_str: String,
-    pub expansion_ratio: f64,
-    pub expansion_ratio_str: String,
-    pub n_layers: usize,
-    pub n_layers_str: String,
-    pub first_layer: f64,
-    pub first_layer_str: String,
-    pub reynolds: f64,
-    pub reynolds_str: String,
-    pub arc_length: f64,
-    pub arc_length_str: String,
-}
-pub struct AdvancedSettings {
-    pub cores: usize,
-    pub max_cores: usize,
-    pub max_cells_str: String,
-    pub max_cells: Option<usize>,
-    pub domain_min_str: [String; 3],
-    pub domain_max_str: [String; 3],
-    pub domain_min: Option<[f64; 3]>,
-    pub domain_max: Option<[f64; 3]>,
-    pub high_quality_mesh: bool,
-    pub min_cells_axis_str: String,
-    pub min_cells_axis: Option<usize>,
-    pub base_cell_size_str: String,
-    pub base_cell_size: Option<f64>,
-    pub refined_cell_size_str: String,
-    pub refined_cell_size: Option<f64>,
-}
-impl Default for Parameters {
-    fn default() -> Self {
-        Self {
-            mode: ParamMode::Manual,
-            thickness: Thickness::Inicial,
-            thickness_value: 0.00005,
-            thickness_value_str: String::new(),
-            expansion_ratio: 1.2,
-            expansion_ratio_str: String::new(),
-            n_layers: 8,
-            n_layers_str: String::new(),
-            first_layer: 0.00001,
-            first_layer_str: String::new(),
-            reynolds: 1.0e6,
-            reynolds_str: String::new(),
-            arc_length: 1.0,
-            arc_length_str: String::new(),
-        }
-    }
-}
-impl Default for AdvancedSettings {
-    fn default() -> Self {
-        let max_cores = num_cpus::get_physical().max(1);
-        Self {
-            cores: max_cores,
-            max_cores,
-            max_cells_str: String::new(),
-            max_cells: None,
-            domain_min_str: Default::default(),
-            domain_min: None,
-            domain_max_str: Default::default(),
-            domain_max: None,
-            high_quality_mesh: true,
-            min_cells_axis_str: String::new(),
-            min_cells_axis: None,
-            base_cell_size_str: String::new(),
-            base_cell_size: None,
-            refined_cell_size_str: String::new(),
-            refined_cell_size: None,
-        }
-    }
-}
 pub enum Action {
     Generate,
     Mesh,
     OpenParaview,
 }
-pub fn title(ui: &mut egui::Ui, show_debug: &mut bool, show_advanced: &mut bool) {
+
+/// ------------------------------------------------------------------------------
+///                                 Helpers
+/// ------------------------------------------------------------------------------
+
+fn add_label_with_text(ui: &mut Ui, text: &str, hover: Option<&str>) {
+    let resp = ui.label(RichText::new(text).color(egui::Color32::WHITE));
+    if let Some(hover_value) = hover {
+        resp.on_hover_text(hover_value);
+    }
+}
+
+fn add_text_field(ui: &mut Ui, text_to_edit: &mut String, hint: &str) {
+    ui.add(
+        TextEdit::singleline(text_to_edit)
+            .hint_text(hint)
+            .desired_width(100.0),
+    );
+}
+
+/// ------------------------------------------------------------------------------
+
+pub fn title(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) {
     ui.horizontal(|ui| {
         ui.add_space(8.0);
         ui.label(
-            egui::RichText::new("Configuración del Mallado OpenFOAM")
+            RichText::new("Configuración del Mallado OpenFOAM")
                 .heading()
-                .color(egui::Color32::from_rgb(255, 255, 255)),
+                .color(Color32::from_rgb(255, 255, 255)),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.toggle_value(show_debug, "🛠Debug");
@@ -109,17 +46,25 @@ pub fn title(ui: &mut egui::Ui, show_debug: &mut bool, show_advanced: &mut bool)
         });
     });
 }
-pub fn stl_selector(ui: &mut egui::Ui, path_stl: &mut String) {
-    let stl_text = egui::RichText::new("Seleccionar STL...")
+
+/// ------------------------------------------------------------------------------
+///                         Selectors
+/// ------------------------------------------------------------------------------
+
+pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) {
+    let stl_text = RichText::new("Seleccionar STL...")
         .size(18.0)
-        .color(egui::Color32::WHITE)
+        .color(Color32::WHITE)
         .strong();
     ui.horizontal(|ui| {
-        let stl_button = egui::Button::new(stl_text).fill(egui::Color32::from_rgb(43, 111, 185));
+        let stl_button = Button::new(stl_text).fill(Color32::from_rgb(43, 111, 185));
+
         if ui.add(stl_button).clicked()
-            && let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file() {
-                *path_stl = ruta.display().to_string();
-            }
+            && let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file()
+        {
+            *path_stl = ruta.display().to_string();
+        }
+        
         ui.label(if path_stl.is_empty() {
             "Ningún archivo seleccionado"
         } else {
@@ -128,12 +73,8 @@ pub fn stl_selector(ui: &mut egui::Ui, path_stl: &mut String) {
     });
 }
 
-pub fn selector_mode(ui: &mut egui::Ui, mode: &mut ParamMode) {
-    ui.label(
-        egui::RichText::new("Tipo de parámetros:")
-            .strong()
-            .size(16.0),
-    );
+pub fn selector_mode(ui: &mut Ui, mode: &mut ParamMode) {
+    ui.label(RichText::new("Tipo de parámetros:").strong().size(16.0));
     egui::Frame::group(ui.style())
         .corner_radius(egui::CornerRadius::same(5))
         .show(ui, |ui| {
@@ -144,9 +85,9 @@ pub fn selector_mode(ui: &mut egui::Ui, mode: &mut ParamMode) {
         });
 }
 
-pub fn selector_thickness(ui: &mut egui::Ui, thicktype: &mut Thickness) {
+pub fn selector_thickness(ui: &mut Ui, thicktype: &mut Thickness) {
     ui.label(
-        egui::RichText::new("Definir espesor de capa límite por:")
+        RichText::new("Definir espesor de capa límite por:")
             .strong()
             .size(16.0),
     );
@@ -160,15 +101,53 @@ pub fn selector_thickness(ui: &mut egui::Ui, thicktype: &mut Thickness) {
         });
 }
 
-pub fn panel_parameters(ui: &mut egui::Ui, p: &mut Parameters) {
-    match p.mode {
-        ParamMode::Manual => panel_automatic(ui, p),
-        ParamMode::SemiAutomatic => panel_reynolds(ui, p),
+/// ------------------------------------------------------------------------------
+///                           Panels
+/// ------------------------------------------------------------------------------
+
+pub fn panel_parameters(ui: &mut egui::Ui, parameters: &mut Parameters) {
+    match parameters.mode {
+        ParamMode::Manual => panel_manual(ui, parameters),
+        ParamMode::SemiAutomatic => panel_semiautomatic(ui, parameters),
     }
 }
 
-fn panel_reynolds(ui: &mut egui::Ui, p: &mut Parameters) {
-    ui.label(egui::RichText::new("Parámetros").strong().size(16.0));
+/// ------------------------------------------------------------------------------
+
+/// ------------------------------------------------------------------------------
+///                           Panel Semiautomatico
+/// ------------------------------------------------------------------------------
+
+fn semiautomatic_labels(ui: &mut Ui) {
+    add_label_with_text(
+        ui,
+        "Espesor primera capa(m):",
+        Some("Ingresar en METROS. Ej: 0.00001 equivale a 0.01 mm"),
+    );
+
+    add_label_with_text(
+        ui,
+        "Número de Reynolds:",
+        Some("Admite notación científica(1e6)."),
+    );
+    add_label_with_text(
+        ui,
+        "Longitud característica(m):",
+        Some("Ingresar en Metros. Ej: 0.00001 equivale a 0.01 mm"),
+    );
+    ui.end_row();
+}
+
+fn semiautomatic_inputs(ui: &mut Ui, parameters: &mut Parameters) {
+    add_text_field(ui, &mut parameters.first_layer_str, "0.00001");
+    add_text_field(ui, &mut parameters.reynolds_str, "1e6");
+    add_text_field(ui, &mut parameters.characteristic_length_str, "1.0");
+
+    ui.end_row();
+}
+
+fn panel_semiautomatic(ui: &mut Ui, parameters: &mut Parameters) {
+    ui.label(RichText::new("Parámetros").strong().size(16.0));
     egui::Frame::group(ui.style())
         .fill(ui.visuals().faint_bg_color)
         .show(ui, |ui| {
@@ -178,57 +157,39 @@ fn panel_reynolds(ui: &mut egui::Ui, p: &mut Parameters) {
                 .num_columns(3)
                 .spacing([25.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new("Espesor primera capa(m):").color(egui::Color32::WHITE),
-                    )
-                    .on_hover_text("Ingresar en METROS. Ej: 0.00001 equivale a 0.01 mm");
-                    ui.label(
-                        egui::RichText::new("Número de Reynolds:").color(egui::Color32::WHITE),
-                    )
-                    .on_hover_text("Admite notación científica. Ej: 1e6");
-                    ui.label(
-                        egui::RichText::new("Longitud característica(m):")
-                            .color(egui::Color32::WHITE),
-                    );
-                    ui.end_row();
-
-                    ui.add(
-                        egui::TextEdit::singleline(&mut p.first_layer_str)
-                            .hint_text("0.00001")
-                            .desired_width(100.0),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut p.reynolds_str)
-                            .hint_text("1e6")
-                            .desired_width(100.0),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut p.arc_length_str)
-                            .hint_text("1.0")
-                            .desired_width(100.0),
-                    );
-                    ui.end_row();
+                    semiautomatic_labels(ui);
+                    semiautomatic_inputs(ui, parameters);
                 });
 
-            p.first_layer_str.retain(|c| c.is_ascii_digit() || c == '.');
-            if let Ok(valor) = p.first_layer_str.parse::<f64>() {
-                p.first_layer = valor;
-            }
-
-            p.reynolds_str
-                .retain(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
-            if let Ok(valor) = p.reynolds_str.parse::<f64>() {
-                p.reynolds = valor;
-            }
-
-            p.arc_length_str.retain(|c| c.is_ascii_digit() || c == '.');
-            if let Ok(valor) = p.arc_length_str.parse::<f64>() {
-                p.arc_length = valor;
-            }
+            parameters.sync_semi_automatic();
         });
 }
 
-pub fn panel_automatic(ui: &mut egui::Ui, p: &mut Parameters) {
+/// ------------------------------------------------------------------------------
+
+/// ------------------------------------------------------------------------------
+///                           Panel Manual
+/// ------------------------------------------------------------------------------
+
+fn manual_labels(ui: &mut Ui) {
+    add_label_with_text(
+        ui,
+        "Valor del espesor(m):",
+        Some("Ingresar en METROS. Ej: 0.00005 equivale a 0.05 mm"),
+    );
+    add_label_with_text(ui, "Expansion ratio:", None);
+    add_label_with_text(ui, "Numero de capas:", None);
+    ui.end_row();
+}
+
+fn manual_inputs(ui: &mut Ui, parameters: &mut Parameters) {
+    add_text_field(ui, &mut parameters.thickness_value_str, "0.00005");
+    add_text_field(ui, &mut parameters.expansion_ratio_str, "1.2");
+    add_text_field(ui, &mut parameters.n_layers_str, "8");
+    ui.end_row();
+}
+
+pub fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
     ui.label(egui::RichText::new("Parámetros").strong().size(16.0));
     egui::Frame::group(ui.style())
         .fill(ui.visuals().faint_bg_color)
@@ -239,78 +200,62 @@ pub fn panel_automatic(ui: &mut egui::Ui, p: &mut Parameters) {
                 .num_columns(3)
                 .spacing([25.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new("Valor del espesor(m):").color(egui::Color32::WHITE),
-                    )
-                    .on_hover_text("Ingresar en METROS. Ej: 0.00005 equivale a 0.05 mm");
-                    ui.label(egui::RichText::new("Expansion ratio:").color(egui::Color32::WHITE));
-                    ui.label(egui::RichText::new("Número de capas:").color(egui::Color32::WHITE));
-                    ui.end_row();
+                    manual_labels(ui);
 
-                    ui.add(
-                        egui::TextEdit::singleline(&mut p.thickness_value_str)
-                            .hint_text("0.00005")
-                            .desired_width(100.0),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut p.expansion_ratio_str)
-                            .hint_text("1.2")
-                            .desired_width(100.0),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut p.n_layers_str)
-                            .hint_text("8")
-                            .desired_width(100.0),
-                    );
-                    ui.end_row();
+                    manual_inputs(ui, parameters);
                 });
 
-            p.thickness_value_str.retain(|c| c.is_numeric() || c == '.');
-            if let Ok(valor) = p.thickness_value_str.parse::<f64>() {
-                p.thickness_value = valor; // metros, sin conversión
-            }
-
-            p.expansion_ratio_str.retain(|c| c.is_numeric() || c == '.');
-            if let Ok(valor) = p.expansion_ratio_str.parse::<f64>() {
-                p.expansion_ratio = valor;
-            }
-
-            p.n_layers_str.retain(|c| c.is_numeric());
-            if let Ok(valor) = p.n_layers_str.parse::<usize>() {
-                p.n_layers = valor;
-            }
+            parameters.sync_manual();
         });
 }
-pub fn buttons_action(ui: &mut egui::Ui, is_busy: bool, case_ready: bool) -> Option<Action> {
+
+/// ------------------------------------------------------------------------------
+
+/// ------------------------------------------------------------------------------
+///                         Buttons
+/// ------------------------------------------------------------------------------ 
+
+fn add_file_generation_button(ui: &mut Ui, action: &mut Option<Action>, is_busy: bool) {
+    let button_generate = Button::new("▶ Generar Archivos de Configuración y Mesh")
+        .min_size(egui::vec2(250.0, 30.0))
+        .fill(Color32::from_rgb(43, 111, 185));
+
+    if ui.add_enabled(!is_busy, button_generate).clicked() {
+        *action = Some(Action::Generate);
+    }
+}
+
+fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, case_ready: bool) {
+    let button_mesh = Button::new("▶ Ejecutar Mallado").fill(Color32::from_rgb(43, 151, 115));
+    if ui
+        .add_enabled(case_ready, button_mesh)
+        .on_disabled_hover_text(
+            "⚠️ No se encontró la configuración. Primero generá los archivos de configuración.",
+        )
+        .clicked()
+    {
+        *action = Some(Action::Mesh);
+    }
+}
+
+fn add_paraview_button(ui: &mut Ui, action: &mut Option<Action>, is_busy: bool) {
+    let button_paraview = Button::new("👁 Abrir ParaView").fill(Color32::from_rgb(60, 60, 60));
+    if ui.add_enabled(!is_busy, button_paraview).clicked() {
+        *action = Some(Action::OpenParaview);
+    }
+}
+
+pub fn buttons_action(ui: &mut Ui, is_busy: bool, case_ready: bool) -> Option<Action> {
     let mut action = None;
 
     ui.horizontal(|ui| {
-        let button_generate = egui::Button::new("▶ Generar Archivos de Configuración y Mesh")
-            .min_size(egui::vec2(250.0, 30.0))
-            .fill(egui::Color32::from_rgb(43, 111, 185));
-        if ui.add_enabled(!is_busy, button_generate).clicked() {
-            action = Some(Action::Generate);
-        }
+        add_file_generation_button(ui, &mut action, is_busy);
 
         ui.add_space(15.0);
 
-        let button_mesh =
-            egui::Button::new("▶ Ejecutar Mallado").fill(egui::Color32::from_rgb(43, 151, 115));
-        if ui
-            .add_enabled(case_ready, button_mesh)
-            .on_disabled_hover_text(
-                "⚠️ No se encontró la configuración. Primero generá los archivos de configuración.",
-            )
-            .clicked()
-        {
-            action = Some(Action::Mesh);
-        }
+        add_mesh_button(ui, &mut action, case_ready);
 
-        let button_paraview =
-            egui::Button::new("👁 Abrir ParaView").fill(egui::Color32::from_rgb(60, 60, 60));
-        if ui.add_enabled(!is_busy, button_paraview).clicked() {
-            action = Some(Action::OpenParaview);
-        }
+        add_paraview_button(ui, &mut action, is_busy);
     });
 
     action
@@ -328,184 +273,143 @@ pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
     None
 }
 
-pub fn domain_bounds(a: &mut AdvancedSettings) -> Result<(), String> {
-    a.domain_min = None;
-    a.domain_max = None;
-    if a.domain_min_str
-        .iter()
-        .chain(a.domain_max_str.iter())
-        .all(|s| s.trim().is_empty())
-    {
-        return Ok(());
-    }
+/// ------------------------------------------------------------------------------
+///                           Advanced parameters
+/// ------------------------------------------------------------------------------
 
-    let parse = |strs: &[String; 3]| -> Result<[f64; 3], String> {
-        let mut out = [0.0; 3];
-        for (i, s) in strs.iter().enumerate() {
-            out[i] = s
-                .trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|v| v.is_finite())
-                .ok_or_else(|| {
-                    "Completá las seis coordenadas del dominio (o dejalas todas vacías)".to_string()
-                })?;
-        }
-        Ok(out)
-    };
-
-    let min = parse(&a.domain_min_str)?;
-    let max = parse(&a.domain_max_str)?;
-    if (0..3).any(|i| min[i] >= max[i]) {
-        return Err(
-            "Cada coordenada del punto mínimo debe ser menor que la del máximo".to_string(),
-        );
-    }
-    a.domain_min = Some(min);
-    a.domain_max = Some(max);
-    Ok(())
-}
-
-
-fn row_label(ui: &mut egui::Ui, text: &str, hover: Option<&str>) {
-    let resp = ui.label(RichText::new(text).color(Color32::WHITE));
-    if let Some(h) = hover {
-        resp.on_hover_text(h);
-    }
-}
-
-fn row(
+fn add_advanced_parameter_row(
     ui: &mut egui::Ui,
     label: &str,
     hover: Option<&str>,
     add_widget: impl FnOnce(&mut egui::Ui),
 ) {
-    row_label(ui, label, hover);
+    add_label_with_text(ui, label, hover);
     add_widget(ui);
     ui.end_row();
 }
 
-fn text_field(ui: &mut egui::Ui, value: &mut String, hint: &str, width: f32) {
-    ui.add(
-        egui::TextEdit::singleline(value)
-            .hint_text(hint)
-            .desired_width(width),
+pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    egui::Grid::new("advanced_grid")
+        .num_columns(2)
+        .spacing([25.0, 8.0])
+        .show(ui, |ui| {
+            add_cores_number_to_advanced_panel(ui, advanced_settings);
+
+            add_max_cells_to_advanced_panel(ui, advanced_settings);
+
+            add_min_domain_to_advanced_panel(ui, advanced_settings);
+
+            add_max_domain_to_advanced_panel(ui, advanced_settings);
+
+            add_high_definition_config_to_advanced_panel(ui, advanced_settings);
+
+            add_min_cells_in_axis_to_advanced_panel(ui, advanced_settings);
+
+            add_base_cell_size_to_advanced_panel(ui, advanced_settings);
+
+            add_refined_cell_size_to_advanced_panel(ui, advanced_settings);
+
+            add_tbl_coverage_to_advanced_panel(ui, advanced_settings);
+        });
+
+    if let Err(e) = advanced_settings.domain_bounds() {
+        ui.label(RichText::new(format!("⚠ {e}")).color(Color32::LIGHT_RED));
+    }
+
+    advanced_settings.sync_parameters();
+}
+
+fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    let max_cores = advanced_settings.max_cores;
+    add_advanced_parameter_row(
+        ui,
+        "Procesadores:",
+        Some(&format!(
+            "Procesadores para el mallado (máximo {max_cores} físicos). \
+             Con 1 se ejecuta snappyHexMesh en serie, sin decomposePar."
+        )),
+        |ui| {
+            ui.add(egui::Slider::new(&mut advanced_settings.cores, 1..=max_cores));
+        },
+    );
+}
+
+fn add_max_cells_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    add_advanced_parameter_row(
+        ui,
+        "Máximo de celdas:",
+        Some("Tope de celdas del refinamiento (maxGlobalCells). Vacío = valor automático."),
+        |ui| add_text_field(ui, &mut advanced_settings.max_cells_str, "automático"),
     );
 }
 
 fn xyz_fields(ui: &mut egui::Ui, values: &mut [String; 3]) {
     ui.horizontal(|ui| {
         for (axis, s) in ["x", "y", "z"].into_iter().zip(values.iter_mut()) {
-            text_field(ui, s, axis, 110.0);
+            add_text_field(ui, s, axis);
         }
     });
 }
 
-fn keep_digits(s: &mut String) {
-    s.retain(|c| c.is_ascii_digit());
+fn add_min_domain_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    add_advanced_parameter_row(
+        ui,
+        "Dominio, punto mínimo (m):",
+        Some(
+            "Esquina mínima (x, y, z) del dominio. Dejá los seis campos \
+             del dominio vacíos para usar el dominio automático.",
+        ),
+        |ui| xyz_fields(ui, &mut advanced_settings.domain_min_str),
+    );
 }
 
-fn keep_float_chars(s: &mut String) {
-    s.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'));
+fn add_max_domain_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    add_advanced_parameter_row(
+        ui,
+        "Dominio, punto máximo (m):",
+        Some("Esquina máxima (x, y, z) del dominio."),
+        |ui| xyz_fields(ui, &mut advanced_settings.domain_max_str),
+    );
 }
 
-fn parse_usize(s: &str) -> Option<usize> {
-    s.parse::<usize>().ok().filter(|&v| v > 0)
+fn add_high_definition_config_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    add_advanced_parameter_row(ui, "Malla de alta definición:", None, |ui| {
+        ui.checkbox(&mut advanced_settings.high_quality_mesh, "Activar");
+    });
 }
 
-fn parse_positive_f64(s: &str) -> Option<f64> {
-    s.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)
+fn add_min_cells_in_axis_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    add_advanced_parameter_row(
+        ui,
+        "Mínimo celdas por eje:",
+        Some("Cantidad mínima de celdas de la malla base en CADA eje de la bounding box."),
+        |ui| add_text_field(ui, &mut advanced_settings.min_cells_axis_str, "automático"),
+    );
 }
 
-fn sync_advanced(a: &mut AdvancedSettings) {
-    keep_digits(&mut a.max_cells_str);
-    a.max_cells = parse_usize(&a.max_cells_str);
-
-    keep_digits(&mut a.min_cells_axis_str);
-    a.min_cells_axis = parse_usize(&a.min_cells_axis_str);
-
-    for s in a.domain_min_str.iter_mut().chain(a.domain_max_str.iter_mut()) {
-        keep_float_chars(s);
-    }
-
-    keep_float_chars(&mut a.base_cell_size_str);
-    a.base_cell_size = parse_positive_f64(&a.base_cell_size_str);
-
-    keep_float_chars(&mut a.refined_cell_size_str);
-    a.refined_cell_size = parse_positive_f64(&a.refined_cell_size_str);
+fn add_base_cell_size_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    add_advanced_parameter_row(
+        ui,
+        "Tamaño de celda base (m):",
+        Some("Tamaño de las celdas de la malla base."),
+        |ui| add_text_field(ui, &mut advanced_settings.base_cell_size_str, "automático"),
+    );
 }
 
-pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
-    egui::Grid::new("advanced_grid")
-        .num_columns(2)
-        .spacing([25.0, 8.0])
-        .show(ui, |ui| {
-            let max_cores = a.max_cores;
-            row(
-                ui,
-                "Procesadores:",
-                Some(&format!(
-                    "Procesadores para el mallado (máximo {max_cores} físicos). \
-                     Con 1 se ejecuta snappyHexMesh en serie, sin decomposePar."
-                )),
-                |ui| {
-                    ui.add(egui::Slider::new(&mut a.cores, 1..=max_cores));
-                },
-            );
+fn add_refined_cell_size_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    add_advanced_parameter_row(
+        ui,
+        "Tamaño de celda refinada (m):",
+        Some("Tamaño de las celdas en la superficie, al máximo nivel de refinamiento."),
+        |ui| add_text_field(ui, &mut advanced_settings.refined_cell_size_str, "automático"),
+    );
+}
 
-            row(
-                ui,
-                "Máximo de celdas:",
-                Some("Tope de celdas del refinamiento (maxGlobalCells). Vacío = valor automático."),
-                |ui| text_field(ui, &mut a.max_cells_str, "automático", 100.0),
-            );
-
-            row(
-                ui,
-                "Dominio, punto mínimo (m):",
-                Some(
-                    "Esquina mínima (x, y, z) del dominio. Dejá los seis campos \
-                     del dominio vacíos para usar el dominio automático.",
-                ),
-                |ui| xyz_fields(ui, &mut a.domain_min_str),
-            );
-
-            row(
-                ui,
-                "Dominio, punto máximo (m):",
-                Some("Esquina máxima (x, y, z) del dominio."),
-                |ui| xyz_fields(ui, &mut a.domain_max_str),
-            );
-
-            row(ui, "Malla de alta definición:", None, |ui| {
-                ui.checkbox(&mut a.high_quality_mesh, "Activar");
-            });
-
-            row(
-                ui,
-                "Mínimo celdas por eje:",
-                Some("Cantidad mínima de celdas de la malla base en CADA eje de la bounding box."),
-                |ui| text_field(ui, &mut a.min_cells_axis_str, "automático", 100.0),
-            );
-
-            row(
-                ui,
-                "Tamaño de celda base (m):",
-                Some("Tamaño de las celdas de la malla base."),
-                |ui| text_field(ui, &mut a.base_cell_size_str, "automático", 100.0),
-            );
-
-            row(
-                ui,
-                "Tamaño de celda refinada (m):",
-                Some("Tamaño de las celdas en la superficie, al máximo nivel de refinamiento."),
-                |ui| text_field(ui, &mut a.refined_cell_size_str, "automático", 100.0),
-            );
-        });
-
-    if let Err(e) = domain_bounds(a) {
-        ui.label(RichText::new(format!("⚠ {e}")).color(Color32::LIGHT_RED));
-    }
-
-    sync_advanced(a);
+fn add_tbl_coverage_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    add_advanced_parameter_row(
+        ui,
+        "Covertura de capa turbulenta (%):",
+        Some("Porcentaje a cubrir de la capa turbulenta."),
+        |ui| add_text_field(ui, &mut advanced_settings.tbl_coverage_str, "automático"),
+    );
 }

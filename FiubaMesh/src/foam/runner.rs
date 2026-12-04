@@ -130,11 +130,20 @@ fn read_cores_from_case(dir_case: &Path) -> Result<usize, RunnerError> {
     Err(RunnerError::InvalidDecomposeParDict(dict_path))
 }
 
-fn execute_command(stop: &AtomicBool, sender: &Sender<Message>, dir_case: &Path, command: &str, log_name: &str) -> Result<(), RunnerError> {
+fn execute_command(
+    stop: &AtomicBool, 
+    sender: &Sender<Message>, 
+    dir_case: &Path, 
+    command: &str, 
+    log_name: &str
+) -> Result<(), RunnerError> {
     check_stop(stop)?;
     let _ = sender.send(Message::Command(command.to_string()));
-    execute_openfoam_command(command, dir_case, log_name)?;
-    Ok(())
+    match execute_openfoam_command(command, dir_case, log_name) {
+        Ok(()) => Ok(()),
+        Err(_) if stop.load(Ordering::SeqCst) => Err(RunnerError::StoppedByUser),
+        Err(e) => Err(e),
+    }
 }
     
 pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> Result<(), RunnerError> {
@@ -179,7 +188,6 @@ pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) ->
 
 #[cfg(test)]
 mod tests {
-    use super::run_case;
     use super::execute_openfoam_command;
     use super::clean_processors_directories;
     use std::fs;
@@ -214,8 +222,8 @@ mod tests {
         fs::write(dir_prueba.join("snappyHexMesh.log"), "log falso").expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
         
-        let resultado = clean_processors_directories(&dir_prueba);
-        assert!(resultado.is_ok());
+        let result = clean_processors_directories(&dir_prueba);
+        assert!(result.is_ok());
 
         
         assert!(!dir_prueba.join("processor0").exists());
@@ -267,8 +275,8 @@ mod tests {
         fs::write(dir_prueba.join("system/decomposeParDict"), decompose_dict).expect("Fallo el test test_integracion_multithread_real");
     
         let (sender, _) = std::sync::mpsc::channel::<Message>();
-        let resultado = run_case(&dir_prueba, &sender, &AtomicBool::new(false));
-        assert!(resultado.is_ok());
+        let result = run_case(&dir_prueba, &sender, &AtomicBool::new(false));
+        assert!(result.is_ok());
 
         let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).expect("Fallo el test: No se pudo leer el archivo snappyHexMesh.log");
         assert!(log_content.contains("nProcs : 8"));

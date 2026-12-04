@@ -105,10 +105,10 @@ pub fn selector_thickness(ui: &mut Ui, thicktype: &mut Thickness) {
 ///                           Panels
 /// ------------------------------------------------------------------------------
 
-pub fn panel_parameters(ui: &mut egui::Ui, p: &mut Parameters) {
-    match p.mode {
-        ParamMode::Manual => panel_manual(ui, p),
-        ParamMode::SemiAutomatic => panel_semiautomatic(ui, p),
+pub fn panel_parameters(ui: &mut egui::Ui, parameters: &mut Parameters) {
+    match parameters.mode {
+        ParamMode::Manual => panel_manual(ui, parameters),
+        ParamMode::SemiAutomatic => panel_semiautomatic(ui, parameters),
     }
 }
 
@@ -146,7 +146,7 @@ fn semiautomatic_inputs(ui: &mut Ui, parameters: &mut Parameters) {
     ui.end_row();
 }
 
-fn panel_semiautomatic(ui: &mut Ui, p: &mut Parameters) {
+fn panel_semiautomatic(ui: &mut Ui, parameters: &mut Parameters) {
     ui.label(RichText::new("Parámetros").strong().size(16.0));
     egui::Frame::group(ui.style())
         .fill(ui.visuals().faint_bg_color)
@@ -158,10 +158,10 @@ fn panel_semiautomatic(ui: &mut Ui, p: &mut Parameters) {
                 .spacing([25.0, 8.0])
                 .show(ui, |ui| {
                     semiautomatic_labels(ui);
-                    semiautomatic_inputs(ui, p);
+                    semiautomatic_inputs(ui, parameters);
                 });
 
-            p.sync_semi_automatic();
+            parameters.sync_semi_automatic();
         });
 }
 
@@ -189,7 +189,7 @@ fn manual_inputs(ui: &mut Ui, parameters: &mut Parameters) {
     ui.end_row();
 }
 
-pub fn panel_manual(ui: &mut Ui, p: &mut Parameters) {
+pub fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
     ui.label(egui::RichText::new("Parámetros").strong().size(16.0));
     egui::Frame::group(ui.style())
         .fill(ui.visuals().faint_bg_color)
@@ -202,10 +202,10 @@ pub fn panel_manual(ui: &mut Ui, p: &mut Parameters) {
                 .show(ui, |ui| {
                     manual_labels(ui);
 
-                    manual_inputs(ui, p);
+                    manual_inputs(ui, parameters);
                 });
 
-            p.sync_manual();
+            parameters.sync_manual();
         });
 }
 

@@ -3,13 +3,14 @@ use std::sync::mpsc;
 
 use eframe::egui;
 
+use super::advanced_settings::AdvancedSettings;
+use super::parameters::{ParamMode, Parameters, Thickness};
 use super::threads::{self, LayerInputs, Message};
-use super::widgets::{domain_bounds, AdvancedSettings, ParamMode, Parameters, Thickness};
-use crate::foam::runner::stop_meshing;
 use crate::foam::runner::open_paraview;
+use crate::foam::runner::stop_meshing;
 use crate::gui::threads::MeshOptions;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // Stage of the app: Configuration (input form), Processing (generating the case files),
 // MeshingApproved (asks to run OpenFOAM) and Meshing (OpenFOAM running)
@@ -101,7 +102,7 @@ impl MyApp {
             return;
         }
 
-        match domain_bounds(&mut self.advanced) {
+        match self.advanced.domain_bounds() {
             Ok(_) => {}
             Err(e) => {
                 self.current_msg = format!("Error: {}", e);
@@ -137,18 +138,18 @@ impl MyApp {
             ParamMode::SemiAutomatic => {
                 if p.first_layer_str.trim().is_empty()
                     || p.reynolds_str.trim().is_empty()
-                    || p.arc_length_str.trim().is_empty()
+                    || p.characteristic_length_str.trim().is_empty()
                 {
                     self.current_msg =
                         "Error: Debes especificar espesor de primera capa, número de Reynolds y longitud característica."
                             .to_string();
                     return;
                 }
-            
+
                 LayerInputs::SemiAutomatic {
                     reynolds_number: p.reynolds,
                     initial_layer_thickness: p.first_layer,
-                    boundary_layer_length: p.arc_length,
+                    boundary_layer_length: p.characteristic_length,
                 }
             }
         };
@@ -181,6 +182,7 @@ impl MyApp {
             base_cell_size: a.base_cell_size,
             refined_cell_size: a.refined_cell_size,
             high_quality_mesh: a.high_quality_mesh,
+            tbl_coverage: a.tbl_coverage,
         }
     }
 

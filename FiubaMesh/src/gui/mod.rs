@@ -1,4 +1,6 @@
+pub mod advanced_settings;
 pub mod app;
+pub mod parameters;
 pub mod threads;
 pub mod vistas;
 mod widgets;

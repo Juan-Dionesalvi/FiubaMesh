@@ -102,14 +102,6 @@ impl MyApp {
             return;
         }
 
-        match self.advanced.domain_bounds() {
-            Ok(_) => {}
-            Err(e) => {
-                self.current_msg = format!("Error: {}", e);
-                return;
-            }
-        };
-
         let p = &self.parameters;
         let layer_inputs = match p.mode {
             ParamMode::Manual => {

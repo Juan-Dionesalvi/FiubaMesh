@@ -312,11 +312,37 @@ pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSetting
             add_tbl_coverage_to_advanced_panel(ui, advanced_settings);
         });
 
-    if let Err(e) = advanced_settings.domain_bounds() {
-        ui.label(RichText::new(format!("⚠ {e}")).color(Color32::LIGHT_RED));
-    }
+    advanced_settings.sanitize();    
+    
+    add_save_advanced_settings_button(ui, advanced_settings);
 
-    advanced_settings.sync_parameters();
+    show_save_advanced_setting_status(ui, advanced_settings);
+}
+
+fn show_save_advanced_setting_status(ui: &mut Ui, advanced_settings: &mut AdvancedSettings) {
+    if let Some(e) = &advanced_settings.save_error {
+        ui.label(RichText::new(format!("No se guardaron los cambios: {e}")).color(Color32::LIGHT_RED),);
+    } else if advanced_settings.saved_ok {
+        ui.label(RichText::new("Cambios guardados").color(Color32::LIGHT_GREEN));
+    }
+}
+
+fn add_save_advanced_settings_button(ui: &mut Ui, advanced_settings: &mut AdvancedSettings){
+    ui.add_space(10.0);
+
+    ui.horizontal(|ui| { 
+        ui.add_space(200.0);
+        let text = RichText::new("Guardar cambios").size(15.0).color(Color32::WHITE).strong();
+
+        let btn = egui::Button::new(text)
+            .fill(Color32::from_rgb(28, 78, 138))
+            .min_size(egui::vec2(100.0, 30.0));
+
+        if ui.add(btn).clicked() {
+            advanced_settings.save();
+        }
+
+    });
 }
 
 fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
@@ -329,7 +355,7 @@ fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut
              Con 1 se ejecuta snappyHexMesh en serie, sin decomposePar."
         )),
         |ui| {
-            ui.add(egui::Slider::new(&mut advanced_settings.cores, 1..=max_cores));
+            ui.add(egui::Slider::new(&mut advanced_settings.cores_draft, 1..=max_cores));
         },
     );
 }
@@ -374,7 +400,7 @@ fn add_max_domain_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut A
 
 fn add_high_definition_config_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(ui, "Malla de alta definición:", None, |ui| {
-        ui.checkbox(&mut advanced_settings.high_quality_mesh, "Activar");
+        ui.checkbox(&mut advanced_settings.high_quality_mesh_draft, "Activar");
     });
 }
 

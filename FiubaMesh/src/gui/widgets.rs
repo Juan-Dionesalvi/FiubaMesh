@@ -288,39 +288,39 @@ fn add_advanced_parameter_row(
     ui.end_row();
 }
 
-pub fn advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
+pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     egui::Grid::new("advanced_grid")
         .num_columns(2)
         .spacing([25.0, 8.0])
         .show(ui, |ui| {
-            add_cores_number_to_advanced_panel(ui, a);
+            add_cores_number_to_advanced_panel(ui, advanced_settings);
 
-            add_max_cells_to_advanced_panel(ui, a);
+            add_max_cells_to_advanced_panel(ui, advanced_settings);
 
-            add_min_domain_to_advanced_panel(ui, a);
+            add_min_domain_to_advanced_panel(ui, advanced_settings);
 
-            add_max_domain_to_advanced_panel(ui, a);
+            add_max_domain_to_advanced_panel(ui, advanced_settings);
 
-            add_high_definition_config_to_advanced_panel(ui, a);
+            add_high_definition_config_to_advanced_panel(ui, advanced_settings);
 
-            add_min_cells_in_axis_to_advanced_panel(ui, a);
+            add_min_cells_in_axis_to_advanced_panel(ui, advanced_settings);
 
-            add_base_cell_size_to_advanced_panel(ui, a);
+            add_base_cell_size_to_advanced_panel(ui, advanced_settings);
 
-            add_refined_cell_size_to_advanced_panel(ui, a);
+            add_refined_cell_size_to_advanced_panel(ui, advanced_settings);
 
-            add_tbl_coverage_to_advanced_panel(ui, a);
+            add_tbl_coverage_to_advanced_panel(ui, advanced_settings);
         });
 
-    if let Err(e) = a.domain_bounds() {
+    if let Err(e) = advanced_settings.domain_bounds() {
         ui.label(RichText::new(format!("⚠ {e}")).color(Color32::LIGHT_RED));
     }
 
-    a.sync_parameters();
+    advanced_settings.sync_parameters();
 }
 
-fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
-    let max_cores = a.max_cores;
+fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    let max_cores = advanced_settings.max_cores;
     add_advanced_parameter_row(
         ui,
         "Procesadores:",
@@ -329,17 +329,17 @@ fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSetting
              Con 1 se ejecuta snappyHexMesh en serie, sin decomposePar."
         )),
         |ui| {
-            ui.add(egui::Slider::new(&mut a.cores, 1..=max_cores));
+            ui.add(egui::Slider::new(&mut advanced_settings.cores, 1..=max_cores));
         },
     );
 }
 
-fn add_max_cells_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
+fn add_max_cells_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(
         ui,
         "Máximo de celdas:",
         Some("Tope de celdas del refinamiento (maxGlobalCells). Vacío = valor automático."),
-        |ui| add_text_field(ui, &mut a.max_cells_str, "automático"),
+        |ui| add_text_field(ui, &mut advanced_settings.max_cells_str, "automático"),
     );
 }
 
@@ -351,7 +351,7 @@ fn xyz_fields(ui: &mut egui::Ui, values: &mut [String; 3]) {
     });
 }
 
-fn add_min_domain_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
+fn add_min_domain_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(
         ui,
         "Dominio, punto mínimo (m):",
@@ -359,57 +359,57 @@ fn add_min_domain_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings)
             "Esquina mínima (x, y, z) del dominio. Dejá los seis campos \
              del dominio vacíos para usar el dominio automático.",
         ),
-        |ui| xyz_fields(ui, &mut a.domain_min_str),
+        |ui| xyz_fields(ui, &mut advanced_settings.domain_min_str),
     );
 }
 
-fn add_max_domain_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
+fn add_max_domain_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(
         ui,
         "Dominio, punto máximo (m):",
         Some("Esquina máxima (x, y, z) del dominio."),
-        |ui| xyz_fields(ui, &mut a.domain_max_str),
+        |ui| xyz_fields(ui, &mut advanced_settings.domain_max_str),
     );
 }
 
-fn add_high_definition_config_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
+fn add_high_definition_config_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(ui, "Malla de alta definición:", None, |ui| {
-        ui.checkbox(&mut a.high_quality_mesh, "Activar");
+        ui.checkbox(&mut advanced_settings.high_quality_mesh, "Activar");
     });
 }
 
-fn add_min_cells_in_axis_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
+fn add_min_cells_in_axis_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(
         ui,
         "Mínimo celdas por eje:",
         Some("Cantidad mínima de celdas de la malla base en CADA eje de la bounding box."),
-        |ui| add_text_field(ui, &mut a.min_cells_axis_str, "automático"),
+        |ui| add_text_field(ui, &mut advanced_settings.min_cells_axis_str, "automático"),
     );
 }
 
-fn add_base_cell_size_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
+fn add_base_cell_size_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(
         ui,
         "Tamaño de celda base (m):",
         Some("Tamaño de las celdas de la malla base."),
-        |ui| add_text_field(ui, &mut a.base_cell_size_str, "automático"),
+        |ui| add_text_field(ui, &mut advanced_settings.base_cell_size_str, "automático"),
     );
 }
 
-fn add_refined_cell_size_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
+fn add_refined_cell_size_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(
         ui,
         "Tamaño de celda refinada (m):",
         Some("Tamaño de las celdas en la superficie, al máximo nivel de refinamiento."),
-        |ui| add_text_field(ui, &mut a.refined_cell_size_str, "automático"),
+        |ui| add_text_field(ui, &mut advanced_settings.refined_cell_size_str, "automático"),
     );
 }
 
-fn add_tbl_coverage_to_advanced_panel(ui: &mut egui::Ui, a: &mut AdvancedSettings) {
+fn add_tbl_coverage_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(
         ui,
         "Covertura de capa turbulenta (%):",
         Some("Porcentaje a cubrir de la capa turbulenta."),
-        |ui| add_text_field(ui, &mut a.tbl_coverage_str, "automático"),
+        |ui| add_text_field(ui, &mut advanced_settings.tbl_coverage_str, "automático"),
     );
 }

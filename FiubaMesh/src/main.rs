@@ -37,7 +37,7 @@ fn main() -> eframe::Result<()> {
         cc.egui_ctx.set_pixels_per_point(1.2);
         
        
-        Ok(Box::new(MyApp::default())) 
+        Ok(Box::new(MyApp::new())) 
     }),
     )
 }

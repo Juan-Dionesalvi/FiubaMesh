@@ -11,3 +11,6 @@ eframe = { version = "0.37.0", features = ["persistence"] }
 egui_extras = { version = "0.37.0", features = ["all_loaders"] }
 image = { version = "0.25", features = ["jpeg", "png"] }
 rfd = "0.17.2"
+directories = "6.0.0"
+serde = "1.0.229"
+toml = "1.2.3"

@@ -31,10 +31,9 @@ pub enum LayerInputs {
     },
 }
 
-pub const CASE_FOLDER: &str = "./case_openfoam";
-// Returns true if a case was already generated in CASE_FOLDER
-pub fn case_generated() -> bool {
-    Path::new(CASE_FOLDER).join("system").exists()
+// Returns true if a case was already generated in case_directory
+pub fn case_generated(case_directory: &Path) -> bool {
+    Path::new(case_directory).join("system").exists()
 }
 
 // Messages sent from the worker threads to the GUI (handled in MyApp::procces_messages)
@@ -71,6 +70,7 @@ pub struct MeshOptions {
 // Sends CaseReady when done or Error if something fails. Returns Err only if the thread could not be started
 pub fn start_config(
     emisor: Sender<Message>,
+    case_directory: PathBuf,
     stl_path: PathBuf,
     layer_inputs: LayerInputs,
     options: MeshOptions,
@@ -97,7 +97,7 @@ pub fn start_config(
                 &emisor,
                 Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()),
             )?;
-            let out_dir = PathBuf::from(CASE_FOLDER);
+            let out_dir = PathBuf::from(case_directory);
             write_case(
                 &mesher_params,
                 &stl_path,
@@ -120,13 +120,13 @@ pub fn start_config(
 
 // Starts a thread that runs OpenFOAM on the generated case and then sends the mesh report to the debug console
 // Sends MeshingFinished when done or Error if something fails
-pub fn start_meshing(emisor: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(), String> {
+pub fn start_meshing(emisor: Sender<Message>, case_directory: PathBuf, stop: Arc<AtomicBool>) -> Result<(), String> {
     start_thread("meshing", move || {
         let _ = send(&emisor, Message::Clear);
-        let out_dir = PathBuf::from(CASE_FOLDER);
+        let out_dir = PathBuf::from(&case_directory);
         let result = match run_case(&out_dir, &emisor, &stop) {
             Ok(_) => {
-                send_mesh_results(&emisor);
+                send_mesh_results(&emisor, &case_directory);
                 Message::MeshingFinished
             }
             Err(e) => Message::Error(format!("Error ejecutando OpenFOAM: {}", e)),
@@ -250,8 +250,8 @@ fn get_adjusted_tbl_coverage(tbl_coverage: Option<f64>) -> Option<f64> {
     tbl_coverage.map(|val| val / 100.0)
 }
 
-fn send_mesh_results(emisor: &Sender<Message>) {
-    let lines = match print_mesh_results() {
+fn send_mesh_results(emisor: &Sender<Message>, case_directory: &Path) {
+    let lines = match print_mesh_results(case_directory) {
         Ok(lines) => lines,
         Err(e) => vec![format!("No se pudo leer el reporte del mallado: {}", e)],
     };
@@ -279,9 +279,9 @@ fn send_load_report(emisor: &Sender<Message>, load_report: LoadReport) {
     }
 }
 
-fn print_mesh_results() -> io::Result<Vec<String>> {
-    let path = Path::new("case_openfoam/snappyHexMesh.log");
-    let report = SnappyReport::get_log_information(path)?;
+fn print_mesh_results(case_directory: &Path) -> io::Result<Vec<String>> {
+    let path = case_directory.join("snappyHexMesh.log");
+    let report = SnappyReport::get_log_information(&path)?;
     let mut lines = Vec::new();
 
     if let Some(finished_ok) = report.get_finished_ok() {

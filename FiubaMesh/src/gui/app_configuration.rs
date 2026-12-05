@@ -47,7 +47,10 @@ impl AppConfiguration {
             .map_err(|error| format!("No fue posible guardar la configuración: {error}"))
     }
     
-    pub fn default_workspace_directory(&self) -> PathBuf {
-        "./case_openfoam".into()
+    pub fn get_workspace_directory(&self) -> PathBuf {
+        match &self.workspace_directory {
+            Some(directory) => directory.to_path_buf(),
+            None => "./case_openfoam".into(),
+        }
     }
 }

@@ -1,3 +1,4 @@
+use std::path::Path;
 use crate::gui::advanced_settings::AdvancedSettings;
 use crate::gui::parameters::{ParamMode, Parameters, Thickness};
 use eframe::egui;
@@ -52,7 +53,7 @@ pub fn title(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) {
 /// ------------------------------------------------------------------------------
 
 pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) {
-    let stl_text = RichText::new("Seleccionar STL...")
+    let stl_text = RichText::new("Seleccionar STL")
         .size(18.0)
         .color(Color32::WHITE)
         .strong();
@@ -288,11 +289,29 @@ fn add_advanced_parameter_row(
     ui.end_row();
 }
 
-pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings, workspace_directory: &Path) -> Option<PathBuf> {
+    let mut new_workspace = None;
+    
     egui::Grid::new("advanced_grid")
         .num_columns(2)
         .spacing([25.0, 8.0])
         .show(ui, |ui| {
+            
+            
+            add_label_with_text(ui, "Carpeta de salida:", Some("Carpeta donde se crea 'case_openfoam' (y en el futuro los casos autoguardados)."));
+            
+            ui.horizontal(|ui| {
+                let text = workspace_directory.display().to_string();
+                
+                ui.label(text);
+                if ui.button("Cambiar...").clicked() {
+                    new_workspace = FileDialog::new().pick_folder();
+                }
+            });
+            
+            ui.end_row();
+            
+            
             add_cores_number_to_advanced_panel(ui, advanced_settings);
 
             add_max_cells_to_advanced_panel(ui, advanced_settings);
@@ -317,6 +336,8 @@ pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSetting
     }
 
     advanced_settings.sync_parameters();
+    
+    new_workspace
 }
 
 fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {

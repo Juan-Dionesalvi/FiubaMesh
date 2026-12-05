@@ -179,7 +179,6 @@ pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) ->
 
 #[cfg(test)]
 mod tests {
-    use super::run_case;
     use super::execute_openfoam_command;
     use super::clean_processors_directories;
     use std::fs;

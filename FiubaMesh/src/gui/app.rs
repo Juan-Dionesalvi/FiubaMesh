@@ -29,6 +29,7 @@ pub struct MyApp {
     pub(super) configuration: AppConfiguration,
     pub(super) current_case_directory: PathBuf,
     pub(super) is_case_ready: bool,
+    pub(super) recommended_path: PathBuf,
     
     pub(super) path_stl: String,
     pub(super) parameters: Parameters,
@@ -76,8 +77,10 @@ impl Default for MyApp {
 impl MyApp {
     pub fn new() -> Self {
         let configuration = AppConfiguration::load_configuration();
-        let current_case_directory = configuration.default_workspace_directory();
-        let is_case_ready = current_case_directory.as_ref().is_some_and(threads::case_generated);
+        
+        let current_case_directory = configuration.get_workspace_directory().join("case_openfoam");
+        
+        let is_case_ready = threads::case_generated(&current_case_directory);
         
         let initial_state = if configuration.workspace_directory.is_some() {
             AppState::Configuration
@@ -89,8 +92,9 @@ impl MyApp {
         
         Self {
             configuration, 
-            current_case_directory, 
+            current_case_directory: current_case_directory.to_path_buf(), 
             is_case_ready,
+            recommended_path: Self::get_recommended_path(),
             state: initial_state,
             receptor_message: receptor,
             emisor_message: emisor,
@@ -106,17 +110,28 @@ impl MyApp {
         }
     }
     
-    pub(super) fn set_workspace_directory(&mut self, directory: PathBuf) {
-        self.configuration.workspace_directory = Some(directory);
+    fn get_recommended_path() -> PathBuf {
+        let recommended_path = match dirs::document_dir().or_else(dirs::home_dir) {
+            Some(path) => path,
+            None => ".".into(),
+        };
+        
+        recommended_path.join("FiubaMesh")
+    }
+    
+    pub(super) fn set_workspace_directory(&mut self, directory: PathBuf) -> bool {
+        let previous = self.configuration.workspace_directory.replace(directory);
         
         if let Err(error) = self.configuration.save_configuration() {
+            self.configuration.workspace_directory = previous;
             self.current_msg = format!("Error: {error}");
-            return;
+            return false;
         }
         
-        self.current_case_directory = self.configuration.default_workspace_directory();
+        self.current_case_directory = self.configuration.get_workspace_directory().join("case_openfoam");
+        self.is_case_ready = threads::case_generated(&self.current_case_directory);
         
-        self.is_case_ready = self.current_case_directory.as_deref().is_some_and(threads::case_generated);
+        true
     }
     
     fn procces_messages(&mut self) {
@@ -149,48 +164,52 @@ impl MyApp {
         }
     }
     
+    fn get_manual_inputs(parameters: &Parameters, current_msg: &mut String) -> Option<LayerInputs> {
+        if parameters.thickness_value_str.trim().is_empty()
+            || parameters.expansion_ratio_str.trim().is_empty()
+            || parameters.n_layers_str.trim().is_empty()
+        {
+            *current_msg =
+                "Error: Debes especificar espesor, expansion ratio y número de capas."
+                    .to_string();
+            return None;
+        }
+        
+        let (initial_thick, final_thick) = match parameters.thickness {
+            Thickness::Inicial => (Some(parameters.thickness_value), None),
+            Thickness::Final => (None, Some(parameters.thickness_value)),
+        };
+        
+        Some(LayerInputs::Manual {
+            initial_thickness: initial_thick,
+            final_thickness: final_thick,
+            n_layers: parameters.n_layers,
+            exp_ratio: parameters.expansion_ratio,
+        })
+    }
+    
+    fn get_semi_automatic_inputs(parameters: &Parameters, current_msg: &mut String) -> Option<LayerInputs> {
+        if parameters.first_layer_str.trim().is_empty()
+            || parameters.reynolds_str.trim().is_empty()
+            || parameters.characteristic_length_str.trim().is_empty()
+        {
+            *current_msg =
+                "Error: Debes especificar espesor de primera capa, número de Reynolds y longitud característica."
+                    .to_string();
+            return None;
+        }
+        
+        Some(LayerInputs::SemiAutomatic {
+            reynolds_number: parameters.reynolds,
+            initial_layer_thickness: parameters.first_layer,
+            boundary_layer_length: parameters.characteristic_length,
+        })
+    }
+    
     fn generate_layer_inputs(parameters: &Parameters, current_msg: &mut String) -> Option<LayerInputs> {
         match parameters.mode {
-            ParamMode::Manual => {
-                if parameters.thickness_value_str.trim().is_empty()
-                    || parameters.expansion_ratio_str.trim().is_empty()
-                    || parameters.n_layers_str.trim().is_empty()
-                {
-                    *current_msg =
-                        "Error: Debes especificar espesor, expansion ratio y número de capas."
-                            .to_string();
-                    return None;
-                }
-
-                let (initial_thick, final_thick) = match parameters.thickness {
-                    Thickness::Inicial => (Some(parameters.thickness_value), None),
-                    Thickness::Final => (None, Some(parameters.thickness_value)),
-                };
-                Some(LayerInputs::Manual {
-                    initial_thickness: initial_thick,
-                    final_thickness: final_thick,
-                    n_layers: parameters.n_layers,
-                    exp_ratio: parameters.expansion_ratio,
-                })
-            }
-
-            ParamMode::SemiAutomatic => {
-                if parameters.first_layer_str.trim().is_empty()
-                    || parameters.reynolds_str.trim().is_empty()
-                    || parameters.characteristic_length_str.trim().is_empty()
-                {
-                    *current_msg =
-                        "Error: Debes especificar espesor de primera capa, número de Reynolds y longitud característica."
-                            .to_string();
-                    return None;
-                }
-
-                Some(LayerInputs::SemiAutomatic {
-                    reynolds_number: parameters.reynolds,
-                    initial_layer_thickness: parameters.first_layer,
-                    boundary_layer_length: parameters.characteristic_length,
-                })
-            }
+            ParamMode::Manual => Self::get_manual_inputs(parameters, current_msg),
+            ParamMode::SemiAutomatic => Self::get_semi_automatic_inputs(parameters, current_msg),
         }
     }
 
@@ -214,7 +233,6 @@ impl MyApp {
             return;
         };
         
-
         let resultado = threads::start_config(
             self.emisor_message.clone(),
             self.current_case_directory.clone(),
@@ -252,12 +270,7 @@ impl MyApp {
     pub(super) fn start_meshing(&mut self) {
         self.stop_flag.store(false, Ordering::SeqCst);
         
-        let case_directory = match self.current_case_directory {
-            Some(directory) => directory,
-            None => self.configuration.default_workspace_directory(),
-        };
-        
-        match threads::start_meshing(self.emisor_message.clone(), self.current_case_directory, self.stop_flag.clone()) {
+        match threads::start_meshing(self.emisor_message.clone(), self.current_case_directory.clone(), self.stop_flag.clone()) {
             Ok(()) => {
                 self.state = AppState::Meshing;
                 self.current_msg = "Ejecutando OpenFOAM (esto tardará unos minutos)...".to_string();
@@ -285,7 +298,7 @@ impl MyApp {
     }
 
     pub(super) fn open_paraview(&mut self) {
-        let out_dir = PathBuf::from(threads::CASE_FOLDER);
+        let out_dir = PathBuf::from(self.current_case_directory.clone());
         match open_paraview(&out_dir) {
             Ok(_) => {
                 self.current_msg = " ParaView ejecutándose.".to_string();

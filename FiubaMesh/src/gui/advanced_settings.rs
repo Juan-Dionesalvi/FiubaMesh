@@ -18,8 +18,6 @@ pub struct AdvancedSettings {
     pub refined_cell_size: Option<f64>,
     pub tbl_coverage_str: String,
     pub tbl_coverage: Option<f64>,
-    pub save_error: Option<String>,
-    pub saved_ok: bool,
 }
 
 impl Default for AdvancedSettings {
@@ -45,8 +43,6 @@ impl Default for AdvancedSettings {
             refined_cell_size: None,
             tbl_coverage_str: String::new(),
             tbl_coverage: None,
-            save_error: None,
-            saved_ok: false,
         }
     }
 }
@@ -125,9 +121,8 @@ impl AdvancedSettings {
         Ok(())
     }
 
-    pub fn save(&mut self) {
-        self.save_error = self.try_save().err();
-        self.saved_ok = self.save_error.is_none();
+    pub fn save(&mut self) -> Result<(), String>{
+        self.try_save()
     }
 
     fn parse_domain(min: &[String; 3], max: &[String; 3]) -> Result<Option<([f64; 3],[f64; 3])>, String> {

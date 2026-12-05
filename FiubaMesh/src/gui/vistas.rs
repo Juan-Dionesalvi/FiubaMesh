@@ -115,15 +115,27 @@ impl MyApp {
 
     pub(super) fn advanced_window(&mut self, ctx: &egui::Context) {
         let is_busy = self.is_busy();
+        let mut save_result: Option<Result<(), String>> = None;
+
         egui::Window::new("⚙ Configuración avanzada")
             .open(&mut self.show_advanced)
             .resizable(true)
             .default_pos(egui::pos2(40.0, 60.0))
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!is_busy, |ui| {
-                    widgets::advanced_panel(ui, &mut self.advanced);
+                    save_result = widgets::advanced_panel(ui, &mut self.advanced);
                 });
             });
+
+        match save_result {
+            Some(Ok(())) => {
+                self.set_status(StatusMessage::Success("Cambios guardados.".to_string()))
+            }
+            Some(Err(e)) => self.set_status(StatusMessage::Error(format!(
+                "No se guardaron los cambios: {e}"
+            ))),
+            None => {}
+        }
     }
 
     fn is_busy(&self) -> bool {

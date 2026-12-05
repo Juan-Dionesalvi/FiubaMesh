@@ -288,7 +288,7 @@ fn add_advanced_parameter_row(
     ui.end_row();
 }
 
-pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) -> Option<Result<(), String>> {
     egui::Grid::new("advanced_grid")
         .num_columns(2)
         .spacing([25.0, 8.0])
@@ -314,20 +314,10 @@ pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSetting
 
     advanced_settings.sanitize();    
     
-    add_save_advanced_settings_button(ui, advanced_settings);
-
-    show_save_advanced_setting_status(ui, advanced_settings);
+    add_save_advanced_settings_button(ui, advanced_settings)
 }
 
-fn show_save_advanced_setting_status(ui: &mut Ui, advanced_settings: &mut AdvancedSettings) {
-    if let Some(e) = &advanced_settings.save_error {
-        ui.label(RichText::new(format!("No se guardaron los cambios: {e}")).color(Color32::LIGHT_RED),);
-    } else if advanced_settings.saved_ok {
-        ui.label(RichText::new("Cambios guardados").color(Color32::LIGHT_GREEN));
-    }
-}
-
-fn add_save_advanced_settings_button(ui: &mut Ui, advanced_settings: &mut AdvancedSettings){
+fn add_save_advanced_settings_button(ui: &mut Ui, advanced_settings: &mut AdvancedSettings) -> Option<Result<(), String>> {
     ui.add_space(10.0);
 
     ui.horizontal(|ui| { 
@@ -339,10 +329,11 @@ fn add_save_advanced_settings_button(ui: &mut Ui, advanced_settings: &mut Advanc
             .min_size(egui::vec2(100.0, 30.0));
 
         if ui.add(btn).clicked() {
-            advanced_settings.save();
+            Some(advanced_settings.save())
+        } else {
+            None
         }
-
-    });
+    }).inner
 }
 
 fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {

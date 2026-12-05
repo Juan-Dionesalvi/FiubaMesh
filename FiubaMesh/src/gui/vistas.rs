@@ -1,13 +1,20 @@
-use eframe::egui;
+use eframe::egui::{self, Color32};
 
-use super::app::{AppState, MyApp};
+use super::app::{AppState, MyApp, StatusMessage};
 use super::parameters::ParamMode;
 use super::threads;
 use super::widgets::{self, Action};
 
+const COLOR_BUSY: Color32 = Color32::LIGHT_BLUE;
+const TOAST_INFO: Color32 = Color32::from_rgb(70, 80, 95);
+const TOAST_SUCCESS: Color32 = Color32::from_rgb(46, 125, 80);
+const TOAST_ERROR: Color32 = Color32::from_rgb(160, 60, 60);
+const TOAST_DURATION: f32 = 5.0;
+const COLOR_STOP: Color32 = Color32::from_rgb(200, 50, 50);
+
 impl MyApp {
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {
-        let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
+        let is_busy = self.is_busy();
 
         widgets::title(ui, &mut self.show_debug, &mut self.show_advanced);
         ui.separator();
@@ -32,34 +39,27 @@ impl MyApp {
                 self.start_batch_meshing(folder);
             }
         });
-        self.state_bar(ui);
+        self.status_bar(ui);
     }
 
-    fn state_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            if matches!(self.state, AppState::Meshing) {
-                ui.spinner();
-                ui.label(egui::RichText::new(&self.current_msg).color(egui::Color32::LIGHT_BLUE));
-                ui.add_space(10.0);
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
+        match self.state {
+            AppState::Meshing => {
+                ui.horizontal(|ui| {
+                    busy_indicator(ui, self.status.text());
+                    ui.add_space(10.0);
 
-                let boton_detener =
-                    egui::Button::new("⏹ STOP").fill(egui::Color32::from_rgb(200, 50, 50));
-                if ui.add(boton_detener).clicked() {
-                    self.stop_meshing();
-                    self.current_msg = "Deteniendo procesos...".to_string();
-                }
-            } else if matches!(self.state, AppState::Processing) {
-                ui.spinner();
-                ui.label(egui::RichText::new(&self.current_msg).color(egui::Color32::LIGHT_BLUE));
-            } else if !self.current_msg.is_empty() {
-                let color = if self.current_msg.to_lowercase().contains("error") {
-                    egui::Color32::RED
-                } else {
-                    egui::Color32::GREEN
-                };
-                ui.label(egui::RichText::new(&self.current_msg).color(color));
+                    let stop_button = egui::Button::new("⏹ STOP").fill(COLOR_STOP);
+                    if ui.add(stop_button).clicked() {
+                        self.stop_meshing();
+                    }
+                });
             }
-        });
+            AppState::Processing => {
+                ui.horizontal(|ui| busy_indicator(ui, self.status.text()));
+            }
+            _ => {}
+        }
     }
 
     pub(super) fn confirmation_view(&mut self, ui: &mut egui::Ui) {
@@ -73,46 +73,47 @@ impl MyApp {
                 self.start_meshing();
             }
 
-            if ui.button("No, salir").clicked() {
+            if ui.button("No, volver").clicked() {
                 self.state = AppState::Configuration;
-                self.current_msg =
-                    "Proceso cancelado por el usuario. Archivos guardados.".to_string();
+                self.set_status(StatusMessage::Info(
+                    "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
+                ));
             }
         });
     }
 
-    pub(super) fn debug_window(&mut self, ctx: &egui::Context) {
+    pub(super) fn debug_window(&mut self, context: &egui::Context) {
         egui::Window::new("Consola de Comandos")
             .open(&mut self.show_debug)
             .resizable(true)
             .default_width(500.0)
             .default_height(300.0)
             .default_pos(egui::pos2(15.0, 15.0))
-            .show(ctx, |ui| {
+            .show(context, |ui| {
                 ui.label(
                     egui::RichText::new("Comandos OpenFOAM")
                         .italics()
-                        .color(egui::Color32::GRAY),
+                        .color(Color32::GRAY),
                 );
 
                 ui.add_space(10.0);
 
                 egui::ScrollArea::vertical()
-                    .auto_shrink([false; 2])
+                    .auto_shrink([false, false])
                     .stick_to_bottom(true)
                     .show(ui, |ui| {
-                        for linea in &self.historial_debug {
+                        for instruction in &self.history {
                             ui.label(
-                                egui::RichText::new(linea)
+                                egui::RichText::new(instruction)
                                     .family(egui::FontFamily::Monospace)
-                                    .color(egui::Color32::from_rgb(100, 255, 100)),
+                                    .color(Color32::from_rgb(100, 255, 100)),
                             );
                         }
                     });
             });
     }
 
-    pub(super) fn advanced_window(&mut self, ctx: &egui::Context) {
+    pub(super) fn advanced_window(&mut self, context: &egui::Context) {
         let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
         let mut is_open = self.show_advanced;
         
@@ -120,13 +121,13 @@ impl MyApp {
             .open(&mut is_open)
             .resizable(true)
             .default_pos(egui::pos2(40.0, 60.0))
-            .show(ctx, |ui| {
+            .show(context, |ui| {
                 ui.add_enabled_ui(!is_busy, |ui| {
 
                     let new_directory = widgets::advanced_panel(ui, &mut self.advanced, &self.configuration.get_workspace_directory());
                     
                     if new_directory.is_some_and(|new_directory| self.set_workspace_directory(new_directory)) {
-                        self.current_msg = "Carpeta de trabajo actualizada".to_string();
+                        self.set_status(StatusMessage::Success("Carpeta de trabajo actualizada".to_string()));
                     }
                     
                 });
@@ -210,6 +211,66 @@ impl MyApp {
             self.add_continue_button(ui);
         });
         
-        self.state_bar(ui);
+        self.status_bar(ui);
     }
+
+    fn is_busy(&self) -> bool {
+        matches!(self.state, AppState::Processing | AppState::Meshing)
+    }
+
+    pub(super) fn toast(&mut self, context: &egui::Context) {
+        if self.is_busy() {
+            return;
+        }
+
+        let (text, color) = match &self.status {
+            StatusMessage::None => return,
+            StatusMessage::Info(t) => (t.clone(), TOAST_INFO),
+            StatusMessage::Success(t) => (t.clone(), TOAST_SUCCESS),
+            StatusMessage::Error(t) => (t.clone(), TOAST_ERROR),
+        };
+
+        let elapsed = self.status_at.elapsed().as_secs_f32();
+        if elapsed >= TOAST_DURATION {
+            return;
+        }
+
+        context.request_repaint_after(std::time::Duration::from_secs_f32(TOAST_DURATION - elapsed));
+
+        let mut dismissed = false;
+
+        egui::Area::new(egui::Id::unique("toast"))
+            .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(15.0, -15.0))
+            .order(egui::Order::Foreground)
+            .show(context, |ui| {
+                egui::Frame::NONE
+                    .fill(color)
+                    .corner_radius(8.0)
+                    .inner_margin(egui::Margin::symmetric(14, 10))
+                    .show(ui, |ui| {
+                        ui.set_max_width(350.0);
+                        ui.horizontal_top(|ui| {
+                            ui.label(egui::RichText::new(&text).color(Color32::WHITE));
+                            ui.add_space(6.0);
+
+                            let close = egui::Button::new(
+                                egui::RichText::new("✕").color(Color32::WHITE),
+                            )
+                            .frame(false);
+                            if ui.add(close).on_hover_text("Cerrar").clicked() {
+                                dismissed = true;
+                            }
+                        });
+                    });
+            });
+
+        if dismissed {
+            self.set_status(StatusMessage::None);
+        }
+    }
+}
+
+fn busy_indicator(ui: &mut egui::Ui, msg: &str) {
+    ui.spinner();
+    ui.label(egui::RichText::new(msg).color(COLOR_BUSY));
 }

@@ -22,6 +22,8 @@ pub enum RunnerError {
     
     CannotCreateFoamFile(io::Error),
     
+    ParaviewNotFound,
+
     CannotLaunchParaview(io::Error),
 }
 
@@ -56,6 +58,9 @@ impl fmt::Display for RunnerError {
             }
             RunnerError::CannotCreateFoamFile(e) => {
                 write!(f, "No se pudo crear el archivo malla.foam: {}", e)
+            }
+            RunnerError::ParaviewNotFound => {
+                write!(f, "No se encontró paraview en ninguna dirección")
             }
             RunnerError::CannotLaunchParaview(e) => {
                 write!(f, "No se pudo iniciar ParaView automáticamente (Error: {}). Ábrelo manualmente desde la carpeta del caso.", e)

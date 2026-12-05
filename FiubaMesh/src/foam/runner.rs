@@ -75,13 +75,26 @@ pub fn verify_openfoam_environment() -> Result<(), RunnerError> {
     }
 }
 
+fn run_sh(cmd: &str) -> Option<String> {
+    let out = Command::new("sh").arg("-c").arg(cmd).output().ok()?;
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if s.is_empty() { None } else { Some(s) }
+}
+
+fn find_paraview() -> Option<String> {
+    run_sh("command -v paraview")
+        .or_else(|| run_sh(r#"find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /snap -o -path /tmp -o -path /home \) -prune -o -type f -ipath '*/bin/paraview' -perm -u+x -print 2>/dev/null | sort -V | tail -n 1"#))
+        .or_else(|| run_sh(r#"find /home -type f -ipath '*/bin/paraview' -perm -u+x 2>/dev/null | sort -V | tail -n 1"#))
+}
+
 pub fn open_paraview(dir_case: &Path) -> Result<(), RunnerError> {
-    let _ = dir_case.join("malla.foam");
     File::create(dir_case.join("malla.foam")).map_err(RunnerError::CannotCreateFoamFile)?;
 
-    let _ = std::process::Command::new("paraview")
+    let paraview = find_paraview().ok_or(RunnerError::ParaviewNotFound)?;
+
+    Command::new(paraview)
         .arg("malla.foam")
-        .current_dir(dir_case) 
+        .current_dir(dir_case)
         .spawn()
         .map_err(RunnerError::CannotLaunchParaview)?;
 
@@ -130,11 +143,20 @@ fn read_cores_from_case(dir_case: &Path) -> Result<usize, RunnerError> {
     Err(RunnerError::InvalidDecomposeParDict(dict_path))
 }
 
-fn execute_command(stop: &AtomicBool, sender: &Sender<Message>, dir_case: &Path, command: &str, log_name: &str) -> Result<(), RunnerError> {
+fn execute_command(
+    stop: &AtomicBool, 
+    sender: &Sender<Message>, 
+    dir_case: &Path, 
+    command: &str, 
+    log_name: &str
+) -> Result<(), RunnerError> {
     check_stop(stop)?;
     let _ = sender.send(Message::Command(command.to_string()));
-    execute_openfoam_command(command, dir_case, log_name)?;
-    Ok(())
+    match execute_openfoam_command(command, dir_case, log_name) {
+        Ok(()) => Ok(()),
+        Err(_) if stop.load(Ordering::SeqCst) => Err(RunnerError::StoppedByUser),
+        Err(e) => Err(e),
+    }
 }
     
 pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> Result<(), RunnerError> {
@@ -213,8 +235,8 @@ mod tests {
         fs::write(dir_prueba.join("snappyHexMesh.log"), "log falso").expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
         
-        let resultado = clean_processors_directories(&dir_prueba);
-        assert!(resultado.is_ok());
+        let result = clean_processors_directories(&dir_prueba);
+        assert!(result.is_ok());
 
         
         assert!(!dir_prueba.join("processor0").exists());
@@ -266,8 +288,8 @@ mod tests {
         fs::write(dir_prueba.join("system/decomposeParDict"), decompose_dict).expect("Fallo el test test_integracion_multithread_real");
     
         let (sender, _) = std::sync::mpsc::channel::<Message>();
-        let resultado = run_case(&dir_prueba, &sender, &AtomicBool::new(false));
-        assert!(resultado.is_ok());
+        let result = run_case(&dir_prueba, &sender, &AtomicBool::new(false));
+        assert!(result.is_ok());
 
         let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).expect("Fallo el test: No se pudo leer el archivo snappyHexMesh.log");
         assert!(log_content.contains("nProcs : 8"));

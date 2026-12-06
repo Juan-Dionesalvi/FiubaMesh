@@ -137,6 +137,10 @@ impl MyApp {
 
         match save_result {
             Some(Ok(())) => {
+                self.configuration.advanced_settings = Some(self.advanced.clone());
+                // Fix this later, dont ignore the result
+                let _ = self.configuration.save_configuration();
+                
                 self.set_status(StatusMessage::Success("Cambios guardados.".to_string()))
             }
             Some(Err(e)) => self.set_status(StatusMessage::Error(format!(

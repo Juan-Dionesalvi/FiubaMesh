@@ -116,7 +116,7 @@ impl MesherParams {
     // It uses such struct to then create the MesherParams one
     // The minimum percentage of the turbulent boundary layer covered by the layers can also be specified
     // The reynolds number, initial layer thickness, boundary layer length and tbl coverage (if provided) must all be positive finite values
-    pub fn with_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: Option<f64>, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
+    pub fn with_semi_automatic_inputs(reynolds_number: f64, initial_layer_thickness: f64, boundary_layer_length: f64, tbl_coverage: Option<f64>, geometry_report: &GeometryReport, program_inputs: &ProgramInputs) -> Result<MesherParams, EngineError> {
         const DEFAULT_TBL_COVERAGE: f64 = 0.45;
         
         let tbl_coverage = match tbl_coverage {
@@ -323,11 +323,11 @@ mod tests {
     }
 
     #[test]
-    fn mesher_params_gets_created_with_automatic_inputs() {
+    fn mesher_params_gets_created_with_semi_automatic_inputs() {
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
 
-        let mesher_params = MesherParams::with_automatic_inputs(
+        let mesher_params = MesherParams::with_semi_automatic_inputs(
             1_000_000.0,
             0.002,
             1.0,
@@ -342,11 +342,11 @@ mod tests {
     }
 
     #[test]
-    fn mesher_params_gets_created_with_automatic_inputs_without_a_tbl_coverage() {
+    fn mesher_params_gets_created_with_semi_automatic_inputs_without_a_tbl_coverage() {
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
 
-        let mesher_params = MesherParams::with_automatic_inputs(
+        let mesher_params = MesherParams::with_semi_automatic_inputs(
             1_000_000.0,
             0.002,
             1.0,
@@ -365,7 +365,7 @@ mod tests {
         let geometry_report = create_geometry_report([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         let program_inputs = create_valid_program_inputs(false);
 
-        let mesher_params = MesherParams::with_automatic_inputs(
+        let mesher_params = MesherParams::with_semi_automatic_inputs(
             1_000_000.0,
             1e-4,
             1.0,
@@ -385,16 +385,16 @@ mod tests {
         let program_inputs = create_valid_program_inputs(false);
 
         for invalid in [0.0, -1.0, f64::INFINITY, f64::NAN] {
-            let invalid_reynolds = MesherParams::with_automatic_inputs(invalid, 0.002, 1.0, Some(0.8), &geometry_report, &program_inputs);
+            let invalid_reynolds = MesherParams::with_semi_automatic_inputs(invalid, 0.002, 1.0, Some(0.8), &geometry_report, &program_inputs);
             assert!(matches!(invalid_reynolds, Err(EngineError::NonPositiveFiniteFloat(..))));
 
-            let invalid_initial_layer = MesherParams::with_automatic_inputs(1e6, invalid, 1.0, Some(0.8), &geometry_report, &program_inputs);
+            let invalid_initial_layer = MesherParams::with_semi_automatic_inputs(1e6, invalid, 1.0, Some(0.8), &geometry_report, &program_inputs);
             assert!(matches!(invalid_initial_layer, Err(EngineError::NonPositiveFiniteFloat(..))));
 
-            let invalid_boundary_layer = MesherParams::with_automatic_inputs(1e6, 0.002, invalid, Some(0.8), &geometry_report, &program_inputs);
+            let invalid_boundary_layer = MesherParams::with_semi_automatic_inputs(1e6, 0.002, invalid, Some(0.8), &geometry_report, &program_inputs);
             assert!(matches!(invalid_boundary_layer, Err(EngineError::NonPositiveFiniteFloat(..))));
 
-            let invalid_coverage = MesherParams::with_automatic_inputs(1e6, 0.002, 1.0, Some(invalid), &geometry_report, &program_inputs);
+            let invalid_coverage = MesherParams::with_semi_automatic_inputs(1e6, 0.002, 1.0, Some(invalid), &geometry_report, &program_inputs);
             assert!(matches!(invalid_coverage, Err(EngineError::NonPositiveFiniteFloat(..))));
         }
     }

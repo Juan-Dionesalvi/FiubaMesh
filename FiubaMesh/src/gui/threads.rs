@@ -239,7 +239,7 @@ fn get_mesher_params(
             reynolds_number,
             initial_layer_thickness,
             boundary_layer_length,
-        } => MesherParams::with_automatic_inputs(
+        } => MesherParams::with_semi_automatic_inputs(
             reynolds_number,
             initial_layer_thickness,
             boundary_layer_length,

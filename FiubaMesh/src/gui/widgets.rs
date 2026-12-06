@@ -319,6 +319,8 @@ pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSetting
             add_max_domain_to_advanced_panel(ui, advanced_settings);
 
             add_high_definition_config_to_advanced_panel(ui, advanced_settings);
+            
+            add_overwrite_cases_to_advanced_panel(ui, advanced_settings);
 
             add_min_cells_in_axis_to_advanced_panel(ui, advanced_settings);
 
@@ -413,6 +415,13 @@ fn add_high_definition_config_to_advanced_panel(ui: &mut egui::Ui, advanced_sett
         ui.checkbox(&mut advanced_settings.high_quality_mesh_draft, "Activar");
     });
 }
+
+fn add_overwrite_cases_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+    add_advanced_parameter_row(ui, "Sobreescribir casos:", None, |ui| {
+        ui.checkbox(&mut advanced_settings.overwrite_cases_draft, "Activar");
+    });
+}
+
 
 fn add_min_cells_in_axis_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(

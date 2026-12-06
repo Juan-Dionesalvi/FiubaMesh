@@ -1,3 +1,4 @@
+use std::fs;
 use crate::gui::app_configuration::AppConfiguration;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -87,7 +88,7 @@ impl MyApp {
         let (sender, receiver) = mpsc::channel();
         
         Self {
-            configuration, 
+            configuration: configuration.clone(), 
             current_case_directory: current_case_directory.to_path_buf(), 
             is_case_ready,
             recommended_path: Self::get_recommended_path(),
@@ -102,7 +103,7 @@ impl MyApp {
             history: Vec::new(),
             stop_flag: Arc::new(AtomicBool::new(false)),
             show_advanced: false,
-            advanced: AdvancedSettings::default(),
+            advanced: configuration.get_advanced_settings(),
         }
     }
     
@@ -220,6 +221,34 @@ impl MyApp {
             ParamMode::SemiAutomatic => self.get_semi_automatic_inputs(),
         }
     }
+    
+    fn update_current_case_directory(&mut self) {
+        if !self.advanced.overwrite_cases {
+            let entries = match fs::read_dir(self.configuration.get_workspace_directory()) {
+                Ok(result) => result,
+                Err(_) => return,
+            };
+            
+            let workspace = self.configuration.get_workspace_directory().display().to_string();
+            let prefix = "case_openfoam_";
+            
+            let max_entry_number = entries.filter_map(|entry| entry.ok())
+                .filter(|entry| entry.path().is_dir())
+                .filter_map(|entry| {
+                    let file_name = entry.file_name();
+                    let name = file_name.to_str()?;
+                    
+                    name.strip_prefix(prefix)?.parse::<u32>().ok()
+                }).max();
+            
+            self.current_case_directory = match max_entry_number {
+                Some(number) => PathBuf::from(format!("{workspace}/{prefix}{:02}", (number + 1))),
+                None => PathBuf::from(format!("{workspace}/{prefix}00")),
+            };
+            
+            println!("{}", self.current_case_directory.display().to_string());
+        }
+    }
 
     // Starts generating the case files from the STL, the layer parameters and the advanced options
     // Shows an error instead if there is no STL or the domain is invalid
@@ -232,6 +261,8 @@ impl MyApp {
         let Some(layer_inputs) = self.generate_layer_inputs() else {
             return;
         };
+        
+        self.update_current_case_directory();
         
         let result = threads::start_config(
             self.current_case_directory.clone(),

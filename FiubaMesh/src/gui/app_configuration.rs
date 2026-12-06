@@ -1,3 +1,4 @@
+use crate::gui::advanced_settings::AdvancedSettings;
 use std::path::PathBuf;
 use std::fs;
 use serde::{Deserialize, Serialize};
@@ -7,6 +8,7 @@ use directories::ProjectDirs;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AppConfiguration {
     pub workspace_directory: Option<PathBuf>,
+    pub advanced_settings: Option<AdvancedSettings>,
 }
 
 impl AppConfiguration {
@@ -51,6 +53,13 @@ impl AppConfiguration {
         match &self.workspace_directory {
             Some(directory) => directory.to_path_buf(),
             None => "./case_openfoam".into(),
+        }
+    }
+    
+    pub fn get_advanced_settings(&self) -> AdvancedSettings {
+        match &self.advanced_settings {
+            Some(settings) => settings.clone(),
+            None => AdvancedSettings::default(),
         }
     }
 }

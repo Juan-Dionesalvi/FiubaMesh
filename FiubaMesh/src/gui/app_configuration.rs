@@ -1,0 +1,56 @@
+use std::path::PathBuf;
+use std::fs;
+use serde::{Deserialize, Serialize};
+use directories::ProjectDirs;   
+
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AppConfiguration {
+    pub workspace_directory: Option<PathBuf>,
+}
+
+impl AppConfiguration {
+    fn get_configuration_path() -> Result<PathBuf, String> {
+        let project_path = ProjectDirs::from("", "", "FiubaMesh")
+            .ok_or("No se pudo determinar el directorio de configuración del usuario")?;
+            
+        Ok(project_path.config_dir().join("config.toml"))
+    }
+    
+    pub fn load_configuration() -> Self {
+        let Ok(configuration_path) = Self::get_configuration_path() else {
+            return Self::default();
+        };
+        
+        let Ok(content) = fs::read_to_string(configuration_path) else {
+            return Self::default();
+        };
+        
+        match toml::from_str(&content) {
+            Ok(configuration) => configuration,
+            Err(_) => Self::default(),
+        }
+    }
+    
+    pub fn save_configuration(&self) -> Result<(), String> {
+        let configuration_path = Self::get_configuration_path()?;
+        
+        if let Some(parent) = configuration_path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("No fue posible crear la carpeta de configuración: {error}"))?;
+        }
+        
+        let content = toml::to_string_pretty(self)
+            .map_err(|error| format!("Ocurrió un error parseando la configuración: {error}"))?;
+        
+        fs::write(&configuration_path, content)
+            .map_err(|error| format!("No fue posible guardar la configuración: {error}"))
+    }
+    
+    pub fn get_workspace_directory(&self) -> PathBuf {
+        match &self.workspace_directory {
+            Some(directory) => directory.to_path_buf(),
+            None => "./case_openfoam".into(),
+        }
+    }
+}

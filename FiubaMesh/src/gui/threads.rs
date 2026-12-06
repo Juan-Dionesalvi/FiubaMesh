@@ -32,10 +32,9 @@ pub enum LayerInputs {
     },
 }
 
-pub const CASE_FOLDER: &str = "./case_openfoam";
-// Returns true if a case was already generated in CASE_FOLDER
-pub fn case_generated() -> bool {
-    Path::new(CASE_FOLDER).join("system").exists()
+// Returns true if a case was already generated in case_directory
+pub fn case_generated(case_directory: &Path) -> bool {
+    Path::new(case_directory).join("system").exists()
 }
 
 // Messages sent from the worker threads to the GUI (handled in MyApp::process_messages)
@@ -73,6 +72,7 @@ pub struct MeshOptions {
 // Starts a thread that parses the STL, computes the mesher parameters and writes the OpenFOAM case files
 // Sends CaseReady when done or Error if something fails. Returns Err only if the thread could not be started
 pub fn start_config(
+    case_directory: PathBuf,
     sender: Sender<Message>,
     stl_path: PathBuf,
     layer_inputs: LayerInputs,
@@ -100,7 +100,7 @@ pub fn start_config(
                 &sender,
                 Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()),
             )?;
-            let out_dir = PathBuf::from(CASE_FOLDER);
+            let out_dir = PathBuf::from(case_directory);
             write_case(
                 &mesher_params,
                 &stl_path,
@@ -123,13 +123,13 @@ pub fn start_config(
 
 // Starts a thread that runs OpenFOAM on the generated case and then sends the mesh report to the debug console
 // Sends MeshingFinished when done or Error if something fails
-pub fn start_meshing(sender: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(), String> {
+pub fn start_meshing(sender: Sender<Message>, case_directory: PathBuf, stop: Arc<AtomicBool>) -> Result<(), String> {
     start_thread("meshing", move || {
         let _ = send(&sender, Message::Clear);
-        let out_dir = PathBuf::from(CASE_FOLDER);
+        let out_dir = PathBuf::from(&case_directory);
         let result = match run_case(&out_dir, &sender, &stop) {
             Ok(_) => {
-                send_mesh_results(&sender);
+                send_mesh_results(&sender, &case_directory);
                 Message::MeshingFinished
             },
             Err(RunnerError::StoppedByUser) => Message::Stopped,
@@ -139,6 +139,7 @@ pub fn start_meshing(sender: Sender<Message>, stop: Arc<AtomicBool>) -> Result<(
         send_final(&sender, result);
     })
 }
+
 // Starts a thread that meshes every case folder inside root, one after another
 // Stops before the next case when the stop flag is raised
 pub fn start_batch_meshing(
@@ -164,12 +165,14 @@ fn start_thread(nombre: &str, trabajo: impl FnOnce() + Send + 'static) -> Result
         .map(|_| ())
         .map_err(|e| format!("Error: no se pudo iniciar el proceso ({})", e))
 }
+
 // Sends a message to the GUI. Fails only if the window was already closed
 fn send(sender: &Sender<Message>, message: Message) -> Result<(), String> {
     sender
         .send(message)
         .map_err(|_| "La interfaz se cerró".to_string())
 }
+
 // Sends the last message of a thread. If the window is closed nobody is waiting, so it only prints to the terminal
 fn send_final(sender: &Sender<Message>, message: Message) {
     if let Err(e) = send(sender, message) {
@@ -252,8 +255,8 @@ fn get_adjusted_tbl_coverage(tbl_coverage: Option<f64>) -> Option<f64> {
     tbl_coverage.map(|val| val / 100.0)
 }
 
-fn send_mesh_results(sender: &Sender<Message>) {
-    let lines = match print_mesh_results() {
+fn send_mesh_results(sender: &Sender<Message>, case_directory: &Path) {
+    let lines = match print_mesh_results(case_directory) {
         Ok(lines) => lines,
         Err(e) => vec![format!("No se pudo leer el reporte del mallado: {}", e)],
     };
@@ -279,9 +282,9 @@ fn send_load_report(sender: &Sender<Message>, load_report: LoadReport) {
     }
 }
 
-fn print_mesh_results() -> io::Result<Vec<String>> {
-    let path = Path::new("case_openfoam/snappyHexMesh.log");
-    let report = SnappyReport::get_log_information(path)?;
+fn print_mesh_results(case_directory: &Path) -> io::Result<Vec<String>> {
+    let path = case_directory.join("snappyHexMesh.log");
+    let report = SnappyReport::get_log_information(&path)?;
     let mut lines = Vec::new();
 
     if let Some(finished_ok) = report.get_finished_ok() {

@@ -3,6 +3,7 @@ pub mod app;
 pub mod parameters;
 pub mod threads;
 pub mod vistas;
+mod app_configuration;
 mod widgets;
 
 /*

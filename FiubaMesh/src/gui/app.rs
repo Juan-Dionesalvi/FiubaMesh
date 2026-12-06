@@ -1,3 +1,4 @@
+use crate::gui::app_configuration::AppConfiguration;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Instant;
@@ -34,6 +35,7 @@ impl StatusMessage {
 #[derive(PartialEq)]
 pub(super) enum AppState {
     Configuration,
+    SetupWorkspace,
     Processing,
     MeshingApproved,
     Meshing,
@@ -41,6 +43,11 @@ pub(super) enum AppState {
 
 // Data of the whole window. The views in vistas.rs read it and the methods below change it
 pub struct MyApp {
+    pub(super) configuration: AppConfiguration,
+    pub(super) current_case_directory: PathBuf,
+    pub(super) is_case_ready: bool,
+    pub(super) recommended_path: PathBuf,
+    
     pub(super) path_stl: String,
     pub(super) parameters: Parameters,
 
@@ -61,29 +68,69 @@ pub struct MyApp {
     pub(super) advanced: AdvancedSettings,
 
 }
-// Creates the app in the Configuration stage with default parameters and an empty channel
-impl Default for MyApp {
-    fn default() -> Self {
+
+// Reads every pending message from the threads and updates the state of the app (once per frame)
+impl MyApp {
+    pub fn new() -> Self {
+        let configuration = AppConfiguration::load_configuration();
+        
+        let current_case_directory = configuration.get_workspace_directory().join("case_openfoam");
+        
+        let is_case_ready = threads::case_generated(&current_case_directory);
+        
+        let initial_state = if configuration.workspace_directory.is_some() {
+            AppState::Configuration
+        } else {
+            AppState::SetupWorkspace
+        };
+        
         let (sender, receiver) = mpsc::channel();
+        
         Self {
-            path_stl: String::new(),
-            parameters: Parameters::default(),
-            state: AppState::Configuration,
+            configuration, 
+            current_case_directory: current_case_directory.to_path_buf(), 
+            is_case_ready,
+            recommended_path: Self::get_recommended_path(),
+            state: initial_state,
             status: StatusMessage::None,
+            status_at: Instant::now(),
             receiver,
             sender,
+            path_stl: String::new(),
+            parameters: Parameters::default(),
             show_debug: false,
             history: Vec::new(),
             stop_flag: Arc::new(AtomicBool::new(false)),
             show_advanced: false,
             advanced: AdvancedSettings::default(),
-            status_at: Instant::now(),
         }
     }
-}
-
-// Reads every pending message from the threads and updates the state of the app (once per frame)
-impl MyApp {
+    
+    fn get_recommended_path() -> PathBuf {
+        let recommended_path = match dirs::document_dir().or_else(dirs::home_dir) {
+            Some(path) => path,
+            None => ".".into(),
+        };
+        
+        recommended_path.join("FiubaMesh")
+    }
+    
+    pub(super) fn set_workspace_directory(&mut self, directory: PathBuf) -> bool {
+        let previous = self.configuration.workspace_directory.replace(directory);
+        
+        if let Err(error) = self.configuration.save_configuration() {
+            self.configuration.workspace_directory = previous;
+            self.set_status(StatusMessage::Error(format!("Error: {error}")));
+            
+            return false;
+        }
+        
+        self.current_case_directory = self.configuration.get_workspace_directory().join("case_openfoam");
+        self.is_case_ready = threads::case_generated(&self.current_case_directory);
+        
+        true
+    }
+    
     fn process_messages(&mut self) {
         while let Ok(message) = self.receiver.try_recv() {
             match message {
@@ -120,6 +167,59 @@ impl MyApp {
             }
         }
     }
+    
+    fn get_manual_inputs(&mut self) -> Option<LayerInputs> {
+        if self.parameters.thickness_value_str.trim().is_empty()
+            || self.parameters.expansion_ratio_str.trim().is_empty()
+            || self.parameters.n_layers_str.trim().is_empty()
+        {
+            self.set_status(StatusMessage::Error(
+                "Error: Debes especificar espesor, expansion ratio y número de capas."
+                    .to_string(),
+            ));
+            
+            return None;
+        }
+        
+        let (initial_thick, final_thick) = match self.parameters.thickness {
+            Thickness::Inicial => (Some(self.parameters.thickness_value), None),
+            Thickness::Final => (None, Some(self.parameters.thickness_value)),
+        };
+        
+        Some(LayerInputs::Manual {
+            initial_thickness: initial_thick,
+            final_thickness: final_thick,
+            n_layers: self.parameters.n_layers,
+            exp_ratio: self.parameters.expansion_ratio,
+        })
+    }
+    
+    fn get_semi_automatic_inputs(&mut self) -> Option<LayerInputs> {
+        if self.parameters.first_layer_str.trim().is_empty()
+            || self.parameters.reynolds_str.trim().is_empty()
+            || self.parameters.characteristic_length_str.trim().is_empty()
+        {
+            self.set_status(StatusMessage::Error(
+                "Error: Debes especificar espesor de primera capa, número de Reynolds y longitud característica."
+                    .to_string(),
+            ));
+            
+            return None;
+        }
+        
+        Some(LayerInputs::SemiAutomatic {
+            reynolds_number: self.parameters.reynolds,
+            initial_layer_thickness: self.parameters.first_layer,
+            boundary_layer_length: self.parameters.characteristic_length,
+        })
+    }
+    
+    fn generate_layer_inputs(&mut self) -> Option<LayerInputs> {
+        match self.parameters.mode {
+            ParamMode::Manual => self.get_manual_inputs(),
+            ParamMode::SemiAutomatic => self.get_semi_automatic_inputs(),
+        }
+    }
 
     // Starts generating the case files from the STL, the layer parameters and the advanced options
     // Shows an error instead if there is no STL or the domain is invalid
@@ -129,53 +229,12 @@ impl MyApp {
             return;
         }
 
-        let p = &self.parameters;
-        let layer_inputs = match p.mode {
-            ParamMode::Manual => {
-                if p.thickness_value_str.trim().is_empty()
-                    || p.expansion_ratio_str.trim().is_empty()
-                    || p.n_layers_str.trim().is_empty()
-                {
-                    self.set_status(StatusMessage::Error(
-                        "Error: Debes especificar espesor, expansion ratio y número de capas."
-                            .to_string(),
-                    ));
-                    return;
-                }
-
-                let (initial_thick, final_thick) = match p.thickness {
-                    Thickness::Inicial => (Some(p.thickness_value), None),
-                    Thickness::Final => (None, Some(p.thickness_value)),
-                };
-                LayerInputs::Manual {
-                    initial_thickness: initial_thick,
-                    final_thickness: final_thick,
-                    n_layers: p.n_layers,
-                    exp_ratio: p.expansion_ratio,
-                }
-            }
-
-            ParamMode::SemiAutomatic => {
-                if p.first_layer_str.trim().is_empty()
-                    || p.reynolds_str.trim().is_empty()
-                    || p.characteristic_length_str.trim().is_empty()
-                {
-                    self.set_status(StatusMessage::Error(
-                        "Error: Debes especificar espesor de primera capa, número de Reynolds y longitud característica."
-                            .to_string(),
-                    ));
-                    return;
-                }
-
-                LayerInputs::SemiAutomatic {
-                    reynolds_number: p.reynolds,
-                    initial_layer_thickness: p.first_layer,
-                    boundary_layer_length: p.characteristic_length,
-                }
-            }
+        let Some(layer_inputs) = self.generate_layer_inputs() else {
+            return;
         };
-
+        
         let result = threads::start_config(
+            self.current_case_directory.clone(),
             self.sender.clone(),
             PathBuf::from(&self.path_stl),
             layer_inputs,
@@ -210,7 +269,8 @@ impl MyApp {
     // Starts meshing the generated case. Goes to Meshing, or back to Configuration if the thread could not start
     pub(super) fn start_meshing(&mut self) {
         self.stop_flag.store(false, Ordering::SeqCst);
-        match threads::start_meshing(self.sender.clone(), self.stop_flag.clone()) {
+        
+        match threads::start_meshing(self.sender.clone(), self.current_case_directory.clone(), self.stop_flag.clone()) {
             Ok(()) => {
                 self.state = AppState::Meshing;
                 self.set_status(StatusMessage::Info(
@@ -240,7 +300,7 @@ impl MyApp {
     }
 
     pub(super) fn open_paraview(&mut self) {
-        let out_dir = PathBuf::from(threads::CASE_FOLDER);
+        let out_dir = PathBuf::from(self.current_case_directory.clone());
         match open_paraview(&out_dir) {
             Ok(_) => {
                 self.set_status(StatusMessage::Success("ParaView ejecutándose.".to_string()));
@@ -289,6 +349,7 @@ impl eframe::App for MyApp {
                         self.configuration_view(ui)
                     }
                     AppState::MeshingApproved => self.confirmation_view(ui),
+                    AppState::SetupWorkspace => self.setup_workspace_view(ui),
                 });
         });
 

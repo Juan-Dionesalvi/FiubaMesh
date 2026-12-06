@@ -116,6 +116,7 @@ impl MyApp {
     pub(super) fn advanced_window(&mut self, context: &egui::Context) {
         let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
         let mut is_open = self.show_advanced;
+        let mut save_result: Option<Result<(), String>> = None;
         
         egui::Window::new("⚙ Configuración avanzada")
             .open(&mut is_open)
@@ -123,8 +124,9 @@ impl MyApp {
             .default_pos(egui::pos2(40.0, 60.0))
             .show(context, |ui| {
                 ui.add_enabled_ui(!is_busy, |ui| {
-
-                    let new_directory = widgets::advanced_panel(ui, &mut self.advanced, &self.configuration.get_workspace_directory());
+                    let mut new_directory = None;
+                    
+                    save_result = widgets::advanced_panel(ui, &mut self.advanced, &self.configuration.get_workspace_directory(), &mut new_directory);
                     
                     if new_directory.is_some_and(|new_directory| self.set_workspace_directory(new_directory)) {
                         self.set_status(StatusMessage::Success("Carpeta de trabajo actualizada".to_string()));
@@ -132,7 +134,17 @@ impl MyApp {
                     
                 });
             });
-            
+
+        match save_result {
+            Some(Ok(())) => {
+                self.set_status(StatusMessage::Success("Cambios guardados.".to_string()))
+            }
+            Some(Err(e)) => self.set_status(StatusMessage::Error(format!(
+                "No se guardaron los cambios: {e}"
+            ))),
+            None => {}
+        }
+        
         self.show_advanced = is_open;
     }
     

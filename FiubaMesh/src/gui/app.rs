@@ -229,12 +229,6 @@ impl MyApp {
             return;
         }
 
-        if let Err(e) = self.advanced.domain_bounds() {
-            self.set_status(StatusMessage::Error(format!("Error: {}", e)));
-            return;
-        }
-
-
         let Some(layer_inputs) = self.generate_layer_inputs() else {
             return;
         };

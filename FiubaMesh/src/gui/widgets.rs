@@ -289,14 +289,13 @@ fn add_advanced_parameter_row(
     ui.end_row();
 }
 
-pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings, workspace_directory: &Path) -> Option<PathBuf> {
+pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings, workspace_directory: &Path, chosen_workspace: &mut Option<PathBuf>) -> Option<Result<(), String>> {
     let mut new_workspace = None;
-    
+
     egui::Grid::new("advanced_grid")
         .num_columns(2)
         .spacing([25.0, 8.0])
         .show(ui, |ui| {
-            
             
             add_label_with_text(ui, "Carpeta de salida:", Some("Carpeta donde se crea 'case_openfoam' (y en el futuro los casos autoguardados)."));
             
@@ -304,13 +303,12 @@ pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSetting
                 let text = workspace_directory.display().to_string();
                 
                 ui.label(text);
-                if ui.button("Cambiar...").clicked() {
+                if ui.button("Cambiar").clicked() {
                     new_workspace = FileDialog::new().pick_folder();
                 }
             });
             
             ui.end_row();
-            
             
             add_cores_number_to_advanced_panel(ui, advanced_settings);
 
@@ -330,14 +328,31 @@ pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSetting
 
             add_tbl_coverage_to_advanced_panel(ui, advanced_settings);
         });
-
-    if let Err(e) = advanced_settings.domain_bounds() {
-        ui.label(RichText::new(format!("⚠ {e}")).color(Color32::LIGHT_RED));
-    }
-
-    advanced_settings.sync_parameters();
     
-    new_workspace
+    *chosen_workspace = new_workspace;
+
+    advanced_settings.sanitize();    
+    
+    add_save_advanced_settings_button(ui, advanced_settings)
+}
+
+fn add_save_advanced_settings_button(ui: &mut Ui, advanced_settings: &mut AdvancedSettings) -> Option<Result<(), String>> {
+    ui.add_space(10.0);
+
+    ui.horizontal(|ui| { 
+        ui.add_space(200.0);
+        let text = RichText::new("Guardar cambios").size(15.0).color(Color32::WHITE).strong();
+
+        let btn = egui::Button::new(text)
+            .fill(Color32::from_rgb(28, 78, 138))
+            .min_size(egui::vec2(100.0, 30.0));
+
+        if ui.add(btn).clicked() {
+            Some(advanced_settings.save())
+        } else {
+            None
+        }
+    }).inner
 }
 
 fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
@@ -350,7 +365,7 @@ fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut
              Con 1 se ejecuta snappyHexMesh en serie, sin decomposePar."
         )),
         |ui| {
-            ui.add(egui::Slider::new(&mut advanced_settings.cores, 1..=max_cores));
+            ui.add(egui::Slider::new(&mut advanced_settings.cores_draft, 1..=max_cores));
         },
     );
 }
@@ -395,7 +410,7 @@ fn add_max_domain_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut A
 
 fn add_high_definition_config_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(ui, "Malla de alta definición:", None, |ui| {
-        ui.checkbox(&mut advanced_settings.high_quality_mesh, "Activar");
+        ui.checkbox(&mut advanced_settings.high_quality_mesh_draft, "Activar");
     });
 }
 

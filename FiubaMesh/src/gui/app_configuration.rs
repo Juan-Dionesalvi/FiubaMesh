@@ -1,3 +1,4 @@
+use crate::gui::parameters::Parameters;
 use crate::gui::advanced_settings::AdvancedSettings;
 use std::path::PathBuf;
 use std::fs;
@@ -9,6 +10,8 @@ use directories::ProjectDirs;
 pub struct AppConfiguration {
     pub workspace_directory: Option<PathBuf>,
     pub advanced_settings: Option<AdvancedSettings>,
+    pub parameters: Option<Parameters>,
+    pub path_stl: Option<String>,
 }
 
 impl AppConfiguration {
@@ -60,6 +63,20 @@ impl AppConfiguration {
         match &self.advanced_settings {
             Some(settings) => settings.clone(),
             None => AdvancedSettings::default(),
+        }
+    }
+    
+    pub fn get_parameters(&self) -> Parameters {
+        match &self.parameters {
+            Some(params) => params.clone(),
+            None => Parameters::default(),
+        }
+    }
+    
+    pub fn get_path_stl(&self) -> String {
+        match &self.path_stl {
+            Some(path) => path.clone(),
+            None => String::new(),
         }
     }
 }

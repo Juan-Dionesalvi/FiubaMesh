@@ -252,8 +252,6 @@ pub fn buttons_action(ui: &mut Ui, is_busy: bool, case_ready: bool) -> Option<Ac
     ui.horizontal(|ui| {
         add_file_generation_button(ui, &mut action, is_busy);
 
-        ui.add_space(15.0);
-
         add_mesh_button(ui, &mut action, case_ready);
 
         add_paraview_button(ui, &mut action, is_busy);

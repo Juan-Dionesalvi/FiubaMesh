@@ -97,8 +97,8 @@ impl MyApp {
             status_at: Instant::now(),
             receiver,
             sender,
-            path_stl: String::new(),
-            parameters: Parameters::default(),
+            path_stl: configuration.get_path_stl(),
+            parameters: configuration.get_parameters(),
             show_debug: false,
             history: Vec::new(),
             stop_flag: Arc::new(AtomicBool::new(false)),
@@ -147,7 +147,7 @@ impl MyApp {
                 }
                 Message::MeshingFinished => {
                     self.state = AppState::Configuration;
-                    self.set_status(StatusMessage::Success("✅ Proceso finalizado con éxito.".to_string()));
+                    self.set_status(StatusMessage::Success("Proceso finalizado con éxito.".to_string()));
                 }
                 Message::Error(text) => {
                     self.state = AppState::Configuration;
@@ -274,6 +274,11 @@ impl MyApp {
 
         match result {
             Ok(()) => {
+                self.configuration.parameters = Some(self.parameters.clone());
+                self.configuration.path_stl = Some(self.path_stl.clone());
+                
+                let _ = self.configuration.save_configuration();
+                
                 self.state = AppState::Processing;
                 self.set_status(StatusMessage::Info("Iniciando...".to_string()));
             }

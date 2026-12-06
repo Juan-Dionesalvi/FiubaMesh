@@ -23,9 +23,11 @@ impl MyApp {
             widgets::stl_selector(ui, &mut self.path_stl);
             ui.add_space(10.0);
             widgets::selector_mode(ui, &mut self.parameters.mode);
+            
             if self.parameters.mode == ParamMode::Manual {
                 widgets::selector_thickness(ui, &mut self.parameters.thickness);
             }
+            
             widgets::panel_parameters(ui, &mut self.parameters);
             ui.add_space(20.0);
 
@@ -35,6 +37,7 @@ impl MyApp {
                 Some(Action::OpenParaview) => self.open_paraview(),
                 None => {}
             }
+            
             if let Some(folder) = widgets::batch_button(ui) {
                 self.start_batch_meshing(folder);
             }

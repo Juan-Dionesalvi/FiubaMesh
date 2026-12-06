@@ -38,7 +38,7 @@ fn execute_openfoam_command(command: &str, dir_case: &Path, log_name: &str) -> R
     }
 }
 
-fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
+pub fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
     
     for entry in fs::read_dir(dir_case)? {
         let entry = entry?;
@@ -55,7 +55,7 @@ fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
     Ok(())
 }
 
-pub fn verify_openfoam_environment() -> Result<(), RunnerError> {
+fn verify_openfoam_environment() -> Result<(), RunnerError> {
     let instruction = "source /opt/openfoam14/etc/bashrc && echo $WM_PROJECT_VERSION";
     
     let output = Command::new("bash")

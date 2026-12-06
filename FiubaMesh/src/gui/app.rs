@@ -3,6 +3,7 @@ use crate::gui::app_configuration::AppConfiguration;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Instant;
+use crate::foam::runner::clean_processors_directories;
 
 use eframe::egui;
 
@@ -75,7 +76,9 @@ impl MyApp {
     pub fn new() -> Self {
         let configuration = AppConfiguration::load_configuration();
         
-        let current_case_directory = configuration.get_workspace_directory().join("case_openfoam");
+        let current_case_directory = configuration.get_last_case_directory();
+        
+        println!("{}", current_case_directory.display().to_string());
         
         let is_case_ready = threads::case_generated(&current_case_directory);
         
@@ -160,6 +163,8 @@ impl MyApp {
                     self.history.clear();
                 }
                 Message::Stopped => {
+                    let _ = clean_processors_directories(&self.current_case_directory);
+                    
                     self.state = AppState::Configuration;
                     self.set_status(StatusMessage::Info(
                         "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
@@ -222,31 +227,36 @@ impl MyApp {
         }
     }
     
+    fn get_max_case_number(workspace_directory: PathBuf) -> std::option::Option<u32> {
+        let entries = match fs::read_dir(workspace_directory) {
+            Ok(result) => result,
+            Err(_) => return None,
+        };
+        
+        let prefix = "case_openfoam_";
+        
+        entries.filter_map(|entry| entry.ok())
+            .filter(|entry| entry.path().is_dir())
+            .filter_map(|entry| {
+                let file_name = entry.file_name();
+                let name = file_name.to_str()?;
+                
+                name.strip_prefix(prefix)?.parse::<u32>().ok()
+            }).max()
+    }
+    
     fn update_current_case_directory(&mut self) {
         if !self.advanced.overwrite_cases {
-            let entries = match fs::read_dir(self.configuration.get_workspace_directory()) {
-                Ok(result) => result,
-                Err(_) => return,
+            let workspace_directory = self.configuration.get_workspace_directory();
+            
+            let max_case_number = Self::get_max_case_number(workspace_directory.clone());
+            
+            let workspace = workspace_directory.display().to_string();
+            
+            self.current_case_directory = match max_case_number {
+                Some(number) => PathBuf::from(format!("{workspace}/case_openfoam_{:02}", (number + 1))),
+                None => PathBuf::from(format!("{workspace}/case_openfoam_00")),
             };
-            
-            let workspace = self.configuration.get_workspace_directory().display().to_string();
-            let prefix = "case_openfoam_";
-            
-            let max_entry_number = entries.filter_map(|entry| entry.ok())
-                .filter(|entry| entry.path().is_dir())
-                .filter_map(|entry| {
-                    let file_name = entry.file_name();
-                    let name = file_name.to_str()?;
-                    
-                    name.strip_prefix(prefix)?.parse::<u32>().ok()
-                }).max();
-            
-            self.current_case_directory = match max_entry_number {
-                Some(number) => PathBuf::from(format!("{workspace}/{prefix}{:02}", (number + 1))),
-                None => PathBuf::from(format!("{workspace}/{prefix}00")),
-            };
-            
-            println!("{}", self.current_case_directory.display().to_string());
         }
     }
 
@@ -276,6 +286,7 @@ impl MyApp {
             Ok(()) => {
                 self.configuration.parameters = Some(self.parameters.clone());
                 self.configuration.path_stl = Some(self.path_stl.clone());
+                self.configuration.last_case_directory = Some(self.current_case_directory.clone());
                 
                 let _ = self.configuration.save_configuration();
                 

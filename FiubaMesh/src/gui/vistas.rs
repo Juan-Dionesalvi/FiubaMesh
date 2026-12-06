@@ -52,7 +52,7 @@ impl MyApp {
                     busy_indicator(ui, self.status.text());
                     ui.add_space(10.0);
 
-                    let stop_button = egui::Button::new("⏹ STOP").fill(COLOR_STOP);
+                    let stop_button = egui::Button::new("⏹  ABORTAR").fill(COLOR_STOP);
                     if ui.add(stop_button).clicked() {
                         self.stop_meshing();
                     }
@@ -141,7 +141,7 @@ impl MyApp {
         match save_result {
             Some(Ok(())) => {
                 self.configuration.advanced_settings = Some(self.advanced.clone());
-                // Fix this later, dont ignore the result
+                
                 let _ = self.configuration.save_configuration();
                 
                 self.set_status(StatusMessage::Success("Cambios guardados.".to_string()))

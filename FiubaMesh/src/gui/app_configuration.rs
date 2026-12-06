@@ -12,6 +12,7 @@ pub struct AppConfiguration {
     pub advanced_settings: Option<AdvancedSettings>,
     pub parameters: Option<Parameters>,
     pub path_stl: Option<String>,
+    pub last_case_directory: Option<PathBuf>
 }
 
 impl AppConfiguration {
@@ -55,7 +56,7 @@ impl AppConfiguration {
     pub fn get_workspace_directory(&self) -> PathBuf {
         match &self.workspace_directory {
             Some(directory) => directory.to_path_buf(),
-            None => "./case_openfoam".into(),
+            None => ".".into(),
         }
     }
     
@@ -77,6 +78,13 @@ impl AppConfiguration {
         match &self.path_stl {
             Some(path) => path.clone(),
             None => String::new(),
+        }
+    }
+    
+    pub fn get_last_case_directory(&self) -> PathBuf {
+        match &self.last_case_directory {
+            Some(path) => path.clone(),
+            None => self.get_workspace_directory().join("/case_openfoam"),
         }
     }
 }

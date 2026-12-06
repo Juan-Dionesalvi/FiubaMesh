@@ -129,11 +129,6 @@ impl MyApp {
             return;
         }
 
-        if let Err(e) = self.advanced.domain_bounds() {
-            self.set_status(StatusMessage::Error(format!("Error: {}", e)));
-            return;
-        }
-
         let p = &self.parameters;
         let layer_inputs = match p.mode {
             ParamMode::Manual => {

@@ -232,7 +232,7 @@ impl MyApp {
         let Some(layer_inputs) = self.generate_layer_inputs() else {
             return;
         };
-        
+
         let result = threads::start_config(
             self.current_case_directory.clone(),
             self.sender.clone(),

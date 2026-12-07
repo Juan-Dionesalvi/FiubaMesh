@@ -278,6 +278,19 @@ pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
     None
 }
 
+pub fn case_button(ui: &mut egui::Ui) -> Option<PathBuf> {
+    let button = Button::new("Mallar caso específico")
+        .fill(Color32::from_rgb(43, 151, 115));
+
+    let response = ui.add(button).on_hover_text("Selecciona la carpeta de un caso de OpenFOAM ya configurado y ejecuta el mallado");
+    
+    if response.clicked() {
+        return rfd::FileDialog::new().pick_folder();
+    }
+    
+    None
+}
+
 /// ------------------------------------------------------------------------------
 ///                           Advanced parameters
 /// ------------------------------------------------------------------------------

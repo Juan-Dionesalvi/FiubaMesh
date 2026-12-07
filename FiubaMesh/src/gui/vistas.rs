@@ -35,14 +35,20 @@ impl MyApp {
             let can_generate = matches!(self.geometry, GeometryState::Ready(_));
             match widgets::buttons_action(ui, is_busy, can_generate, threads::case_generated(&self.current_case_directory)) {
                 Some(Action::Generate) => self.generate_case(),
-                Some(Action::Mesh) => self.start_meshing(),
+                Some(Action::Mesh) => self.start_meshing_in_current_case_directory(),
                 Some(Action::OpenParaview) => self.open_paraview(),
                 None => {}
             }
 
-            if let Some(folder) = widgets::batch_button(ui) {
-                self.start_batch_meshing(folder);
-            }
+            ui.horizontal(|ui| {
+                if let Some(folder) = widgets::case_button(ui) {
+                    self.start_meshing_in_directory(folder);
+                }
+                if let Some(folder) = widgets::batch_button(ui) {
+                    self.start_batch_meshing(folder);
+                }
+            });
+            
         });
         self.status_bar(ui);
     }
@@ -79,7 +85,7 @@ impl MyApp {
 
         ui.horizontal(|ui| {
             if ui.button("▶ Sí, ejecutar OpenFOAM").clicked() {
-                self.start_meshing();
+                self.start_meshing_in_current_case_directory();
             }
 
             if ui.button("No, volver").clicked() {

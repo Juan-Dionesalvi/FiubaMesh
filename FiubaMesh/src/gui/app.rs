@@ -1,5 +1,5 @@
 use crate::gui::app_configuration::AppConfiguration;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Instant;
 
@@ -306,11 +306,36 @@ impl MyApp {
         }
     }
 
+    fn is_valid_case(case_directory: &Path) -> bool {
+        let system = case_directory.join("system");
+        ["controlDict", "blockMeshDict", "snappyHexMeshDict"]
+            .iter()
+            .all(|name| system.join(name).is_file())
+    }
+
+    fn set_invalid_case_status(&mut self, case_directory: &Path) {
+        self.set_status(StatusMessage::Error(format!(
+            "Error: '{}' no parece un caso de OpenFOAM válido (faltan archivos en 'system').",
+            case_directory.display()
+        )));
+    }
+
+    pub(super) fn start_meshing_in_current_case_directory(&mut self) {
+        self.start_meshing_in_directory(self.current_case_directory.clone());
+    }
+
+
     // Starts meshing the generated case. Goes to Meshing, or back to Configuration if the thread could not start
-    pub(super) fn start_meshing(&mut self) {
+    pub(super) fn start_meshing_in_directory(&mut self, case_directory: PathBuf) {
+        if !Self::is_valid_case(&case_directory) {
+            self.set_invalid_case_status(&case_directory);
+            return
+        }
+
         self.stop_flag.store(false, Ordering::SeqCst);
-        
-        match threads::start_meshing(self.sender.clone(), self.current_case_directory.clone(), self.stop_flag.clone()) {
+
+
+        match threads::start_meshing(self.sender.clone(), case_directory, self.stop_flag.clone()) {
             Ok(()) => {
                 self.state = AppState::Meshing;
                 self.set_status(StatusMessage::Info(

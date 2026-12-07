@@ -7,7 +7,7 @@ use eframe::egui;
 
 use super::advanced_settings::AdvancedSettings;
 use super::parameters::{ParamMode, Parameters, Thickness};
-use super::threads::{self, LayerInputs, Message};
+use super::threads::{self, LayerInputs, Message, LoadedStl};
 use crate::foam::runner::open_paraview;
 use crate::foam::runner::stop_meshing;
 use crate::gui::threads::MeshOptions;
@@ -28,6 +28,13 @@ impl StatusMessage {
             StatusMessage::Info(t) | StatusMessage::Success(t) | StatusMessage::Error(t) => t,
         }
     }
+}
+
+pub(super) enum GeometryState {
+    None,
+    Loading,
+    Ready(Arc<LoadedStl>),
+    Failed(String),
 }
 
 // Stage of the app: Configuration (input form), Processing (generating the case files),
@@ -67,6 +74,8 @@ pub struct MyApp {
     pub(super) show_advanced: bool,
     pub(super) advanced: AdvancedSettings,
 
+    pub(super) geometry: GeometryState,
+    geometry_request: u64,
 }
 
 // Reads every pending message from the threads and updates the state of the app (once per frame)
@@ -103,6 +112,9 @@ impl MyApp {
             stop_flag: Arc::new(AtomicBool::new(false)),
             show_advanced: false,
             advanced: AdvancedSettings::default(),
+            geometry: GeometryState::None,
+            geometry_request: 0,
+
         }
     }
     
@@ -164,6 +176,21 @@ impl MyApp {
                         "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
                     ));
                 }
+                Message::StlLoaded { request, result } => {
+                    if request == self.geometry_request {
+                        match result {
+                            Ok(loaded) => {
+                                self.history.push("--- Reporte de carga del STL ---".to_string());
+                                self.history.extend(loaded.load_lines.iter().cloned());
+                                self.geometry = GeometryState::Ready(Arc::new(loaded));
+                            }
+                            Err(e) => {
+                                self.geometry = GeometryState::Failed(e.clone());
+                                self.set_status(StatusMessage::Error(e));
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -224,10 +251,22 @@ impl MyApp {
     // Starts generating the case files from the STL, the layer parameters and the advanced options
     // Shows an error instead if there is no STL or the domain is invalid
     pub(super) fn generate_case(&mut self) {
-        if self.path_stl.is_empty() {
-            self.set_status(StatusMessage::Error("Error: Debes seleccionar un archivo STL.".to_string()));
-            return;
-        }
+        let loaded = match &self.geometry {
+            GeometryState::Ready(l) => l.clone(),
+            GeometryState::Loading => {
+                self.set_status(StatusMessage::Info("Analizando el STL, esperá un momento...".to_string()));
+                return;
+            }
+            GeometryState::Failed(e) => {
+                let msg = format!("Error: el STL no se pudo leer ({e}).");
+                self.set_status(StatusMessage::Error(msg));
+                return;
+            }
+            GeometryState::None => {
+                self.set_status(StatusMessage::Error("Error: Debes seleccionar un archivo STL.".to_string()));
+                return;
+            }
+        };
 
         let Some(layer_inputs) = self.generate_layer_inputs() else {
             return;
@@ -237,6 +276,7 @@ impl MyApp {
             self.current_case_directory.clone(),
             self.sender.clone(),
             PathBuf::from(&self.path_stl),
+            loaded,
             layer_inputs,
             self.mesh_options(),
         );
@@ -321,6 +361,20 @@ impl MyApp {
         self.status = status;
         self.status_at = Instant::now();
     }
+
+    pub(super) fn load_geometry(&mut self) {
+        self.geometry_request += 1;
+        self.geometry = GeometryState::Loading;
+        let result = threads::start_stl_load(
+            self.sender.clone(),
+            self.geometry_request,
+            PathBuf::from(&self.path_stl),
+        );
+        if let Err(e) = result {
+            self.geometry = GeometryState::Failed(e.clone());
+            self.set_status(StatusMessage::Error(e));
+        }
+    }
 }
 
 // Runs every frame: reads messages, paints the background, shows the screen of the current stage and the floating windows
@@ -362,7 +416,9 @@ impl eframe::App for MyApp {
         }
 
         self.toast(ui.ctx());
-        if matches!(self.state, AppState::Processing | AppState::Meshing) {
+        if matches!(self.state, AppState::Processing | AppState::Meshing)
+            || matches!(self.geometry, GeometryState::Loading)
+        {
             ui.ctx().request_repaint();
         }
     }

@@ -18,6 +18,20 @@ use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+pub const CASE_FOLDER: &str = "./case_openfoam";
+
+pub struct LoadedStl {
+    pub surface_mesh: SurfaceMesh,
+    pub geometry_report: GeometryReport,
+    pub load_lines: Vec<String>,
+}
+
+impl std::fmt::Debug for LoadedStl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LoadedStl")
+    }
+}
+
 pub enum LayerInputs {
     Manual {
         initial_thickness: Option<f64>,
@@ -56,6 +70,8 @@ pub enum Message {
     Clear,
     // Process interrupted by user
     Stopped,
+    // The STL finished loading. `request` identifies which load it answers
+    StlLoaded { request: u64, result: Result<LoadedStl, String> },
 }
 // Advanced settings chosen by the user. None means automatic
 pub struct MeshOptions {
@@ -69,45 +85,54 @@ pub struct MeshOptions {
     pub tbl_coverage: Option<f64>,
 }
 
+// Starts a thread that parses the STL and builds its geometry report
+// Sends StlLoaded when done. Returns Err only if the thread could not be started
+pub fn start_stl_load(
+    sender: Sender<Message>,
+    request: u64,
+    stl_path: PathBuf,
+) -> Result<(), String> {
+    start_thread("stl_load", move || {
+        let load = || -> Result<LoadedStl, String> {
+            let (surface_mesh, topology, load_report) =
+                parse_stl(&stl_path).map_err(|e| format!("Error en parse_stl: {:?}", e))?;
+            let geometry_report = create_geometry_report(&surface_mesh, &topology)
+                .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
+            Ok(LoadedStl {
+                surface_mesh,
+                geometry_report,
+                load_lines: load_report_lines(load_report),
+            })
+        };
+        send_final(&sender, Message::StlLoaded { request, result: load() });
+    })
+}
+
 // Starts a thread that parses the STL, computes the mesher parameters and writes the OpenFOAM case files
 // Sends CaseReady when done or Error if something fails. Returns Err only if the thread could not be started
 pub fn start_config(
     case_directory: PathBuf,
     sender: Sender<Message>,
     stl_path: PathBuf,
+    loaded: Arc<LoadedStl>,
     layer_inputs: LayerInputs,
     options: MeshOptions,
 ) -> Result<(), String> {
     start_thread("config", move || {
         let prepare = || -> Result<(), String> {
-            send(&sender, Message::Progress("Parseando STL...".to_string()))?;
-            let (surface_mesh, topology, load_report) =
-                parse_stl(&stl_path).map_err(|e| format!("Error en parse_stl: {:?}", e))?;
 
-            send_load_report(&sender, load_report);
-
-            send(
-                &sender,
-                Message::Progress("Calculando parámetros...".to_string()),
-            )?;
-            let geometry_report = create_geometry_report(&surface_mesh, &topology)
-                .map_err(|e| format!("Error en geometry_report: {:?}", e))?;
-
-            let mesher_params = get_mesher_params(&geometry_report, layer_inputs, &options)
-                .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
+            send(&sender, Message::Progress("Calculando parámetros...".to_string()))?;
+            let mesher_params =
+                get_mesher_params(&loaded.geometry_report, layer_inputs, &options)
+                    .map_err(|e| format!("Error en MesherParams: {:?}", e))?;
 
             send(
                 &sender,
                 Message::Progress("Escribiendo el caso de OpenFOAM...".to_string()),
             )?;
+
             let out_dir = PathBuf::from(case_directory);
-            write_case(
-                &mesher_params,
-                &stl_path,
-                &out_dir,
-                &surface_mesh,
-                options.cores,
-            )
+            write_case(&mesher_params, &stl_path, &out_dir, &loaded.surface_mesh, options.cores)
             .map_err(|e| format!("Error escribiendo el caso: {:?}", e))?;
 
             Ok(())

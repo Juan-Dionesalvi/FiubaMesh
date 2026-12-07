@@ -48,6 +48,7 @@ pub(super) enum AppState {
     Processing,
     MeshingApproved,
     Meshing,
+    FinishedMeshing,
 }
 
 // Data of the whole window. The views in vistas.rs read it and the methods below change it
@@ -86,8 +87,6 @@ impl MyApp {
         let configuration = AppConfiguration::load_configuration();
         
         let current_case_directory = configuration.get_last_case_directory();
-        
-        println!("{}", current_case_directory.display().to_string());
         
         let is_case_ready = threads::case_generated(&current_case_directory);
         
@@ -160,8 +159,7 @@ impl MyApp {
                     self.set_status(StatusMessage::None);
                 }
                 Message::MeshingFinished => {
-                    self.state = AppState::Configuration;
-                    self.set_status(StatusMessage::Success("Proceso finalizado con éxito.".to_string()));
+                    self.state = AppState::FinishedMeshing;
                 }
                 Message::Error(text) => {
                     self.state = AppState::Configuration;
@@ -271,7 +269,7 @@ impl MyApp {
             }).max()
     }
     
-    fn update_current_case_directory(&mut self) {
+    pub(super) fn update_current_case_directory(&mut self) {
         if !self.advanced.overwrite_cases {
             let workspace_directory = self.configuration.get_workspace_directory();
             
@@ -431,6 +429,12 @@ impl MyApp {
         self.status = status;
         self.status_at = Instant::now();
     }
+    
+    pub fn check_stl_parsing(&mut self) {
+        if self.path_stl.len() != 0 {
+            self.load_geometry();
+        }
+    }
 
     pub(super) fn load_geometry(&mut self) {
         self.geometry_request += 1;
@@ -474,6 +478,7 @@ impl eframe::App for MyApp {
                     }
                     AppState::MeshingApproved => self.confirmation_view(ui),
                     AppState::SetupWorkspace => self.setup_workspace_view(ui),
+                    AppState::FinishedMeshing => self.save_view(ui),
                 });
         });
 

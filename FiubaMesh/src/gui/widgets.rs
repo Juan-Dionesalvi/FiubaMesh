@@ -231,7 +231,7 @@ fn add_file_generation_button(ui: &mut Ui, action: &mut Option<Action>, is_busy:
 }
 
 fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, case_ready: bool) {
-    let button_mesh = Button::new("▶ Ejecutar Mallado").fill(Color32::from_rgb(43, 151, 115));
+    let button_mesh = Button::new("▶ Mallar Última Carpeta de Caso").fill(Color32::from_rgb(43, 151, 115));
     if ui
         .add_enabled(case_ready, button_mesh)
         .on_disabled_hover_text(
@@ -277,7 +277,7 @@ pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
 }
 
 pub fn case_button(ui: &mut egui::Ui) -> Option<PathBuf> {
-    let button = Button::new("Mallar caso específico")
+    let button = Button::new("▶ Mallar caso específico")
         .fill(Color32::from_rgb(43, 151, 115));
 
     let response = ui.add(button).on_hover_text("Selecciona la carpeta de un caso de OpenFOAM ya configurado y ejecuta el mallado");

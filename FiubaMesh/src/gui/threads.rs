@@ -18,8 +18,6 @@ use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const CASE_FOLDER: &str = "./case_openfoam";
-
 pub struct LoadedStl {
     pub surface_mesh: SurfaceMesh,
     pub geometry_report: GeometryReport,

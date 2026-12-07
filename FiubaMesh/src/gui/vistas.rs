@@ -1,3 +1,4 @@
+use std::fs;
 use eframe::egui::{self, Color32};
 
 use super::app::{AppState, MyApp, StatusMessage, GeometryState};
@@ -95,6 +96,37 @@ impl MyApp {
                 self.set_status(StatusMessage::Info(
                     "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
                 ));
+            }
+        });
+    }
+
+    pub(super) fn save_view(&mut self, ui: &mut egui::Ui) {
+        ui.heading("El Mallado Finalizó Exitosamente");
+        ui.add_space(10.0);
+        ui.label("¿Deseas guardar el resultado?");
+
+        ui.horizontal(|ui| {
+            if ui.button("📂 Guardar Como").clicked() {
+                if let Some(new_path) = rfd::FileDialog::new()
+                    .set_title("Guardar Como")
+                    .set_file_name("case_openfoam")
+                    .save_file()
+                {
+                    match fs::rename(&self.current_case_directory, &new_path) {
+                        Ok(_) => {
+                            self.update_current_case_directory();
+                            self.state = AppState::Configuration;
+                            self.set_status(StatusMessage::Success("Caso guardado con éxito.".to_string()));
+                        }
+                        Err(error) => {
+                            self.set_status(StatusMessage::Error(format!("Error: No fue posible guardar el caso: {error}")));
+                        }
+                    }
+                }
+            }
+
+            if ui.button("No, volver").clicked() {
+                self.state = AppState::Configuration;
             }
         });
     }

@@ -52,7 +52,9 @@ pub fn title(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) {
 ///                         Selectors
 /// ------------------------------------------------------------------------------
 
-pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) {
+
+pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) -> bool{
+    let mut changed = false;
     let stl_text = RichText::new("Seleccionar STL")
         .size(18.0)
         .color(Color32::WHITE)
@@ -64,6 +66,7 @@ pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) {
             && let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file()
         {
             *path_stl = ruta.display().to_string();
+            changed = true;
         }
         
         ui.label(if path_stl.is_empty() {
@@ -72,6 +75,7 @@ pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) {
             path_stl.as_str()
         });
     });
+    changed
 }
 
 pub fn selector_mode(ui: &mut Ui, mode: &mut ParamMode) {
@@ -246,11 +250,11 @@ fn add_paraview_button(ui: &mut Ui, action: &mut Option<Action>, is_busy: bool) 
     }
 }
 
-pub fn buttons_action(ui: &mut Ui, is_busy: bool, case_ready: bool) -> Option<Action> {
+pub fn buttons_action(ui: &mut Ui, is_busy: bool, can_generate: bool, case_ready: bool) -> Option<Action> {
     let mut action = None;
 
     ui.horizontal(|ui| {
-        add_file_generation_button(ui, &mut action, is_busy);
+        add_file_generation_button(ui, &mut action, is_busy || !can_generate);
 
         add_mesh_button(ui, &mut action, case_ready);
 
@@ -269,6 +273,19 @@ pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
     if response.clicked() {
         return rfd::FileDialog::new().pick_folder();
     }
+    None
+}
+
+pub fn case_button(ui: &mut egui::Ui) -> Option<PathBuf> {
+    let button = Button::new("Mallar caso específico")
+        .fill(Color32::from_rgb(43, 151, 115));
+
+    let response = ui.add(button).on_hover_text("Selecciona la carpeta de un caso de OpenFOAM ya configurado y ejecuta el mallado");
+    
+    if response.clicked() {
+        return rfd::FileDialog::new().pick_folder();
+    }
+    
     None
 }
 
@@ -451,7 +468,7 @@ fn add_refined_cell_size_to_advanced_panel(ui: &mut egui::Ui, advanced_settings:
 fn add_tbl_coverage_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(
         ui,
-        "Covertura de capa turbulenta (%):",
+        "Cobertura de capa turbulenta (%):",
         Some("Porcentaje a cubrir de la capa turbulenta."),
         |ui| add_text_field(ui, &mut advanced_settings.tbl_coverage_str, "automático"),
     );

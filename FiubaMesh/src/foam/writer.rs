@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use crate::engine::mesher_params::MesherParams;
 use crate::foam::control_dict::generar_control_dict;
+use crate::foam::stl_store;
 use crate::mesh::SurfaceMesh;
 use super::block_mesh_dict::generar_block_mesh_dict;
 use super::surface_feat_dict::generar_surface_features_dict;
@@ -61,12 +62,8 @@ pub fn write_case(
     let dirs = create_case_structure(out_dir)?;
 
     let archivo_destino = dirs.tri_surface.join(stl_os_str);
-    let destino_str = archivo_destino.to_str().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "Ruta de archivo no válida para UTF-8")
-    })?;
-
-    StlWriter::create_stl_ascii(mesh, destino_str)
-        .map_err(|e| io::Error::other(e.to_string()))?;
+    
+    stl_store::store_stl(mesh,  &archivo_destino)?;
 
     write_dicts(params, &stl_filename, &dirs.system,cores)?;
 

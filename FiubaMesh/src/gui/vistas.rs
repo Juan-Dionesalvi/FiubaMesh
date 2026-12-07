@@ -1,6 +1,6 @@
 use eframe::egui::{self, Color32};
 
-use super::app::{AppState, MyApp, StatusMessage};
+use super::app::{AppState, MyApp, StatusMessage, GeometryState};
 use super::parameters::ParamMode;
 use super::threads;
 use super::widgets::{self, Action};
@@ -20,8 +20,11 @@ impl MyApp {
         ui.separator();
 
         ui.add_enabled_ui(!is_busy, |ui| {
-            widgets::stl_selector(ui, &mut self.path_stl);
+            if widgets::stl_selector(ui, &mut self.path_stl) {
+                self.load_geometry();
+            }
             ui.add_space(10.0);
+            
             widgets::selector_mode(ui, &mut self.parameters.mode);
             
             if self.parameters.mode == ParamMode::Manual {
@@ -31,16 +34,23 @@ impl MyApp {
             widgets::panel_parameters(ui, &mut self.parameters);
             ui.add_space(20.0);
 
-            match widgets::buttons_action(ui, is_busy, threads::case_generated(&self.current_case_directory)) {
+            let can_generate = matches!(self.geometry, GeometryState::Ready(_));
+            match widgets::buttons_action(ui, is_busy, can_generate, threads::case_generated(&self.current_case_directory)) {
                 Some(Action::Generate) => self.generate_case(),
-                Some(Action::Mesh) => self.start_meshing(),
+                Some(Action::Mesh) => self.start_meshing_in_current_case_directory(),
                 Some(Action::OpenParaview) => self.open_paraview(),
                 None => {}
             }
+
+            ui.horizontal(|ui| {
+                if let Some(folder) = widgets::case_button(ui) {
+                    self.start_meshing_in_directory(folder);
+                }
+                if let Some(folder) = widgets::batch_button(ui) {
+                    self.start_batch_meshing(folder);
+                }
+            });
             
-            if let Some(folder) = widgets::batch_button(ui) {
-                self.start_batch_meshing(folder);
-            }
         });
         self.status_bar(ui);
     }
@@ -63,6 +73,10 @@ impl MyApp {
             }
             _ => {}
         }
+
+        if matches!(self.geometry, GeometryState::Loading) {
+            ui.horizontal(|ui| busy_indicator(ui, "Analizando STL..."));
+        }
     }
 
     pub(super) fn confirmation_view(&mut self, ui: &mut egui::Ui) {
@@ -73,7 +87,7 @@ impl MyApp {
 
         ui.horizontal(|ui| {
             if ui.button("▶ Sí, ejecutar OpenFOAM").clicked() {
-                self.start_meshing();
+                self.start_meshing_in_current_case_directory();
             }
 
             if ui.button("No, volver").clicked() {

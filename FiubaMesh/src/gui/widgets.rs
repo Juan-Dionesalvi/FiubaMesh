@@ -448,7 +448,7 @@ fn add_refined_cell_size_to_advanced_panel(ui: &mut egui::Ui, advanced_settings:
 fn add_tbl_coverage_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(
         ui,
-        "Covertura de capa turbulenta (%):",
+        "Cobertura de capa turbulenta (%):",
         Some("Porcentaje a cubrir de la capa turbulenta."),
         |ui| add_text_field(ui, &mut advanced_settings.tbl_coverage_str, "automático"),
     );

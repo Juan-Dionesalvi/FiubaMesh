@@ -88,15 +88,17 @@ fn find_paraview() -> Option<String> {
 }
 
 pub fn open_paraview(dir_case: &Path) -> Result<(), RunnerError> {
-    File::create(dir_case.join("malla.foam")).map_err(RunnerError::CannotCreateFoamFile)?;
+    let foam_created = File::create(dir_case.join("malla.foam")).is_ok();
 
     let paraview = find_paraview().ok_or(RunnerError::ParaviewNotFound)?;
 
-    Command::new(paraview)
-        .arg("malla.foam")
-        .current_dir(dir_case)
-        .spawn()
-        .map_err(RunnerError::CannotLaunchParaview)?;
+    let mut cmd = Command::new(paraview);
+
+    if foam_created {
+        cmd.arg("malla.foam").current_dir(dir_case);
+    }
+
+    cmd.spawn().map_err(RunnerError::CannotLaunchParaview)?;
 
     Ok(())
 }

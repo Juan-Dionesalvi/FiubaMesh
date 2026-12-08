@@ -20,3 +20,4 @@ pub use welder::Welder;
 pub use orientation_corrector::OrientationCorrector;
 pub use load_report::LoadReport;
 pub use stl_writer::StlWriter;
+pub use stl_parser::StlParser;

@@ -1,6 +1,7 @@
 pub mod writer;
 pub mod runner;
 pub mod runner_errors;
+pub mod queue;
 mod stl_store;
 mod block_mesh_dict;
 mod hex_mesh_dict;

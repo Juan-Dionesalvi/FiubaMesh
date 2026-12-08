@@ -9,17 +9,16 @@ use crate::engine::user_inputs::UserInputs;
 use crate::foam::runner::run_case;
 use crate::foam::runner_errors::RunnerError;
 use crate::foam::writer::write_case;
+use crate::foam::queue;
 use crate::generic_error::GenericError;
 use crate::mesh::stl_parser::StlParser;
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
-use crate::meshing_queue::queue;
 use crate::run_report::case_report_writer::CaseReportWriter;
-use crate::run_report::{CheckMeshReport, SnappyReport, check_mesh_report};
+use crate::run_report::{CheckMeshReport, SnappyReport};
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const CASE_FOLDER: &str = "./case_openfoam";
 
 pub struct LoadedStl {
     pub surface_mesh: SurfaceMesh,

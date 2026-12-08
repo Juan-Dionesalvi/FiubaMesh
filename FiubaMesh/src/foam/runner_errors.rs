@@ -20,11 +20,11 @@ pub enum RunnerError {
     
     InvalidDecomposeParDict(PathBuf),
     
-    CannotCreateFoamFile(io::Error),
-    
     ParaviewNotFound,
 
     CannotLaunchParaview(io::Error),
+
+    MissingDictionary(String)
 }
 
 
@@ -35,13 +35,13 @@ impl fmt::Display for RunnerError {
                 write!(f, "Error de entrada/salida: {}", e)
             }
             RunnerError::CommandFailed(command) => {
-                write!(f, "Falló la ejecución de {}", command)
+                write!(f, "Falló la ejecución del comando {}", command)
             }
             RunnerError::StoppedByUser => {
                 write!(f, "Mallado detenido por el usuario")
             }
             RunnerError::OpenFoamNotFound => {
-                write!(f, "No se detectó OpenFOAM. Verifique la instalación en /opt/openfoam14.")
+                write!(f, "No se detectó OpenFOAM, por favor indique donde se encuentra en la configuración avanzada")
             }
             RunnerError::UnsupportedOpenFoamVersion(found) => {
                 write!(f, "Se esperaba OpenFOAM versión 14, pero se encontró: '{}'.", found)
@@ -56,14 +56,14 @@ impl fmt::Display for RunnerError {
             RunnerError::InvalidDecomposeParDict(path) => {
                 write!(f, "No se pudo leer numberOfSubdomains en {}", path.display())
             }
-            RunnerError::CannotCreateFoamFile(e) => {
-                write!(f, "No se pudo crear el archivo malla.foam: {}", e)
-            }
             RunnerError::ParaviewNotFound => {
                 write!(f, "No se encontró paraview en ninguna dirección")
             }
             RunnerError::CannotLaunchParaview(e) => {
                 write!(f, "No se pudo iniciar ParaView automáticamente (Error: {}). Ábrelo manualmente desde la carpeta del caso.", e)
+            }
+            RunnerError::MissingDictionary(p) => {
+                write!(f, "No se encontró el diccionario requerido: {}", p)
             }
         }
     }
@@ -74,7 +74,6 @@ impl Error for RunnerError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             RunnerError::Io(e)
-            | RunnerError::CannotCreateFoamFile(e)
             | RunnerError::CannotLaunchParaview(e) => Some(e),
             _ => None,
         }

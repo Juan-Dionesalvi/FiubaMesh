@@ -1,4 +1,3 @@
-use std::fs;
 use crate::gui::app_configuration::AppConfiguration;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -77,6 +76,8 @@ pub struct MyApp {
     pub(super) show_advanced: bool,
     pub(super) advanced: AdvancedSettings,
 
+    pub(super) show_confirmation_popup: bool,
+
     pub(super) geometry: GeometryState,
     geometry_request: u64,
 }
@@ -115,6 +116,7 @@ impl MyApp {
             stop_flag: Arc::new(AtomicBool::new(false)),
             show_advanced: false,
             advanced: configuration.get_advanced_settings(),
+            show_confirmation_popup: false,
             geometry: GeometryState::None,
             geometry_request: 0,
         }
@@ -130,16 +132,18 @@ impl MyApp {
     }
     
     pub(super) fn set_workspace_directory(&mut self, directory: PathBuf) -> bool {
-        let previous = self.configuration.workspace_directory.replace(directory);
+        let previous_workspace = self.configuration.workspace_directory.replace(directory.clone());
+        let previous_case_directory = self.configuration.current_case_directory.replace(directory.join("case_openfoam"));
         
         if let Err(error) = self.configuration.save_configuration() {
-            self.configuration.workspace_directory = previous;
+            self.configuration.workspace_directory = previous_workspace;
+            self.configuration.current_case_directory = previous_case_directory;
             self.set_status(StatusMessage::Error(format!("Error: {error}")));
             
             return false;
         }
         
-        self.current_case_directory = self.configuration.get_workspace_directory().join("case_openfoam");
+        self.current_case_directory = self.configuration.get_current_case_directory();
         self.is_case_ready = threads::case_generated(&self.current_case_directory);
         
         true
@@ -270,7 +274,14 @@ impl MyApp {
                 return;
             }
         };
-
+        
+        if self.current_case_directory.join("system").is_dir() ||
+            self.current_case_directory.join("constant").is_dir() 
+        {
+            self.show_confirmation_popup = true;
+            return;
+        }
+        
         let Some(layer_inputs) = self.generate_layer_inputs() else {
             return;
         };
@@ -454,6 +465,10 @@ impl eframe::App for MyApp {
 
         if self.show_advanced {
             self.advanced_window(ui.ctx());
+        }
+        
+        if self.show_confirmation_popup {
+            self.confirmation_popup(ui);
         }
 
         self.toast(ui.ctx());

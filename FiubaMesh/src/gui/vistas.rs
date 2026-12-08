@@ -37,7 +37,6 @@ impl MyApp {
             ui.add_space(10.0);
             
             widgets::case_directory_selector(ui, &mut self.current_case_directory);
-            
             ui.add_space(20.0);
 
             let can_generate = matches!(self.geometry, GeometryState::Ready(_));
@@ -101,6 +100,50 @@ impl MyApp {
                     "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
                 ));
             }
+        });
+    }
+    
+    fn clean_current_case_directory(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        for entry in fs::read_dir(self.current_case_directory.clone())? {
+            let entry = entry?;
+            let path = entry.path();
+            let file_type = entry.file_type()?;
+    
+            if file_type.is_dir() {
+                fs::remove_dir_all(&path)?;
+            } else {
+                fs::remove_file(&path)?;
+            }
+        }
+        
+        Ok(())
+    }
+    
+    pub(super) fn confirmation_popup(&mut self, ui: &mut egui::Ui) {
+        egui::Modal::new(egui::Id::unique("confirm_dialog")).show(ui.ctx(), |ui| {
+            ui.set_width(500.0);
+            ui.heading(egui::RichText::new("Atención").size(24.0));
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new("Al proceder se eliminarán todos los archivos de la carpeta de caso.").size(16.0));
+            ui.label(egui::RichText::new("¿Desea continuar?").size(16.0));
+            ui.add_space(16.0);
+    
+            egui::Sides::new().show(
+                ui,
+                |_ui| {},
+                |ui| {
+                    
+                    if ui.button(egui::RichText::new("Abortar").size(15.0)).clicked() {
+                        self.show_confirmation_popup = false;
+                    }
+                    if ui.button(egui::RichText::new("Continuar").size(15.0)).clicked() {
+                        self.show_confirmation_popup = false;
+                        let _ = self.clean_current_case_directory();
+                        self.generate_case();
+                    }
+                    
+                },
+            );
         });
     }
 
@@ -271,6 +314,11 @@ impl MyApp {
                 && self.set_workspace_directory(self.recommended_path.clone())
             {
                 self.state = AppState::Configuration;   
+                self.configuration.current_case_directory = Some(self.current_case_directory.clone());
+                
+                if let Err(error) = self.configuration.save_configuration() {
+                    self.set_status(StatusMessage::Error(format!("Error: No fue posible guardar la configuración: {error}")));
+                }
             }
         }
     }

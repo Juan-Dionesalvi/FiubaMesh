@@ -76,7 +76,7 @@ pub fn case_directory_selector(ui: &mut Ui, current_case_directory: &mut PathBuf
             if let Some(folder) = rfd::FileDialog::new()
                 .set_title("Especificar Carpeta de Caso")
                 .set_directory(&current_case_directory)
-                .save_file() {
+                .pick_folder() {
                     *current_case_directory = folder;
             }
         }
@@ -253,8 +253,7 @@ pub fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
 /// ------------------------------------------------------------------------------ 
 
 fn add_file_generation_button(ui: &mut Ui, action: &mut Option<Action>, is_busy: bool) {
-    let button_generate = Button::new("▶ Generar Archivos de Configuración y Mesh")
-        .min_size(egui::vec2(250.0, 30.0))
+    let button_generate = Button::new("▶ Generar Archivos de Caso")
         .fill(Color32::from_rgb(43, 111, 185));
 
     if ui.add_enabled(!is_busy, button_generate)

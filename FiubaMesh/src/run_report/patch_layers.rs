@@ -2,14 +2,26 @@
 pub struct PatchLayers {
     patch: String,
     faces: u64,
-    layers: f64,       
-    thickness_m: f64,   
+    layers: f64,
+    thickness_m: f64,
     thickness_pct: f64,
 }
 
 impl PatchLayers {
-    pub fn new(patch_name: String, faces: u64, layers: f64, thickness_m: f64, thickness_pct: f64) -> PatchLayers {
-        PatchLayers { patch:patch_name, faces, layers, thickness_m, thickness_pct }
+    pub fn new(
+        patch_name: String,
+        faces: u64,
+        layers: f64,
+        thickness_m: f64,
+        thickness_pct: f64,
+    ) -> PatchLayers {
+        PatchLayers {
+            patch: patch_name,
+            faces,
+            layers,
+            thickness_m,
+            thickness_pct,
+        }
     }
 
     pub fn get_patch_name(&self) -> &String {
@@ -32,7 +44,6 @@ impl PatchLayers {
         self.thickness_pct
     }
 }
-
 
 #[cfg(test)]
 mod test {

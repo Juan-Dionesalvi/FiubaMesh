@@ -7,7 +7,6 @@ mod gui;
 
 use eframe::egui;
 use gui::app::MyApp;
-mod meshing_queue;
 mod run_report;
 
 use crate::engine::user_inputs::{UserInputs};

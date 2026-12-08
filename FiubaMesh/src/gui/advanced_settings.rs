@@ -13,8 +13,6 @@ pub struct AdvancedSettings {
     pub domain_max: Option<[f64; 3]>,
     pub high_quality_mesh: bool,
     pub high_quality_mesh_draft: bool,
-    pub overwrite_cases: bool,
-    pub overwrite_cases_draft: bool,
     pub min_cells_axis_str: String,
     pub min_cells_axis: Option<usize>,
     pub base_cell_size_str: String,
@@ -40,8 +38,6 @@ impl Default for AdvancedSettings {
             domain_max: None,
             high_quality_mesh: true,
             high_quality_mesh_draft: true,
-            overwrite_cases: false,
-            overwrite_cases_draft: false,
             min_cells_axis_str: String::new(),
             min_cells_axis: None,
             base_cell_size_str: String::new(),
@@ -118,7 +114,6 @@ impl AdvancedSettings {
 
         self.cores = self.cores_draft;
         self.high_quality_mesh = self.high_quality_mesh_draft;
-        self.overwrite_cases = self.overwrite_cases_draft;
         self.max_cells = max_cells;
         self.min_cells_axis = min_cells_axis;
         self.base_cell_size = base_cell_size;

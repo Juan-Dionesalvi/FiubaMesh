@@ -86,7 +86,7 @@ impl MyApp {
     pub fn new() -> Self {
         let configuration = AppConfiguration::load_configuration();
         
-        let current_case_directory = configuration.get_last_case_directory();
+        let current_case_directory = configuration.get_current_case_directory();
         
         let is_case_ready = threads::case_generated(&current_case_directory);
         
@@ -250,39 +250,6 @@ impl MyApp {
             ParamMode::SemiAutomatic => self.get_semi_automatic_inputs(),
         }
     }
-    
-    fn get_max_case_number(workspace_directory: PathBuf) -> std::option::Option<u32> {
-        let entries = match fs::read_dir(workspace_directory) {
-            Ok(result) => result,
-            Err(_) => return None,
-        };
-        
-        let prefix = "case_openfoam_";
-        
-        entries.filter_map(|entry| entry.ok())
-            .filter(|entry| entry.path().is_dir())
-            .filter_map(|entry| {
-                let file_name = entry.file_name();
-                let name = file_name.to_str()?;
-                
-                name.strip_prefix(prefix)?.parse::<u32>().ok()
-            }).max()
-    }
-    
-    pub(super) fn update_current_case_directory(&mut self) {
-        if !self.advanced.overwrite_cases {
-            let workspace_directory = self.configuration.get_workspace_directory();
-            
-            let max_case_number = Self::get_max_case_number(workspace_directory.clone());
-            
-            let workspace = workspace_directory.display().to_string();
-            
-            self.current_case_directory = match max_case_number {
-                Some(number) => PathBuf::from(format!("{workspace}/case_openfoam_{:02}", (number + 1))),
-                None => PathBuf::from(format!("{workspace}/case_openfoam_00")),
-            };
-        }
-    }
 
     // Starts generating the case files from the STL, the layer parameters and the advanced options
     // Shows an error instead if there is no STL or the domain is invalid
@@ -307,7 +274,6 @@ impl MyApp {
         let Some(layer_inputs) = self.generate_layer_inputs() else {
             return;
         };
-        self.update_current_case_directory();
         
         let result = threads::start_config(
             self.current_case_directory.clone(),
@@ -322,7 +288,7 @@ impl MyApp {
             Ok(()) => {
                 self.configuration.parameters = Some(self.parameters.clone());
                 self.configuration.path_stl = Some(self.path_stl.clone());
-                self.configuration.last_case_directory = Some(self.current_case_directory.clone());
+                self.configuration.current_case_directory = Some(self.current_case_directory.clone());
                 
                 let _ = self.configuration.save_configuration();
                 

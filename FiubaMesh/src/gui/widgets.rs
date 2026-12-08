@@ -53,12 +53,44 @@ pub fn title(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) {
 /// ------------------------------------------------------------------------------
 
 
+pub fn case_directory_selector(ui: &mut Ui, current_case_directory: &mut PathBuf) {
+    ui.label(RichText::new("Carpeta de Caso Actual:").strong().size(16.0));
+    
+    let mut directory_string = current_case_directory.display().to_string();
+    let font_id = egui::TextStyle::Body.resolve(ui.style());
+            
+    let path_width = ui.fonts_mut(|font| {
+        font.layout_no_wrap(directory_string.clone(), font_id, egui::Color32::WHITE).size().x
+    });
+        
+    let path_button_width = 80.0;
+    let spacing = ui.spacing().item_spacing.x;
+    
+    let max_text_width = (ui.available_width() - path_button_width - spacing - 40.0).max(100.0);
+    let text_width = (path_width + 30.0).clamp(100.0, max_text_width);
+            
+    ui.horizontal(|ui| {
+        ui.add_sized([text_width, 28.0], egui::TextEdit::singleline(&mut directory_string).interactive(false));
+        
+        if ui.add_sized([path_button_width, 28.0], egui::Button::new("Cambiar")).clicked() {
+            if let Some(folder) = rfd::FileDialog::new()
+                .set_title("Especificar Carpeta de Caso")
+                .set_directory(&current_case_directory)
+                .save_file() {
+                    *current_case_directory = folder;
+            }
+        }
+    });
+}
+
+
 pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) -> bool{
     let mut changed = false;
     let stl_text = RichText::new("Seleccionar STL")
-        .size(18.0)
+        .size(16.0)
         .color(Color32::WHITE)
         .strong();
+    
     ui.horizontal(|ui| {
         let stl_button = Button::new(stl_text).fill(Color32::from_rgb(43, 111, 185));
 
@@ -152,7 +184,7 @@ fn semiautomatic_inputs(ui: &mut Ui, parameters: &mut Parameters) {
 }
 
 fn panel_semiautomatic(ui: &mut Ui, parameters: &mut Parameters) {
-    ui.label(RichText::new("Parámetros").strong().size(16.0));
+    ui.label(RichText::new("Parámetros:").strong().size(16.0));
     egui::Frame::group(ui.style())
         .fill(ui.visuals().faint_bg_color)
         .show(ui, |ui| {
@@ -195,7 +227,7 @@ fn manual_inputs(ui: &mut Ui, parameters: &mut Parameters) {
 }
 
 pub fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
-    ui.label(egui::RichText::new("Parámetros").strong().size(16.0));
+    ui.label(egui::RichText::new("Parámetros:").strong().size(16.0));
     egui::Frame::group(ui.style())
         .fill(ui.visuals().faint_bg_color)
         .show(ui, |ui| {
@@ -225,13 +257,18 @@ fn add_file_generation_button(ui: &mut Ui, action: &mut Option<Action>, is_busy:
         .min_size(egui::vec2(250.0, 30.0))
         .fill(Color32::from_rgb(43, 111, 185));
 
-    if ui.add_enabled(!is_busy, button_generate).clicked() {
+    if ui.add_enabled(!is_busy, button_generate)
+        .on_disabled_hover_text(
+            "⚠️ Es necesario seleccionar un archivo STL.",
+        )
+        .clicked() 
+    {
         *action = Some(Action::Generate);
     }
 }
 
 fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, case_ready: bool) {
-    let button_mesh = Button::new("▶ Mallar Última Carpeta de Caso").fill(Color32::from_rgb(43, 151, 115));
+    let button_mesh = Button::new("▶ Ejecutar Mallado").fill(Color32::from_rgb(43, 151, 115));
     if ui
         .add_enabled(case_ready, button_mesh)
         .on_disabled_hover_text(
@@ -334,8 +371,6 @@ pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSetting
             add_max_domain_to_advanced_panel(ui, advanced_settings);
 
             add_high_definition_config_to_advanced_panel(ui, advanced_settings);
-            
-            add_overwrite_cases_to_advanced_panel(ui, advanced_settings);
 
             add_min_cells_in_axis_to_advanced_panel(ui, advanced_settings);
 
@@ -430,13 +465,6 @@ fn add_high_definition_config_to_advanced_panel(ui: &mut egui::Ui, advanced_sett
         ui.checkbox(&mut advanced_settings.high_quality_mesh_draft, "Activar");
     });
 }
-
-fn add_overwrite_cases_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
-    add_advanced_parameter_row(ui, "Sobreescribir casos:", None, |ui| {
-        ui.checkbox(&mut advanced_settings.overwrite_cases_draft, "Activar");
-    });
-}
-
 
 fn add_min_cells_in_axis_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
     add_advanced_parameter_row(

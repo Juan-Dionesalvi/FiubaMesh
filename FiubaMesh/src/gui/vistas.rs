@@ -18,8 +18,9 @@ impl MyApp {
         let is_busy = self.is_busy();
 
         widgets::title(ui, &mut self.show_debug, &mut self.show_advanced);
+        
         ui.separator();
-
+        
         ui.add_enabled_ui(!is_busy, |ui| {
             if widgets::stl_selector(ui, &mut self.path_stl) {
                 self.load_geometry();
@@ -33,6 +34,10 @@ impl MyApp {
             }
             
             widgets::panel_parameters(ui, &mut self.parameters);
+            ui.add_space(10.0);
+            
+            widgets::case_directory_selector(ui, &mut self.current_case_directory);
+            
             ui.add_space(20.0);
 
             let can_generate = matches!(self.geometry, GeometryState::Ready(_));
@@ -44,17 +49,16 @@ impl MyApp {
             }
 
             ui.horizontal(|ui| {
-                if let Some(folder) = widgets::case_button(ui) {
-                    self.start_meshing_in_directory(folder);
-                }
                 if let Some(folder) = widgets::batch_button(ui) {
                     self.start_batch_meshing(folder);
                 }
             });
             
         });
-        self.status_bar(ui);
+        
+        self.status_bar(ui);   
     }
+
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         match self.state {
@@ -103,18 +107,17 @@ impl MyApp {
     pub(super) fn save_view(&mut self, ui: &mut egui::Ui) {
         ui.heading("El Mallado Finalizó Exitosamente");
         ui.add_space(10.0);
-        ui.label("¿Deseas guardar el resultado?");
+        ui.label("¿Deseas renombrar y/o mover la carpeta de caso?");
 
         ui.horizontal(|ui| {
-            if ui.button("📂 Guardar Como").clicked() {
+            if ui.button("📂 Reonombrar y/o Mover").clicked() {
                 if let Some(new_path) = rfd::FileDialog::new()
-                    .set_title("Guardar Como")
+                    .set_title("Renombrar y/o Mover Carpeta de Caso")
                     .set_file_name("case_openfoam")
                     .save_file()
                 {
                     match fs::rename(&self.current_case_directory, &new_path) {
                         Ok(_) => {
-                            self.update_current_case_directory();
                             self.state = AppState::Configuration;
                             self.set_status(StatusMessage::Success("Caso guardado con éxito.".to_string()));
                         }
@@ -232,6 +235,11 @@ impl MyApp {
     }
     
     fn add_path_selection(&mut self, ui: &mut egui::Ui) {
+        let workspace = match dirs::document_dir().or_else(dirs::home_dir) {
+            Some(path) => path,
+            None => ".".into(),
+        };
+        
         let mut path_string = self.recommended_path.display().to_string();
             
         let (path_button_width, text_width, spacing) = Self::get_path_dimensions(ui, path_string.clone());
@@ -242,7 +250,11 @@ impl MyApp {
             ui.add_sized([text_width, 28.0], egui::TextEdit::singleline(&mut path_string).interactive(false));
             
             if ui.add_sized([path_button_width, 28.0], egui::Button::new("Cambiar")).clicked() {
-                if let Some(folder) = rfd::FileDialog::new().set_directory(&self.recommended_path).pick_folder() {
+                if let Some(folder) = rfd::FileDialog::new()
+                    .set_title("Especificar Carpeta de Caso")
+                    .set_directory(&workspace)
+                    .pick_folder() 
+                {
                     self.recommended_path = folder;
                 }
             }

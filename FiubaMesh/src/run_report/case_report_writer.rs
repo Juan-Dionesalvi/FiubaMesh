@@ -1,12 +1,16 @@
-use std::{fmt, fs::File, io::{self, BufWriter}, path::Path};
+use std::{
+    fmt,
+    fs::File,
+    io::{self, BufWriter},
+    path::Path,
+};
 
-use crate::run_report::{CheckMeshReport, CheckMeshStatus, MissingMetric ,SnappyReport};
+use crate::run_report::{CheckMeshReport, CheckMeshStatus, MissingMetric, SnappyReport};
 use std::io::Write;
 
 pub struct CaseReportWriter;
 
 impl CaseReportWriter {
-
     fn format_option<T: fmt::Display>(value: Option<T>, unit: &str) -> String {
         match value {
             Some(v) if unit.is_empty() => format!("{v}"),
@@ -17,46 +21,97 @@ impl CaseReportWriter {
 
     fn write_status<W: Write>(writer: &mut W, checkmesh: &CheckMeshReport) -> io::Result<()> {
         match checkmesh.determine_status() {
-            CheckMeshStatus::IncompleteLog => { writeln!(writer, "El estado del log es incompleto, no se puede determinar el resultado")?;},
-            CheckMeshStatus::Accepted => { writeln!(writer, "El checkmesh pasó todas las pruebas. La malla es aceptada")?;},
-            CheckMeshStatus::Rejected => { writeln!(writer, "El checkmesh rechaza el mallado.")?;}
+            CheckMeshStatus::IncompleteLog => {
+                writeln!(
+                    writer,
+                    "El estado del log es incompleto, no se puede determinar el resultado"
+                )?;
+            }
+            CheckMeshStatus::Accepted => {
+                writeln!(
+                    writer,
+                    "El checkmesh pasó todas las pruebas. La malla es aceptada"
+                )?;
+            }
+            CheckMeshStatus::Rejected => {
+                writeln!(writer, "El checkmesh rechaza el mallado.")?;
+            }
         }
         Ok(())
     }
 
-    fn write_max_non_ortho<W: Write>(writer: &mut W, checkmesh: &CheckMeshReport) -> io::Result<()> {
-        writeln!(writer, "No-ortogonalidad máxima: {}",Self::format_option(checkmesh.get_max_non_orthogonality(), ""))?;
+    fn write_max_non_ortho<W: Write>(
+        writer: &mut W,
+        checkmesh: &CheckMeshReport,
+    ) -> io::Result<()> {
+        writeln!(
+            writer,
+            "No-ortogonalidad máxima: {}",
+            Self::format_option(checkmesh.get_max_non_orthogonality(), "")
+        )?;
         Ok(())
     }
 
     fn write_max_skewness<W: Write>(writer: &mut W, checkmesh: &CheckMeshReport) -> io::Result<()> {
-        writeln!(writer, "Skewness máxima: {}", Self::format_option(checkmesh.get_max_skewness(), ""))?;
+        writeln!(
+            writer,
+            "Skewness máxima: {}",
+            Self::format_option(checkmesh.get_max_skewness(), "")
+        )?;
         Ok(())
     }
 
-    fn write_negative_volume_cells<W: Write>(writer: &mut W, checkmesh: &CheckMeshReport) -> io::Result<()> {
-        writeln!(writer,"Celdas con volumen negativo: {}",Self::format_option(checkmesh.get_negative_volume_cells(), ""))?;
+    fn write_negative_volume_cells<W: Write>(
+        writer: &mut W,
+        checkmesh: &CheckMeshReport,
+    ) -> io::Result<()> {
+        writeln!(
+            writer,
+            "Celdas con volumen negativo: {}",
+            Self::format_option(checkmesh.get_negative_volume_cells(), "")
+        )?;
         Ok(())
     }
 
-    fn write_failed_controls<W: Write>(writer: &mut W, checkmesh: &CheckMeshReport) -> io::Result<()> {
-        writeln!( writer, "Controles fallidos: {}", Self::format_option(checkmesh.get_failed_checks(), ""))?;
+    fn write_failed_controls<W: Write>(
+        writer: &mut W,
+        checkmesh: &CheckMeshReport,
+    ) -> io::Result<()> {
+        writeln!(
+            writer,
+            "Controles fallidos: {}",
+            Self::format_option(checkmesh.get_failed_checks(), "")
+        )?;
         Ok(())
     }
 
-    fn write_missing_metrics<W: Write>(writer: &mut W, checkmesh: &CheckMeshReport) -> io::Result<()> {
+    fn write_missing_metrics<W: Write>(
+        writer: &mut W,
+        checkmesh: &CheckMeshReport,
+    ) -> io::Result<()> {
         let missing_metrics = checkmesh.get_missing_metrics();
 
         if missing_metrics.is_empty() {
-            writeln!(writer, "Se encontraron todos los datos buscados en el checkmesh")?;
+            writeln!(
+                writer,
+                "Se encontraron todos los datos buscados en el checkmesh"
+            )?;
         } else {
             writeln!(writer, "No se encontraron las siguiente métricas: ")?;
             for metric in &missing_metrics {
                 match metric {
-                    MissingMetric::MaxNonOrthogonality => {writeln!(writer, " - Máxima no ortogonalidad")?;},
-                    MissingMetric::MaxSkewness => {writeln!(writer, " - Máxima oblicuidad")?;},
-                    MissingMetric::NegativeVolumeCells => {writeln!(writer, " - Celdas con volumen negativo")?;},
-                    MissingMetric::OpenFoamVerdict => {writeln!(writer, " - El resultado determinado por checkmesh")?;},
+                    MissingMetric::MaxNonOrthogonality => {
+                        writeln!(writer, " - Máxima no ortogonalidad")?;
+                    }
+                    MissingMetric::MaxSkewness => {
+                        writeln!(writer, " - Máxima oblicuidad")?;
+                    }
+                    MissingMetric::NegativeVolumeCells => {
+                        writeln!(writer, " - Celdas con volumen negativo")?;
+                    }
+                    MissingMetric::OpenFoamVerdict => {
+                        writeln!(writer, " - El resultado determinado por checkmesh")?;
+                    }
                 }
             }
         }
@@ -64,16 +119,18 @@ impl CaseReportWriter {
         Ok(())
     }
 
-
     fn write_checkmesh_section<W: Write>(
         writer: &mut W,
-        checkmesh: Option<&CheckMeshReport>
+        checkmesh: Option<&CheckMeshReport>,
     ) -> io::Result<()> {
         writeln!(writer, "\n=== RESULTADOS DE CHECKMESH ===")?;
 
         let Some(report) = checkmesh else {
-            writeln!(writer, "Log de checkMesh: No disponible (falló la lectura o el archivo no existe)")?;
-            return Ok(())
+            writeln!(
+                writer,
+                "Log de checkMesh: No disponible (falló la lectura o el archivo no existe)"
+            )?;
+            return Ok(());
         };
 
         Self::write_status(writer, report)?;
@@ -85,8 +142,7 @@ impl CaseReportWriter {
         Ok(())
     }
 
-
-    fn format_finished_ok(status: Option<bool>) -> &'static str{
+    fn format_finished_ok(status: Option<bool>) -> &'static str {
         match status {
             Some(true) => "Sí",
             Some(false) => "No",
@@ -94,7 +150,10 @@ impl CaseReportWriter {
         }
     }
 
-    fn write_snappy_report_finished_ok<W: Write>(writer: &mut W, snappy: &SnappyReport) -> io::Result<()> {
+    fn write_snappy_report_finished_ok<W: Write>(
+        writer: &mut W,
+        snappy: &SnappyReport,
+    ) -> io::Result<()> {
         let finished_str = Self::format_finished_ok(snappy.get_finished_ok());
 
         writeln!(writer, "Finalizó sin errores: {finished_str}")?;
@@ -102,12 +161,20 @@ impl CaseReportWriter {
     }
 
     fn write_illegal_faces<W: Write>(writer: &mut W, snappy: &SnappyReport) -> io::Result<()> {
-        writeln!(writer, "Caras ilegales detectadas: {}", Self::format_option(snappy.get_illegal_faces(), ""))?;
+        writeln!(
+            writer,
+            "Caras ilegales detectadas: {}",
+            Self::format_option(snappy.get_illegal_faces(), "")
+        )?;
         Ok(())
     }
 
     fn write_total_time<W: Write>(writer: &mut W, snappy: &SnappyReport) -> io::Result<()> {
-        writeln!(writer, "Tiempo total de mallado: {}", Self::format_option(snappy.get_total_time(), "s"))?;
+        writeln!(
+            writer,
+            "Tiempo total de mallado: {}",
+            Self::format_option(snappy.get_total_time(), "s")
+        )?;
         Ok(())
     }
 
@@ -132,11 +199,17 @@ impl CaseReportWriter {
         Ok(())
     }
 
-    fn write_snappy_section<W: Write>(writer: &mut W, snappy: Option<&SnappyReport>) -> io::Result<()> {
+    fn write_snappy_section<W: Write>(
+        writer: &mut W,
+        snappy: Option<&SnappyReport>,
+    ) -> io::Result<()> {
         writeln!(writer, "=== RESULTADOS DE SNAPPYHEXMESH ===")?;
 
         let Some(report) = snappy else {
-            writeln!(writer, "Log de snappyHexMesh: No disponible (falló la lectura o el archivo no existe)")?;
+            writeln!(
+                writer,
+                "Log de snappyHexMesh: No disponible (falló la lectura o el archivo no existe)"
+            )?;
             return Ok(());
         };
 
@@ -145,7 +218,7 @@ impl CaseReportWriter {
         Self::write_total_time(writer, report)?;
         Self::write_layer_summary(writer, report)?;
         Ok(())
-    } 
+    }
 
     fn write_header<W: Write>(writer: &mut W) -> io::Result<()> {
         writeln!(writer, "==================================================")?;
@@ -153,15 +226,18 @@ impl CaseReportWriter {
         writeln!(writer, "==================================================")?;
 
         Ok(())
-    } 
+    }
 
     fn write_footer<W: Write>(writer: &mut W) -> io::Result<()> {
         writeln!(writer, "==================================================")?;
         Ok(())
     }
 
-    fn report_content<W: Write>(writer: &mut W, snappy: Option<&SnappyReport>, checkmesh: Option<&CheckMeshReport>) -> io::Result<()> {
-        
+    fn report_content<W: Write>(
+        writer: &mut W,
+        snappy: Option<&SnappyReport>,
+        checkmesh: Option<&CheckMeshReport>,
+    ) -> io::Result<()> {
         Self::write_header(writer)?;
         Self::write_snappy_section(writer, snappy)?;
         Self::write_checkmesh_section(writer, checkmesh)?;
@@ -169,7 +245,11 @@ impl CaseReportWriter {
         Ok(())
     }
 
-    pub fn write_to_case_dir(case_dir: &Path, snappy: Option<&SnappyReport>, checkmesh: Option<&CheckMeshReport>) -> io::Result<()> {
+    pub fn write_to_case_dir(
+        case_dir: &Path,
+        snappy: Option<&SnappyReport>,
+        checkmesh: Option<&CheckMeshReport>,
+    ) -> io::Result<()> {
         let report_path = case_dir.join("reporte_malla.txt");
         let file = File::create(&report_path)?;
         let mut writer = BufWriter::new(file);
@@ -178,7 +258,6 @@ impl CaseReportWriter {
         Ok(())
     }
 }
- 
 
 #[cfg(test)]
 mod tests {
@@ -202,9 +281,11 @@ mod tests {
         assert!(output.contains(
             "Log de snappyHexMesh: No disponible (falló la lectura o el archivo no existe)"
         ));
-        assert!(output.contains(
-            "Log de checkMesh: No disponible (falló la lectura o el archivo no existe)"
-        ));
+        assert!(
+            output.contains(
+                "Log de checkMesh: No disponible (falló la lectura o el archivo no existe)"
+            )
+        );
         Ok(())
     }
 
@@ -235,7 +316,9 @@ mod tests {
         assert!(output.contains("Finalizó sin errores: Sí"));
         assert!(output.contains("Caras ilegales detectadas: 0"));
         assert!(output.contains("Tiempo total de mallado: 45.2 s"));
-        assert!(output.contains("Patch: wall | Caras: 12000 | Capas: 3 | Espesor: 0.0015 m (98.5%)"));
+        assert!(
+            output.contains("Patch: wall | Caras: 12000 | Capas: 3 | Espesor: 0.0015 m (98.5%)")
+        );
 
         assert!(output.contains("El checkmesh pasó todas las pruebas. La malla es aceptada"));
         assert!(output.contains("No-ortogonalidad máxima: 38.5"));
@@ -245,7 +328,6 @@ mod tests {
         assert!(output.contains("Se encontraron todos los datos buscados en el checkmesh"));
         Ok(())
     }
-
 
     #[test]
     fn test_rejected_mesh_report() -> io::Result<()> {
@@ -270,7 +352,8 @@ mod tests {
 
     #[test]
     fn test_incomplete_and_truncated_logs_show_missing_metrics() -> io::Result<()> {
-        let snappy_log = "Detected 5 illegal faces (concave, zero area or negative cell pyramid volume)\n";
+        let snappy_log =
+            "Detected 5 illegal faces (concave, zero area or negative cell pyramid volume)\n";
         let checkmesh_log = "Mesh non-orthogonality Max: 52.1 average: 11.4\n";
 
         let snappy = SnappyReport::read_snappy_log(Cursor::new(snappy_log))?;
@@ -283,7 +366,9 @@ mod tests {
         assert!(output.contains("Tiempo total de mallado: No disponible"));
         assert!(output.contains("=== RESUMEN DE CAPAS ===\nNo disponible"));
 
-        assert!(output.contains("El estado del log es incompleto, no se puede determinar el resultado"));
+        assert!(
+            output.contains("El estado del log es incompleto, no se puede determinar el resultado")
+        );
         assert!(output.contains("No-ortogonalidad máxima: 52.1"));
         assert!(output.contains("Skewness máxima: No disponible"));
         assert!(output.contains("Celdas con volumen negativo: No disponible"));

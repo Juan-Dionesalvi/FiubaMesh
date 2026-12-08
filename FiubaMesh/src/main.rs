@@ -1,9 +1,10 @@
 mod mesh;
 mod analysis;
 mod engine;
-mod generic_error;
 mod foam;
+mod kernel;
 mod gui;
+mod generic_error;
 
 use eframe::egui;
 use gui::app::MyApp;

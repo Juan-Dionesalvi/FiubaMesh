@@ -5,7 +5,7 @@ use crate::generic_error::GenericError;
 use crate::kernel::threads::{self, GeometrySlot, GeometryState};
 use crate::foam::writer::write_case;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub struct Kernel {
@@ -55,9 +55,8 @@ impl Kernel {
         Ok(MesherParams::new(&user_inputs, geometry_report, &program_inputs).unwrap())
     }
 
-    fn generate_case_manually (
+    pub fn generate_case_manually (
         &self, 
-        case_directory: &PathBuf,
         initial_layer_thickness: Option<f64>, 
         final_layer_thickness: Option<f64>, 
         n_layers: usize, 
@@ -81,11 +80,40 @@ impl Kernel {
         let stl_path = slot.stl_path.as_ref().unwrap();
         let surface_mesh = slot.surface_mesh.as_ref().unwrap();
 
-        let out_dir = case_directory;
+        let out_dir = &self.case_directory;
         if let Err(e) = write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus) {
             return Err(GenericError::SystemFailureError(e.to_string()));
         };
 
         Ok(())
+    }
+
+    pub fn generate_case_automatically(
+        &self, 
+        initial_layer_thickness: f64, 
+        reynolds_number: f64,
+        characteristic_length: f64,
+        max_global_cells_given: Option<usize>, 
+        n_cpus: usize, 
+        high_quality_mesh: bool, 
+        min_cells_at_bbox_axis: Option<usize>, 
+        base_cell_size: Option<f64>, 
+        refined_cell_size: Option<f64>, 
+        domain: Option<[[f64; 3]; 2]>
+    ) -> Result<(), GenericError> {
+        Ok(())
+    }
+
+
+    pub fn mesh_case_openfoam() {
+
+    } 
+
+    pub fn mesh_queue(configurations_dir: &Path) {
+
+    }
+
+    pub fn launch_paraview() {
+
     }
 }

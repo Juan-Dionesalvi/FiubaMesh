@@ -4,6 +4,7 @@ use crate::engine::user_inputs::UserInputs;
 use crate::generic_error::GenericError;
 use crate::kernel::threads::{self, GeometrySlot, GeometryState};
 use crate::foam::writer::write_case;
+use crate::foam::runner::open_paraview;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -105,15 +106,15 @@ impl Kernel {
     }
 
 
-    pub fn mesh_case_openfoam() {
+    pub fn mesh_case_openfoam(&self) {
 
     } 
 
-    pub fn mesh_queue(configurations_dir: &Path) {
+    pub fn mesh_queue(&self, configurations_dir: &Path) {
 
     }
 
-    pub fn launch_paraview() {
-
+    pub fn open_paraview(&self) {
+        let _ = open_paraview(self.case_directory.as_path());
     }
 }

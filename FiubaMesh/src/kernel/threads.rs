@@ -13,13 +13,38 @@ pub enum GeometryState {
     Failed(GenericError),
 }
 
-pub fn spawn_stl_load(path: PathBuf, state: Arc<Mutex<GeometryState>>) {
-    *state.lock().unwrap() = GeometryState::Loading;
+pub struct GeometrySlot {
+    pub generation: u64,
+    pub state: GeometryState,
+}
+
+impl GeometrySlot {
+    pub fn new() -> Self {
+        Self {
+            generation: 0,
+            state: GeometryState::Empty,
+        }
+    }
+}
+
+pub fn spawn_stl_load(path: PathBuf, slot: Arc<Mutex<GeometrySlot>>) {
+    let my_generation = {
+        let mut s = slot.lock().unwrap();
+        s.generation += 1;
+        s.state = GeometryState::Loading;
+        s.generation
+    };
 
     thread::spawn(move || {
         let result = load_stl_blocking(&path);
 
-        *state.lock().unwrap() = match result {
+        let mut s = slot.lock().unwrap();
+
+        if my_generation < s.generation {
+            return;
+        }
+
+        s.state = match result {
             Ok(report) => GeometryState::Loaded(report),
             Err(e) => GeometryState::Failed(e),
         };

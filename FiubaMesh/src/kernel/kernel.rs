@@ -1,4 +1,4 @@
-use crate::kernel::threads::{self, GeometryState};
+use crate::kernel::threads::{self, GeometrySlot};
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -6,14 +6,14 @@ use std::sync::{Arc, Mutex};
 pub struct Kernel {
     case_directory: PathBuf,
 
-    geometry: Arc<Mutex<GeometryState>>,
+    geometry: Arc<Mutex<GeometrySlot>>,
 }
 
 impl Kernel {
     pub fn new(case_path: &str) -> Kernel {
         Kernel {
             case_directory: PathBuf::from(case_path),
-            geometry: Arc::new(Mutex::new(GeometryState::Empty)),
+            geometry: Arc::new(Mutex::new(GeometrySlot::new())),
         }
     }
 

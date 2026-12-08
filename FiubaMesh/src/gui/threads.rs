@@ -13,7 +13,8 @@ use crate::generic_error::GenericError;
 use crate::mesh::stl_parser::StlParser;
 use crate::mesh::{LoadReport, SurfaceMesh, Topology};
 use crate::meshing_queue::queue;
-use crate::run_report::SnappyReport;
+use crate::run_report::case_report_writer::CaseReportWriter;
+use crate::run_report::{CheckMeshReport, SnappyReport, check_mesh_report};
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -146,6 +147,17 @@ pub fn start_config(
     })
 }
 
+
+fn write_case_report(case_directory: &PathBuf) -> io::Result<()>{
+    let snappy_path = case_directory.join("snappyHexMesh.log");
+    let checkmesh_path = case_directory.join("checkMesh.log");
+    let snappy_report = SnappyReport::get_log_information(&snappy_path);
+    let check_mesh_report = CheckMeshReport::get_checkmesh_log_information(&checkmesh_path);
+
+    CaseReportWriter::write_to_case_dir(case_directory, snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
+    Ok(())
+}
+
 // Starts a thread that runs OpenFOAM on the generated case and then sends the mesh report to the debug console
 // Sends MeshingFinished when done or Error if something fails
 pub fn start_meshing(sender: Sender<Message>, case_directory: PathBuf, stop: Arc<AtomicBool>) -> Result<(), String> {
@@ -155,6 +167,7 @@ pub fn start_meshing(sender: Sender<Message>, case_directory: PathBuf, stop: Arc
         let result = match run_case(&out_dir, &sender, &stop) {
             Ok(_) => {
                 send_mesh_results(&sender, &case_directory);
+                write_case_report(&case_directory);
                 Message::MeshingFinished
             },
             Err(RunnerError::StoppedByUser) => Message::Stopped,

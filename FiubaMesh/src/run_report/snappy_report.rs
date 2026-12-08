@@ -106,7 +106,7 @@ impl SnappyReport {
     }
 
     // Processes a buffer reader line by line and buids a 'SnappyReport'
-    fn read_snappy_log<R: BufRead>(reader: R) -> io::Result<SnappyReport> {
+    pub fn read_snappy_log<R: BufRead>(reader: R) -> io::Result<SnappyReport> {
         let mut snappy_report = SnappyReport::default();
         let mut lines = reader.lines();
 

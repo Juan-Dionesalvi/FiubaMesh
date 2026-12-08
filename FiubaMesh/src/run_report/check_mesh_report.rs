@@ -140,10 +140,11 @@ impl CheckMeshReport {
             self.parse_failed_checks(trimmed_line);
         } else if Self::is_mesh_ok_line(trimmed_line) {
             self.openfoam_result_is_ok = Some(true);
+            self.failed_checks = Some(0);
         }
     }
 
-    fn read_checkmesh_log<R: BufRead>(reader: R) -> io::Result<CheckMeshReport> {
+    pub fn read_checkmesh_log<R: BufRead>(reader: R) -> io::Result<CheckMeshReport> {
         let mut report = CheckMeshReport::default();
 
         for line in reader.lines() {
@@ -323,7 +324,7 @@ mod tests {
         assert_eq!(report.get_max_non_orthogonality(), Some(38.5));
         assert_eq!(report.get_max_skewness(), Some(0.31));
         assert_eq!(report.get_negative_volume_cells(), Some(0));
-        assert_eq!(report.get_failed_checks(), None);
+        assert_eq!(report.get_failed_checks(), Some(0));
         assert_eq!(report.determine_status(), CheckMeshStatus::Accepted);
         Ok(())
     }

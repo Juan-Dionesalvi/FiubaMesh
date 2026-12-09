@@ -114,7 +114,7 @@ impl CastellatedParams {
         let mut valid_point = false;
 
         for i in 0..3 {
-            inside_point[i] = domain_min[i] + (1.0 / 3.0) * base_cell_size;
+            inside_point[i] = domain_min[i] + (1.0 + 1.0 / 3.0) * base_cell_size;
             if inside_point[i] < bbox_min[i] {
                 valid_point = true;
             }

@@ -235,13 +235,23 @@ mod tests {
     #[test]
     fn test_ejecutar_comando_crea_el_log() {
         let dir_prueba = PathBuf::from("./test_comando_runner");
-        fs::create_dir_all(&dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
+        let system_dir = dir_prueba.join("system");
         
-        let _ = execute_openfoam_command("blockMesh", &dir_prueba, Path::new("/opt/openfoam14/etc/bashrc"), "blockMesh.log", "blockMeshDict");
-        
+        fs::create_dir_all(&system_dir).expect("No se pudo crear system/");
+        fs::write(system_dir.join("controlDict"), "").expect("No se pudo crear controlDict");
+        fs::write(system_dir.join("blockMeshDict"), "").expect("No se pudo crear blockMeshDict");
+    
+        let _ = execute_openfoam_command(
+            "blockMesh",
+            &dir_prueba,
+            Path::new("/opt/openfoam14/etc/bashrc"),
+            "blockMesh.log",
+            "blockMeshDict",
+        );
+    
         assert!(dir_prueba.join("blockMesh.log").exists());
-
-        fs::remove_dir_all(dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
+    
+        fs::remove_dir_all(dir_prueba).expect("No se pudo limpiar dir_prueba");
     }
 
     #[test]

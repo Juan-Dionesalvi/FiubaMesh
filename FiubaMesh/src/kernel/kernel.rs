@@ -2,7 +2,7 @@ use crate::kernel::kernel_listener::KernelListener;
 use crate::mesh::SurfaceMesh;
 use crate::analysis::geometry_report::GeometryReport;
 use crate::engine::user_inputs::UserInputs;
-use crate::generic_error::GenericError;
+use crate::kernel::generic_error::GenericError;
 use crate::kernel::threads::{self, GeometrySlot, GeometryState};
 use crate::foam::writer::write_case;
 use crate::foam::runner::open_paraview;
@@ -15,9 +15,18 @@ pub struct Kernel {
 
     geometry: Arc<Mutex<GeometrySlot>>,
 
-    listener: Option<Arc<dyn KernelListener>>
+    pub listener: Option<Arc<dyn KernelListener>>
 }
 
+#[derive(Debug, PartialEq, Clone)]
+pub enum KernelState {
+    StandBy,
+    SetupWorkspace,
+    Processing,
+    MeshingApproved,
+    Meshing,
+    FinishedMeshing,
+}
 pub struct ManualParams {
     pub initial_layer_thickness: Option<f64>, 
     pub final_layer_thickness: Option<f64>, 
@@ -63,12 +72,8 @@ pub enum Message {
     Progress(String),
     // OpenFOAM command being run (debug console, shown after a "$")
     Command(String),
-    // The case files were generated
-    CaseReady,
-    // Meshing finished successfully
-    MeshingFinished,
     // Something failed, with the reason
-    Error(String),
+    Error(GenericError),
     // Plain line for the debug console
     Log(String),
     // Clears the history
@@ -77,6 +82,8 @@ pub enum Message {
     Stopped,
     // The STL finished loading. `request` identifies which load it answers
     StlLoaded { request: u64, result: Result<LoadedStl, String> },
+
+    StateUpdated(KernelState),
 }
 
 
@@ -95,8 +102,8 @@ impl Kernel {
     }
 
 
-    pub fn load_stl_file(&self, stl_path: &str) {
-        threads::spawn_stl_load(PathBuf::from(stl_path), Arc::clone(&self.geometry));
+    pub fn load_stl_file(&mut self, stl_path: &str) {
+        self.spawn_stl_load(PathBuf::from(stl_path), Arc::clone(&self.geometry));
     }
 
 
@@ -106,7 +113,7 @@ impl Kernel {
         advanced_params: AdvancedParams,
     ) { 
 
-        threads::spawn_generate_case_manually(
+        Self::spawn_generate_case_manually(
             Arc::clone(&self.geometry), self.case_directory.clone(),
             manual_params, advanced_params);
     }
@@ -117,7 +124,7 @@ impl Kernel {
         advanced_params: AdvancedParams,
     ) {
 
-        threads::spawn_generate_case_semi_automatically(
+        Self::spawn_generate_case_semi_automatically(
             Arc::clone(&self.geometry), 
             self.case_directory.clone(), 
             semi_automatic_params, advanced_params);
@@ -135,5 +142,18 @@ impl Kernel {
     
     pub fn open_paraview(&self) {
         let _ = open_paraview(self.case_directory.as_path());
+    }
+
+    pub fn notice_error(&self, error: GenericError) {
+        if let Some(ref listener) = self.listener {
+            listener.listen(Message::Error(error));
+        } 
+    }
+
+    pub fn change_state_to(&mut self, state: KernelState) {
+
+        if let Some(ref listener) = self.listener {
+            listener.listen(Message::StateUpdated(state));
+        } 
     }
 }

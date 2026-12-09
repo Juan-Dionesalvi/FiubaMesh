@@ -1,8 +1,8 @@
 use crate::gui::gui_listener::GuiListener;
+use crate::kernel::generic_error::GenericError;
+use crate::kernel::kernel::KernelState;
 use crate::kernel::kernel::LoadedStl;
 use crate::kernel::kernel::Message;
-use crate::kernel::kernel::ManualParams;
-use crate::kernel::kernel::SemiAutomaticParams;
 use crate::kernel::kernel::Kernel;
 use std::path::Path;
 use crate::gui::app_configuration::AppConfiguration;
@@ -10,7 +10,6 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Instant;
 use crate::foam::runner::clean_processors_directories;
-
 use eframe::egui;
 
 use super::advanced_settings::AdvancedSettings;
@@ -43,18 +42,6 @@ pub(super) enum GeometryState {
     Failed(String),
 }
 
-// Stage of the app: Configuration (input form), Processing (generating the case files),
-// MeshingApproved (asks to run OpenFOAM) and Meshing (OpenFOAM running)
-#[derive(PartialEq)]
-pub(super) enum AppState {
-    Configuration,
-    SetupWorkspace,
-    Processing,
-    MeshingApproved,
-    Meshing,
-    FinishedMeshing,
-}
-
 // Data of the whole window. The views in vistas.rs read it and the methods below change it
 pub struct MyApp {
     pub(super) kernel: Kernel,
@@ -68,13 +55,12 @@ pub struct MyApp {
     pub(super) path_stl: String,
     pub(super) parameters: Parameters,
 
-    pub(super) state: AppState,
+    pub(super) state: KernelState,
     pub(super) status: StatusMessage,
     pub(super) status_at: Instant,
 
     // Channel used by the threads to send messages to the GUI
     receiver: mpsc::Receiver<Message>,
-    listener: GuiListener,
 
     pub(super) show_debug: bool,
     pub(super) history: Vec<String>,
@@ -100,16 +86,18 @@ impl MyApp {
         let is_case_ready = Self::case_generated(&current_case_directory);
         
         let initial_state = if configuration.workspace_directory.is_some() {
-            AppState::Configuration
+            KernelState::StandBy
         } else {
-            AppState::SetupWorkspace
+            KernelState::SetupWorkspace
         };
         
         let (sender, receiver) = mpsc::channel();
         let listener = GuiListener::new(sender);
-        
+        let mut kernel = Kernel::new(&current_case_directory.display().to_string());
+        kernel.suscribe(Arc::new(listener));
+
         Self {
-            kernel: Kernel::new(&current_case_directory.display().to_string()),
+            kernel,
             configuration: configuration.clone(), 
             current_case_directory: current_case_directory.to_path_buf(), 
             openfoam_environment: configuration.get_openfoam_environment(),
@@ -119,7 +107,6 @@ impl MyApp {
             status: StatusMessage::None,
             status_at: Instant::now(),
             receiver,
-            listener,
             path_stl: configuration.get_path_stl(),
             parameters: configuration.get_parameters(),
             show_debug: false,
@@ -147,6 +134,40 @@ impl MyApp {
         
         recommended_path.join("FiubaMesh")
     }
+
+    fn process_change_of_state(&mut self, kernel_state: KernelState) {
+        self.state = kernel_state.clone();
+
+        match kernel_state {
+            KernelState::FinishedMeshing => {} 
+            KernelState::MeshingApproved => {
+                self.set_status(StatusMessage::None);
+            }
+            KernelState::Processing => {
+
+            }
+            KernelState::SetupWorkspace => {
+
+            }
+            KernelState::Meshing => {
+
+            }
+            KernelState::StandBy => {
+
+            }
+        }
+    }
+
+    fn process_error(&mut self, error: GenericError) {
+        match error {
+            GenericError::SystemFailureError(text) => {}
+            GenericError::InvalidConfiguration(text) => {}
+            GenericError::IOError(text) => {}
+            GenericError::InvalidOpenFoamEnviroment(text) => {}
+            GenericError::CommandFailure(text) => {}
+            GenericError::InvalidLog(text) => {}
+        }
+    }
     
     fn process_messages(&mut self, message: Message) {
         match message {
@@ -156,16 +177,13 @@ impl MyApp {
             Message::Progress(text) => {
                 self.set_status(StatusMessage::Info(text));
             }
-            Message::CaseReady => {
-                self.state = AppState::MeshingApproved;
-                self.set_status(StatusMessage::None);
+            Message::StateUpdated(kernel_state) => {
+                self.process_change_of_state(kernel_state);
             }
-            Message::MeshingFinished => {
-                self.state = AppState::FinishedMeshing;
-            }
-            Message::Error(text) => {
-                self.state = AppState::Configuration;
-                self.set_status(StatusMessage::Error(text));
+            Message::Error(error) => {
+                //self.state = KernelState::StandBy;
+                self.process_error(error);
+                //self.set_status(StatusMessage::Error());
             }
             Message::Log(line) => {
                 self.history.push(line);
@@ -176,7 +194,7 @@ impl MyApp {
             Message::Stopped => {
                 let _ = clean_processors_directories(&self.current_case_directory);
                 
-                self.state = AppState::Configuration;
+                //self.state = KernelState::StandBy;
                 self.set_status(StatusMessage::Info(
                     "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
                 ));
@@ -249,7 +267,7 @@ impl MyApp {
         
         let _ = self.configuration.save_configuration();
         
-        self.state = AppState::Processing;
+        self.state = KernelState::Processing;
         self.set_status(StatusMessage::Info("Iniciando...".to_string()));        
     }
 
@@ -265,14 +283,14 @@ impl MyApp {
     }
     
     pub fn mesh_in_progress(&mut self) {
-        self.state = AppState::Meshing;
+        self.state = KernelState::Meshing;
         self.set_status(StatusMessage::Info(
             "Ejecutando OpenFOAM (esto tardará unos minutos)...".to_string(),
         ));
     }
     
     pub fn mesh_failure(&mut self, error: String) {
-        self.state = AppState::Configuration;
+        self.state = KernelState::StandBy;
         self.set_status(StatusMessage::Error(error));
     }
 
@@ -285,7 +303,7 @@ impl MyApp {
     }
 
     pub fn queue_meshing(&mut self) {
-        self.state = AppState::Meshing; 
+        self.state = KernelState::Meshing; 
         self.set_status(StatusMessage::Info("Iniciando mallado por lotes...".to_string()));
     }
     
@@ -358,12 +376,12 @@ impl eframe::App for MyApp {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| match self.state {
-                    AppState::Configuration | AppState::Processing | AppState::Meshing => {
+                    KernelState::StandBy | KernelState::Processing | KernelState::Meshing => {
                         self.configuration_view(ui)
                     }
-                    AppState::MeshingApproved => self.confirmation_view(ui),
-                    AppState::SetupWorkspace => self.setup_workspace_view(ui),
-                    AppState::FinishedMeshing => self.save_view(ui),
+                    KernelState::MeshingApproved => self.confirmation_view(ui),
+                    KernelState::SetupWorkspace => self.setup_workspace_view(ui),
+                    KernelState::FinishedMeshing => self.save_view(ui),
                 });
         });
 
@@ -380,7 +398,7 @@ impl eframe::App for MyApp {
         }
 
         self.toast(ui.ctx());
-        if matches!(self.state, AppState::Processing | AppState::Meshing)
+        if matches!(self.state, KernelState::Processing | KernelState::Meshing)
             || matches!(self.geometry, GeometryState::Loading)
         {
             ui.ctx().request_repaint();

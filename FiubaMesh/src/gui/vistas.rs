@@ -3,7 +3,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::fs;
 use eframe::egui::{self, Color32};
 
-use super::app::{AppState, MyApp, StatusMessage, GeometryState};
+use crate::kernel::kernel::KernelState;
+
+use super::app::{MyApp, StatusMessage, GeometryState};
 use super::parameters::ParamMode;
 use super::threads;
 use super::widgets::{self, Action};
@@ -63,7 +65,7 @@ impl MyApp {
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         match self.state {
-            AppState::Meshing => {
+            KernelState::Meshing => {
                 ui.horizontal(|ui| {
                     busy_indicator(ui, self.status.text());
                     ui.add_space(10.0);
@@ -74,7 +76,7 @@ impl MyApp {
                     }
                 });
             }
-            AppState::Processing => {
+            KernelState::Processing => {
                 ui.horizontal(|ui| busy_indicator(ui, self.status.text()));
             }
             _ => {}
@@ -97,7 +99,7 @@ impl MyApp {
             }
 
             if ui.button("No, volver").clicked() {
-                self.state = AppState::Configuration;
+                self.state = KernelState::StandBy;
                 self.set_status(StatusMessage::Info(
                     "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
                 ));
@@ -163,7 +165,7 @@ impl MyApp {
                 {
                     match fs::rename(&self.current_case_directory, &new_path) {
                         Ok(_) => {
-                            self.state = AppState::Configuration;
+                            self.state = KernelState::StandBy;
                             self.set_status(StatusMessage::Success("Caso guardado con éxito.".to_string()));
                         }
                         Err(error) => {
@@ -174,7 +176,7 @@ impl MyApp {
             }
 
             if ui.button("No, volver").clicked() {
-                self.state = AppState::Configuration;
+                self.state = KernelState::StandBy;
             }
         });
     }
@@ -211,7 +213,7 @@ impl MyApp {
     }
 
     pub(super) fn advanced_window(&mut self, context: &egui::Context) {
-        let is_busy = matches!(self.state, AppState::Processing | AppState::Meshing);
+        let is_busy = matches!(self.state, KernelState::Processing | KernelState::Meshing);
         let mut is_open = self.show_advanced;
         let mut save_result: Option<Result<(), String>> = None;
         
@@ -332,7 +334,7 @@ impl MyApp {
                 self.current_case_directory = self.configuration.get_current_case_directory();
                 self.is_case_ready = threads::case_generated(&self.current_case_directory);
 
-                self.state = AppState::Configuration;   
+                self.state = KernelState::StandBy;   
             }
         }
     }
@@ -354,7 +356,7 @@ impl MyApp {
     }
 
     fn is_busy(&self) -> bool {
-        matches!(self.state, AppState::Processing | AppState::Meshing)
+        matches!(self.state, KernelState::Processing | KernelState::Meshing)
     }
 
     pub(super) fn toast(&mut self, context: &egui::Context) {

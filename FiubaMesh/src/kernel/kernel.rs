@@ -13,6 +13,33 @@ pub struct Kernel {
     geometry: Arc<Mutex<GeometrySlot>>,
 }
 
+pub struct ManualParams {
+    pub initial_layer_thickness: Option<f64>, 
+    pub final_layer_thickness: Option<f64>, 
+    pub n_layers: usize, 
+    pub expansion_ratio: f64,
+}
+
+pub struct SemiAutomaticParams {
+    pub initial_layer_thickness: f64, 
+    pub reynolds_number: f64,
+    pub characteristic_length: f64,
+
+}
+
+pub struct AdvancedParams {
+    pub tbl_coverage: Option<f64>,
+    pub max_global_cells_given: Option<usize>, 
+    pub n_cpus: usize, 
+    pub high_quality_mesh: bool, 
+    pub min_cells_at_bbox_axis: Option<usize>, 
+    pub base_cell_size: Option<f64>, 
+    pub refined_cell_size: Option<f64>, 
+    pub domain: Option<[[f64; 3]; 2]>    
+}
+
+
+
 impl Kernel {
     pub fn new(case_path: &str) -> Kernel {
         Kernel {
@@ -29,46 +56,25 @@ impl Kernel {
 
     pub fn generate_case_manually (
         &self, 
-        initial_layer_thickness: Option<f64>, 
-        final_layer_thickness: Option<f64>, 
-        n_layers: usize, 
-        expansion_ratio: f64,
-        max_global_cells_given: Option<usize>, 
-        n_cpus: usize, 
-        high_quality_mesh: bool, 
-        min_cells_at_bbox_axis: Option<usize>, 
-        base_cell_size: Option<f64>, 
-        refined_cell_size: Option<f64>, 
-        domain: Option<[[f64; 3]; 2]>
+        manual_params: ManualParams,
+        advanced_params: AdvancedParams,
     ) { 
 
         threads::spawn_generate_case_manually(
             Arc::clone(&self.geometry), self.case_directory.clone(),
-            initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio, 
-            max_global_cells_given, n_cpus, high_quality_mesh, min_cells_at_bbox_axis, 
-            base_cell_size, refined_cell_size, domain);
+            manual_params, advanced_params);
     }
 
-    pub fn generate_case_automatically(
+    pub fn generate_case_semi_automatically(
         &self, 
-        initial_layer_thickness: f64, 
-        reynolds_number: f64,
-        characteristic_length: f64,
-        tbl_coverage: Option<f64>,
-        max_global_cells_given: Option<usize>, 
-        n_cpus: usize, 
-        high_quality_mesh: bool, 
-        min_cells_at_bbox_axis: Option<usize>, 
-        base_cell_size: Option<f64>, 
-        refined_cell_size: Option<f64>, 
-        domain: Option<[[f64; 3]; 2]>
+        semi_automatic_params: SemiAutomaticParams,
+        advanced_params: AdvancedParams,
     ) {
 
-        threads::spawn_generate_case_automatically(
-            Arc::clone(&self.geometry), self.case_directory.clone(),
-            initial_layer_thickness, reynolds_number, characteristic_length, tbl_coverage, 
-            max_global_cells_given, n_cpus, high_quality_mesh, min_cells_at_bbox_axis, 
-            base_cell_size, refined_cell_size, domain);
+        threads::spawn_generate_case_semi_automatically(
+            Arc::clone(&self.geometry), 
+            self.case_directory.clone(), 
+            semi_automatic_params, advanced_params);
     }
 
 

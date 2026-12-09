@@ -1,3 +1,4 @@
+use std::path::Path;
 use crate::gui::app_configuration::AppConfiguration;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -90,7 +91,7 @@ impl MyApp {
         
         let current_case_directory = configuration.get_current_case_directory();
         
-        let is_case_ready = threads::case_generated(&current_case_directory);
+        let is_case_ready = Self::case_generated(&current_case_directory);
         
         let initial_state = if configuration.workspace_directory.is_some() {
             AppState::Configuration
@@ -123,6 +124,12 @@ impl MyApp {
             geometry_request: 0,
         }
     }
+    
+    // Returns true if a case was already generated in case_directory
+    fn case_generated(case_directory: &Path) -> bool {
+        Path::new(case_directory).join("system").exists()
+    }
+    
     
     fn get_recommended_path() -> PathBuf {
         let recommended_path = match dirs::document_dir().or_else(dirs::home_dir) {

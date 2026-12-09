@@ -5,6 +5,11 @@ use std::thread;
 use crate::analysis::geometry_report::GeometryReport;
 use crate::kernel::GenericError;
 use crate::mesh::{SurfaceMesh, StlParser};
+use crate::engine::mesher_params::MesherParams;
+use crate::engine::program_inputs::ProgramInputs;
+use crate::engine::user_inputs::UserInputs;
+use crate::foam::writer::write_case;
+
 
 pub enum GeometryState {
     Empty,
@@ -68,4 +73,124 @@ fn load_stl_blocking(path: &PathBuf) -> Result<(SurfaceMesh, GeometryReport), Ge
         .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
     Ok((surface_mesh, report))
+}
+
+
+fn get_mesher_params(
+    slot: &GeometrySlot,
+    initial_layer_thickness: Option<f64>,
+    final_layer_thickness: Option<f64>,
+    n_layers: usize,
+    expansion_ratio: f64,
+    max_global_cells_given: Option<usize>,
+    n_cpus: usize,
+    high_quality_mesh: bool,
+    min_cells_at_bbox_axis: Option<usize>,
+    base_cell_size: Option<f64>,
+    refined_cell_size: Option<f64>,
+    domain: Option<[[f64; 3]; 2]>)
+-> Result<MesherParams, GenericError> {
+    let user_inputs = UserInputs::new(initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio).unwrap();
+
+    let geometry_report = match &slot.state {
+        GeometryState::Loaded(report) => {report},
+        _ => {return Err(GenericError::SystemFailureError("ups explote".to_string()))}
+    };
+
+    let program_inputs = ProgramInputs::new(max_global_cells_given, n_cpus, high_quality_mesh, min_cells_at_bbox_axis, base_cell_size, refined_cell_size, domain).unwrap();
+
+    Ok(MesherParams::new(&user_inputs, geometry_report, &program_inputs).unwrap())
+}
+
+pub fn spawn_generate_case_manually(
+    slot: Arc<Mutex<GeometrySlot>>,
+    case_directory: PathBuf,
+    initial_layer_thickness: Option<f64>,
+    final_layer_thickness: Option<f64>,
+    n_layers: usize,
+    expansion_ratio: f64,
+    max_global_cells_given: Option<usize>,
+    n_cpus: usize,
+    high_quality_mesh: bool,
+    min_cells_at_bbox_axis: Option<usize>,
+    base_cell_size: Option<f64>,
+    refined_cell_size: Option<f64>,
+    domain: Option<[[f64; 3]; 2]>,
+) {
+    thread::spawn(move || {
+        let slot = slot.lock().unwrap();
+
+        let mesher_params = get_mesher_params(
+            &slot, initial_layer_thickness, final_layer_thickness, n_layers, expansion_ratio,
+            max_global_cells_given, n_cpus, high_quality_mesh, min_cells_at_bbox_axis,
+            base_cell_size, refined_cell_size, domain).unwrap();
+
+        let stl_path = slot.stl_path.as_ref().unwrap();
+        let surface_mesh = slot.surface_mesh.as_ref().unwrap();
+
+        let out_dir = &case_directory;
+        // if let Err(e) = write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus) {
+            // return Err(GenericError::SystemFailureError(e.to_string()));
+        // };
+        write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus);
+    });
+}
+
+fn get_mesher_params_with_automatic_inputs(
+    slot: &GeometrySlot,
+    initial_layer_thickness: f64,
+    reynolds_number: f64,
+    characteristic_length: f64,
+    tbl_coverage: Option<f64>,
+    max_global_cells_given: Option<usize>,
+    n_cpus: usize,
+    high_quality_mesh: bool,
+    min_cells_at_bbox_axis: Option<usize>,
+    base_cell_size: Option<f64>,
+    refined_cell_size: Option<f64>,
+    domain: Option<[[f64; 3]; 2]>
+) -> Result<MesherParams, GenericError> {
+
+    let geometry_report = match &slot.state {
+        GeometryState::Loaded(report) => {report},
+        _ => {return Err(GenericError::SystemFailureError("ups explote".to_string()))}
+    };
+
+    let program_inputs = ProgramInputs::new(max_global_cells_given, n_cpus, high_quality_mesh, min_cells_at_bbox_axis, base_cell_size, refined_cell_size, domain).unwrap();
+
+    Ok(MesherParams::with_automatic_inputs(reynolds_number, initial_layer_thickness, characteristic_length, tbl_coverage, geometry_report, &program_inputs).unwrap())
+}
+
+pub fn spawn_generate_case_automatically(
+    slot: Arc<Mutex<GeometrySlot>>,
+    case_directory: PathBuf,
+    initial_layer_thickness: f64,
+    reynolds_number: f64,
+    characteristic_length: f64,
+    tbl_coverage: Option<f64>,
+    max_global_cells_given: Option<usize>,
+    n_cpus: usize,
+    high_quality_mesh: bool,
+    min_cells_at_bbox_axis: Option<usize>,
+    base_cell_size: Option<f64>,
+    refined_cell_size: Option<f64>,
+    domain: Option<[[f64; 3]; 2]>,
+) {
+    thread::spawn(move || {
+        let slot = slot.lock().unwrap();
+
+        let mesher_params = get_mesher_params_with_automatic_inputs(
+            &slot, initial_layer_thickness, reynolds_number, characteristic_length, tbl_coverage,
+            max_global_cells_given, n_cpus, high_quality_mesh, min_cells_at_bbox_axis,
+            base_cell_size, refined_cell_size, domain).unwrap();
+
+        let stl_path = slot.stl_path.as_ref().unwrap();
+        let surface_mesh = slot.surface_mesh.as_ref().unwrap();
+
+        let out_dir = &case_directory;
+        // if let Err(e) = write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus) {
+        //     return Err(GenericError::SystemFailureError(e.to_string()));
+        // };
+        write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus);
+    });
 }

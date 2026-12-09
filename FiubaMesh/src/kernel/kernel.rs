@@ -1,33 +1,42 @@
 use crate::kernel::kernel_listener::KernelListener;
 use crate::mesh::SurfaceMesh;
 use crate::analysis::geometry_report::GeometryReport;
-use crate::kernel::generic_error::GenericError::{self, InvalidTransitionError};
+use crate::kernel::generic_error::GenericError;
 use crate::kernel::threads::GeometrySlot;
 
-use atomic_enum::atomic_enum;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 
 
 pub struct Kernel {
     case_directory: PathBuf,
     openfoam_environment: PathBuf,
 
-    pub(super) state: Arc<AtomicKernelState>,
+    pub(super) runtime: Arc<Mutex<KernelRuntime>>,
 
     geometry: Arc<Mutex<GeometrySlot>>,
 
     pub(super) listener: Option<Arc<dyn KernelListener>>
 }
 
-#[atomic_enum]
-#[derive(PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum KernelState {
-    Waiting = 0,
+    Waiting,
     LoadingStl,
     GeneratingCase,
     Meshing,
+}
+
+pub(super) struct KernelRuntime {
+    pub state: KernelState,
+    pub handle: Option<JoinHandle<()>>,
+}
+
+impl KernelRuntime {
+    pub fn new() -> Self {
+        Self { state: KernelState::Waiting, handle: None }
+    }
 }
 
 pub struct ManualParams {
@@ -100,7 +109,7 @@ impl Kernel {
             case_directory: PathBuf::from(case_path),
             openfoam_environment: PathBuf::from("/opt/openfoam14/etc/bashrc"),
 
-            state: Arc::new(AtomicKernelState::new(KernelState::Waiting)),
+            runtime: Arc::new(Mutex::new(KernelRuntime::new())),
             geometry: Arc::new(Mutex::new(GeometrySlot::new())),
             listener: None,
         }
@@ -111,58 +120,28 @@ impl Kernel {
     }
 
 
-    pub fn load_stl_file(&mut self, stl_path: &str) {
-        match self.state.load(Ordering::SeqCst) {
-            KernelState::GeneratingCase | KernelState::Meshing => {
-                if let Some(l) = self.listener.clone() {
-                    l.listen(Message::Error(InvalidTransitionError));
-                }
-                return;
-            }
-            _ => {}
-        }
-
+    pub fn load_stl_file(&self, stl_path: &str) {
         self.spawn_stl_load(
             PathBuf::from(stl_path),
             Arc::clone(&self.geometry));
     }
 
 
-    pub fn generate_case_manually (
-        &mut self, 
+    pub fn generate_case_manually(
+        &self, 
         manual_params: ManualParams,
         advanced_params: AdvancedParams,
     ) { 
-        match self.state.load(Ordering::SeqCst) {
-            KernelState::LoadingStl | KernelState::Meshing => {
-                if let Some(l) = self.listener.clone() {
-                    l.listen(Message::Error(InvalidTransitionError));
-                }
-                return;
-            }
-            _ => {}
-        }
-
         self.spawn_generate_case_manually(
             Arc::clone(&self.geometry), self.case_directory.clone(),
             manual_params, advanced_params);
     }
 
     pub fn generate_case_semi_automatically(
-        &mut self, 
+        &self, 
         semi_automatic_params: SemiAutomaticParams,
         advanced_params: AdvancedParams,
     ) {
-        match self.state.load(Ordering::SeqCst) {
-            KernelState::LoadingStl | KernelState::Meshing => {
-                if let Some(l) = self.listener.clone() {
-                    l.listen(Message::Error(InvalidTransitionError));
-                }
-                return;
-            }
-            _ => {}
-        }
-
         self.spawn_generate_case_semi_automatically(
             Arc::clone(&self.geometry), 
             self.case_directory.clone(), 
@@ -170,23 +149,13 @@ impl Kernel {
     }
 
 
-    pub fn mesh_case_openfoam(&mut self) {
-        match self.state.load(Ordering::SeqCst) {
-            KernelState::LoadingStl | KernelState::GeneratingCase => {
-                if let Some(l) = self.listener.clone() {
-                    l.listen(Message::Error(InvalidTransitionError));
-                }
-                return;
-            }
-            _ => {}
-        }
-
+    pub fn mesh_case_openfoam(&self) {
         self.spawn_mesh_case_openfoam(
             self.case_directory.clone(),
             self.openfoam_environment.clone());
     }
 
-    pub fn mesh_queue(&self, configurations_dir: &Path) {
+    pub fn mesh_queue(&self, _configurations_dir: &Path) {
 
     }
 
@@ -205,7 +174,7 @@ mod tests {
 
     #[test]
     fn test_se_puede_mallar() {
-        let mut kernel = Kernel::new("/home/juan-dionesalvi/Documents/FiubaMesh/case_openfoam/");
+        let kernel = Kernel::new("/home/juan-dionesalvi/Documents/FiubaMesh/case_openfoam/");
         kernel.load_stl_file("/home/juan-dionesalvi/Documents/UBA/2026-2C/Taller/262C-Rusteze/FiubaMesh/helice.stl");
         thread::sleep(Duration::from_secs(30));
         
@@ -231,6 +200,4 @@ mod tests {
         kernel.mesh_case_openfoam();
         thread::sleep(Duration::from_secs(40));
     }
-
-    
 }

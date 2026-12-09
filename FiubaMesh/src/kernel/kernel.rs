@@ -1,11 +1,12 @@
 use crate::kernel::kernel_listener::KernelListener;
 use crate::mesh::SurfaceMesh;
 use crate::analysis::geometry_report::GeometryReport;
-use crate::kernel::generic_error::GenericError;
+use crate::kernel::generic_error::GenericError::{self, InvalidTransitionError};
 use crate::kernel::threads::GeometrySlot;
 
 use atomic_enum::atomic_enum;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 
@@ -107,6 +108,16 @@ impl Kernel {
 
 
     pub fn load_stl_file(&mut self, stl_path: &str) {
+        match self.state.load(Ordering::SeqCst) {
+            KernelState::GeneratingCase | KernelState::Meshing => {
+                if let Some(l) = self.listener.clone() {
+                    l.listen(Message::Error(InvalidTransitionError));
+                }
+                return;
+            }
+            _ => {}
+        }
+
         self.spawn_stl_load(
             PathBuf::from(stl_path),
             Arc::clone(&self.geometry));
@@ -118,6 +129,15 @@ impl Kernel {
         manual_params: ManualParams,
         advanced_params: AdvancedParams,
     ) { 
+        match self.state.load(Ordering::SeqCst) {
+            KernelState::LoadingStl | KernelState::Meshing => {
+                if let Some(l) = self.listener.clone() {
+                    l.listen(Message::Error(InvalidTransitionError));
+                }
+                return;
+            }
+            _ => {}
+        }
 
         self.spawn_generate_case_manually(
             Arc::clone(&self.geometry), self.case_directory.clone(),
@@ -129,6 +149,15 @@ impl Kernel {
         semi_automatic_params: SemiAutomaticParams,
         advanced_params: AdvancedParams,
     ) {
+        match self.state.load(Ordering::SeqCst) {
+            KernelState::LoadingStl | KernelState::Meshing => {
+                if let Some(l) = self.listener.clone() {
+                    l.listen(Message::Error(InvalidTransitionError));
+                }
+                return;
+            }
+            _ => {}
+        }
 
         self.spawn_generate_case_semi_automatically(
             Arc::clone(&self.geometry), 
@@ -137,7 +166,17 @@ impl Kernel {
     }
 
 
-    pub fn mesh_case_openfoam(&self) {
+    pub fn mesh_case_openfoam(&mut self) {
+        match self.state.load(Ordering::SeqCst) {
+            KernelState::LoadingStl | KernelState::GeneratingCase => {
+                if let Some(l) = self.listener.clone() {
+                    l.listen(Message::Error(InvalidTransitionError));
+                }
+                return;
+            }
+            _ => {}
+        }
+
         self.spawn_mesh_case_openfoam(
             self.case_directory.clone(),
             self.openfoam_environment.clone());

@@ -10,6 +10,7 @@ pub enum GenericError {
     CommandFailure(String),
     InvalidLog(String),
     InvalidStl(String),
+    InvalidTransitionError,
 }
 
 impl fmt::Display for GenericError {
@@ -35,6 +36,9 @@ impl fmt::Display for GenericError {
             }
             GenericError::InvalidStl(detail) => {
                 write!(f, "Stl inválido/ausente: {}", detail)
+            }
+            GenericError::InvalidTransitionError => {
+                write!(f, "No se puede realizar la operacion mientras otra se esta ejecutando")
             }
         }
     }

@@ -1,3 +1,8 @@
+use crate::kernel::generic_error::GenericError::CommandFailure;
+use crate::kernel::generic_error::GenericError::IOError;
+use crate::kernel::generic_error::GenericError::InvalidStl;
+use crate::kernel::kernel::KernelState;
+use crate::kernel::generic_error::GenericError::InvalidConfiguration;
 use crate::kernel::generic_error::GenericError::SystemFailureError;
 use crate::kernel::kernel::AdvancedParams;
 use crate::kernel::kernel::Kernel;
@@ -49,7 +54,7 @@ impl GeometrySlot {
 impl Kernel {
     pub(super) fn spawn_stl_load(&mut self, path: PathBuf, slot: Arc<Mutex<GeometrySlot>>) {
         let my_generation = {
-            let mut s = match slot.lock() {
+            let mut slot = match slot.lock() {
                 Ok(value) => value,
                 Err(e) => {
                     self.notice_error(SystemFailureError(e.to_string()));
@@ -57,9 +62,9 @@ impl Kernel {
                     return;    
                 }
             };
-            s.generation += 1;
-            s.state = GeometryState::Loading;
-            s.generation
+            slot.generation += 1;
+            slot.state = GeometryState::Loading;
+            slot.generation
         };
 
         let listener = self.listener.clone();
@@ -67,7 +72,7 @@ impl Kernel {
         thread::spawn(move || {
             let result = Self::load_stl_blocking(&path);
 
-            let mut s = match slot.lock() {
+            let mut slot = match slot.lock() {
                 Ok(value) => value,
                 Err(e) => {
                     if let Some(l) = listener {
@@ -78,17 +83,17 @@ impl Kernel {
                 }
             };
 
-            if my_generation != s.generation {
+            if my_generation != slot.generation {
                 return;
             }
 
             match result {
                 Ok((surface_mesh, report)) => {
-                    s.stl_path = Some(path);
-                    s.surface_mesh = Some(surface_mesh);
-                    s.state = GeometryState::Loaded(report);
+                    slot.stl_path = Some(path);
+                    slot.surface_mesh = Some(surface_mesh);
+                    slot.state = GeometryState::Loaded(report);
                 }
-                Err(e) => s.state = GeometryState::Failed(e),
+                Err(e) => slot.state = GeometryState::Failed(e),
             }
         });
     }
@@ -105,25 +110,55 @@ impl Kernel {
 
 
     pub fn spawn_generate_case_manually(
+        &mut self,
         slot: Arc<Mutex<GeometrySlot>>,
         case_directory: PathBuf,
         manual_params: ManualParams,
         advanced_params: AdvancedParams,
     ) {
+        let listener = self.listener.clone();
+        
         thread::spawn(move || {
-            let slot = slot.lock().unwrap();
+            let slot = match slot.lock() {
+                Ok(value) => value,
+                Err(e) => {
+                    if let Some(l) = listener {
+                        l.listen(Message::Error(SystemFailureError(e.to_string())));
+                    }
+                    
+                    return;    
+                }
+            };
 
-            let mesher_params = Self::get_mesher_params(
-                &slot, &manual_params, &advanced_params).unwrap();
+            let mesher_params = match Self::get_mesher_params(
+                &slot, &manual_params, &advanced_params) {
+                Ok(params) => params,
+                Err(error) => {
+                    if let Some(l) = listener {
+                        l.listen(Message::Error(InvalidConfiguration(error.to_string())));
+                    }
+                    return;
+                },
+            };
 
-            let stl_path = slot.stl_path.as_ref().unwrap();
-            let surface_mesh = slot.surface_mesh.as_ref().unwrap();
+            let (stl_path, surface_mesh) = match (slot.stl_path.as_ref(), slot.surface_mesh.as_ref()) {
+                (Some(path), Some(mesh)) => (path, mesh),
+                (_, _) => {
+                    if let Some(l) = listener {
+                        l.listen(Message::Error(InvalidStl("Es necesario cargar un stl antes de realizar un mallado.".to_string())));
+                    }
+                    return;
+                }
+            };
+            
 
             let out_dir = &case_directory;
-            // if let Err(e) = write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus) {
-                // return Err(GenericError::SystemFailureError(e.to_string()));
-            // };
-            write_case(&mesher_params, stl_path, &out_dir, surface_mesh, advanced_params.n_cpus);
+            
+            if let Err(error) = write_case(&mesher_params, stl_path, &out_dir, surface_mesh, advanced_params.n_cpus) {
+                if let Some(l) = listener {
+                    l.listen(Message::Error(IOError(error.to_string())));
+                }
+            };
         });
     }
 
@@ -132,51 +167,99 @@ impl Kernel {
         manual_params: &ManualParams,
         advanced_params: &AdvancedParams)
     -> Result<MesherParams, GenericError> {
-        let user_inputs = UserInputs::new(
+        let user_inputs = match UserInputs::new(
             manual_params.initial_layer_thickness, 
             manual_params.final_layer_thickness, 
             manual_params.n_layers, 
-            manual_params.expansion_ratio).unwrap();
-
-            let geometry_report = match &slot.state {
-                GeometryState::Loaded(report) => {report},
-                _ => {return Err(GenericError::SystemFailureError("ups explote".to_string()))}
+            manual_params.expansion_ratio) {
+                Ok(inputs) => inputs,
+                Err(error) => return Err(InvalidConfiguration(error.to_string())),
             };
 
-            let program_inputs = ProgramInputs::new(
+            let geometry_report = match &slot.state {
+                GeometryState::Loaded(report) => report,
+                _ => return Err(GenericError::InvalidStl("Es necesario cargar un stl antes de realizar un mallado.".to_string())),
+            };
+
+            let program_inputs = match ProgramInputs::new(
                 advanced_params.max_global_cells_given, 
                 advanced_params.n_cpus, 
                 advanced_params.high_quality_mesh, 
                 advanced_params.min_cells_at_bbox_axis, 
                 advanced_params.base_cell_size, 
                 advanced_params.refined_cell_size, 
-                advanced_params.domain).unwrap();
-
-            Ok(MesherParams::new(&user_inputs, geometry_report, &program_inputs).unwrap())
+                advanced_params.domain) 
+            {
+                Ok(inputs) => inputs,
+                Err(error) => return Err(InvalidConfiguration(error.to_string())),
+            };
+            
+            let mesher_params = match MesherParams::new(
+                &user_inputs, 
+                geometry_report, 
+                &program_inputs) 
+            {
+                Ok(params) => params,
+                Err(error) => return Err(InvalidConfiguration(error.to_string())),
+            };
+            
+            Ok(mesher_params)
         }
 
 
     pub fn spawn_generate_case_semi_automatically(
+        &mut self,
         slot: Arc<Mutex<GeometrySlot>>,
         case_directory: PathBuf,
         semi_automatic_params: SemiAutomaticParams,
         advanced_params: AdvancedParams,
     ) {
+        let listener = self.listener.clone();
+        
         thread::spawn(move || {
-            let slot = slot.lock().unwrap();
+            let slot = match slot.lock() {
+                Ok(value) => value,
+                Err(e) => {
+                    if let Some(l) = listener {
+                        l.listen(Message::Error(SystemFailureError(e.to_string())));
+                    }
+                    
+                    return;    
+                }
+            };
+            
             let n_cpus = advanced_params.n_cpus;
 
-            let mesher_params = Self::get_mesher_params_with_automatic_inputs(
-                &slot, &semi_automatic_params, &advanced_params).unwrap();
+            let mesher_params = match Self::get_mesher_params_with_automatic_inputs(
+                &slot, &semi_automatic_params, &advanced_params) 
+            {
+                Ok(params) => params,
+                Err(error) => {
+                    if let Some(l) = listener {
+                        l.listen(Message::Error(error));
+                    }
+                    
+                    return;
+                }
+            };
 
-                let stl_path = slot.stl_path.as_ref().unwrap();
-                let surface_mesh = slot.surface_mesh.as_ref().unwrap();
+            let (stl_path, surface_mesh) = match (slot.stl_path.as_ref(), slot.surface_mesh.as_ref()) {
+                (Some(path), Some(mesh)) => (path, mesh),
+                (_, _) => {
+                    if let Some(l) = listener {
+                        l.listen(Message::Error(InvalidStl("Es necesario cargar un stl antes de realizar un mallado.".to_string())));
+                    }
+                    return;
+                }
+            };
 
             let out_dir = &case_directory;
-            // if let Err(e) = write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus) {
-            //     return Err(GenericError::SystemFailureError(e.to_string()));
-            // };
-            write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus);
+            
+            if let Err(error) = write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus) {
+                if let Some(l) = listener {
+                    l.listen(Message::Error(IOError(error.to_string())));
+                }
+            };
         });
     }
 
@@ -187,34 +270,54 @@ impl Kernel {
         ) -> Result<MesherParams, GenericError> {
 
             let geometry_report = match &slot.state {
-                GeometryState::Loaded(report) => {report},
-                _ => {return Err(GenericError::SystemFailureError("ups explote".to_string()))}
+                GeometryState::Loaded(report) => report,
+                _ => return Err(GenericError::InvalidStl("Es necesario cargar un stl antes de realizar un mallado.".to_string())),
             };
 
-            let program_inputs = ProgramInputs::new(
+            let program_inputs = match ProgramInputs::new(
                 advanced_params.max_global_cells_given, 
                 advanced_params.n_cpus, 
                 advanced_params.high_quality_mesh, 
                 advanced_params.min_cells_at_bbox_axis, 
                 advanced_params.base_cell_size, 
                 advanced_params.refined_cell_size, 
-                advanced_params.domain).unwrap();
+                advanced_params.domain)
+            {
+                Ok(inputs) => inputs,
+                Err(error) => return Err(InvalidConfiguration(error.to_string())),
+            };
 
-            Ok(MesherParams::with_semi_automatic_inputs(
+            let mesher_params = match MesherParams::with_semi_automatic_inputs(
                 semi_automatic_params.reynolds_number, 
                 semi_automatic_params.initial_layer_thickness, 
                 semi_automatic_params.characteristic_length, 
                 advanced_params.tbl_coverage, 
                 geometry_report, 
-                &program_inputs).unwrap())
+                &program_inputs)
+            {
+                Ok(params) => params,
+                Err(error) => return Err(InvalidConfiguration(error.to_string())),
+            };
+
+            Ok(mesher_params)
         }
 
 
-    pub fn spawn_mesh_case_openfoam(case_directory: PathBuf, openfoam_environment: PathBuf) {
+    pub fn spawn_mesh_case_openfoam(&self, case_directory: PathBuf, openfoam_environment: PathBuf) {
+        let listener = self.listener.clone();
+        
         thread::spawn(move || {
-            run_case_openfoam(case_directory.as_path(), openfoam_environment.as_path());
+            if let Err(error) = run_case_openfoam(case_directory.as_path(), openfoam_environment.as_path()) {
+                if let Some(listener) = &listener {
+                    listener.listen(Message::Error(CommandFailure(error.to_string())));
+                }
+            }
 
-            let _ = Self::write_case_report(&case_directory);
+            if let Err(error) = Self::write_case_report(&case_directory) {
+                if let Some(listener) = listener {
+                    listener.listen(Message::Error(IOError(error.to_string())));
+                }
+            }
         });
     }
 
@@ -229,9 +332,27 @@ impl Kernel {
     }
 
 
-    pub fn spawn_open_paraview(case_directory: PathBuf) {
+    pub fn spawn_open_paraview(&self, case_directory: PathBuf) {
+        let listener = self.listener.clone();
+        
         thread::spawn(move || {
-            let _ = open_paraview(case_directory.as_path());
+            if let Err(error) = open_paraview(case_directory.as_path()) {
+                if let Some(listener) = listener {
+                    listener.listen(Message::Error(IOError(error.to_string())));
+                }
+            }
         });
+    }
+    
+    fn notice_error(&self, error: GenericError) {
+        if let Some(ref listener) = self.listener {
+            listener.listen(Message::Error(error));
+        } 
+    }
+
+    fn change_state_to(&mut self, state: KernelState) {
+        if let Some(ref listener) = self.listener {
+            listener.listen(Message::StateUpdated(state));
+        } 
     }
 }

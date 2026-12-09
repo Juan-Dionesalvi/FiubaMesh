@@ -166,6 +166,7 @@ impl MyApp {
             GenericError::InvalidOpenFoamEnviroment(text) => {}
             GenericError::CommandFailure(text) => {}
             GenericError::InvalidLog(text) => {}
+            GenericError::InvalidStl(text) => {}
         }
     }
     

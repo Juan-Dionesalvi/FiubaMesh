@@ -14,7 +14,7 @@ pub struct Kernel {
 
     geometry: Arc<Mutex<GeometrySlot>>,
 
-    pub listener: Option<Arc<dyn KernelListener>>
+    pub(super) listener: Option<Arc<dyn KernelListener>>
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -26,6 +26,7 @@ pub enum KernelState {
     Meshing,
     FinishedMeshing,
 }
+
 pub struct ManualParams {
     pub initial_layer_thickness: Option<f64>, 
     pub final_layer_thickness: Option<f64>, 
@@ -109,23 +110,23 @@ impl Kernel {
 
 
     pub fn generate_case_manually (
-        &self, 
+        &mut self, 
         manual_params: ManualParams,
         advanced_params: AdvancedParams,
     ) { 
 
-        Self::spawn_generate_case_manually(
+        self.spawn_generate_case_manually(
             Arc::clone(&self.geometry), self.case_directory.clone(),
             manual_params, advanced_params);
     }
 
     pub fn generate_case_semi_automatically(
-        &self, 
+        &mut self, 
         semi_automatic_params: SemiAutomaticParams,
         advanced_params: AdvancedParams,
     ) {
 
-        Self::spawn_generate_case_semi_automatically(
+        self.spawn_generate_case_semi_automatically(
             Arc::clone(&self.geometry), 
             self.case_directory.clone(), 
             semi_automatic_params, advanced_params);
@@ -133,7 +134,7 @@ impl Kernel {
 
 
     pub fn mesh_case_openfoam(&self) {
-        Self::spawn_mesh_case_openfoam(
+        self.spawn_mesh_case_openfoam(
             self.case_directory.clone(),
             self.openfoam_environment.clone());
     }
@@ -144,20 +145,7 @@ impl Kernel {
 
     
     pub fn open_paraview(&self) {
-        Self::spawn_open_paraview(self.case_directory.clone());
-    }
-
-    pub(super) fn notice_error(&self, error: GenericError) {
-        if let Some(ref listener) = self.listener {
-            listener.listen(Message::Error(error));
-        } 
-    }
-
-    pub(super) fn change_state_to(&mut self, state: KernelState) {
-
-        if let Some(ref listener) = self.listener {
-            listener.listen(Message::StateUpdated(state));
-        } 
+        self.spawn_open_paraview(self.case_directory.clone());
     }
 }
 

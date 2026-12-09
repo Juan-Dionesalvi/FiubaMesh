@@ -86,6 +86,10 @@ pub enum Message {
     StlLoaded { request: u64, result: Result<LoadedStl, String> },
 
     StateUpdated(KernelState),
+
+    MeshingSuccess,
+
+    CaseGenerationSuccess
 }
 
 

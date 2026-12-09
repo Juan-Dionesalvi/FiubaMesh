@@ -1,3 +1,5 @@
+use crate::gui::app::ViewState::Configuration;
+use crate::gui::app::ViewState::SetupWorkspace;
 use crate::gui::gui_listener::GuiListener;
 use crate::kernel::generic_error::GenericError;
 use crate::kernel::kernel::KernelState;
@@ -42,6 +44,13 @@ pub(super) enum GeometryState {
     Failed(String),
 }
 
+pub(super) enum ViewState {
+    Configuration,
+    SetupWorkspace,
+    FinishedMeshing,
+    FinishedGeneratingCase,
+}
+
 // Data of the whole window. The views in vistas.rs read it and the methods below change it
 pub struct MyApp {
     pub(super) kernel: Kernel,
@@ -74,6 +83,8 @@ pub struct MyApp {
 
     pub(super) geometry: GeometryState,
     geometry_request: u64,
+
+    pub(super) current_view: ViewState,
 }
 
 // Reads every pending message from the threads and updates the state of the app (once per frame)
@@ -85,11 +96,11 @@ impl MyApp {
         
         let is_case_ready = Self::case_generated(&current_case_directory);
         
-        let initial_state = if configuration.workspace_directory.is_some() {
-            KernelState::StandBy
-        } else {
-            KernelState::SetupWorkspace
-        };
+        let mut initial_view = Configuration;
+
+        if !configuration.workspace_directory.is_some() {
+            initial_view = SetupWorkspace;
+        }
         
         let (sender, receiver) = mpsc::channel();
         let listener = GuiListener::new(sender);
@@ -103,7 +114,7 @@ impl MyApp {
             openfoam_environment: configuration.get_openfoam_environment(),
             is_case_ready,
             recommended_path: Self::get_recommended_path(),
-            state: initial_state,
+            state: KernelState::Waiting,
             status: StatusMessage::None,
             status_at: Instant::now(),
             receiver,
@@ -117,6 +128,7 @@ impl MyApp {
             show_confirmation_popup: false,
             geometry: GeometryState::None,
             geometry_request: 0,
+            current_view: initial_view,
         }
     }
     
@@ -139,22 +151,22 @@ impl MyApp {
         self.state = kernel_state.clone();
 
         match kernel_state {
-            KernelState::FinishedMeshing => {} 
+            /*KernelState::FinishedMeshing => {} 
             KernelState::MeshingApproved => {
                 self.set_status(StatusMessage::None);
-            }
+             }
             KernelState::Processing => {
 
-            }
-            KernelState::SetupWorkspace => {
-
+            }*/
+            KernelState::LoadingStl => {
             }
             KernelState::Meshing => {
 
             }
-            KernelState::StandBy => {
+            KernelState::Waiting => {
 
             }
+            _ => {}
         }
     }
 
@@ -167,6 +179,7 @@ impl MyApp {
             GenericError::CommandFailure(text) => {}
             GenericError::InvalidLog(text) => {}
             GenericError::InvalidStl(text) => {}
+            _ => {}
         }
     }
     
@@ -214,6 +227,12 @@ impl MyApp {
                         }
                     }
                 }
+            }
+            Message::MeshingSuccess => {
+
+            }
+            Message::CaseGenerationSuccess => {
+
             }
         }
     }
@@ -268,7 +287,6 @@ impl MyApp {
         
         let _ = self.configuration.save_configuration();
         
-        self.state = KernelState::Processing;
         self.set_status(StatusMessage::Info("Iniciando...".to_string()));        
     }
 
@@ -291,7 +309,6 @@ impl MyApp {
     }
     
     pub fn mesh_failure(&mut self, error: String) {
-        self.state = KernelState::StandBy;
         self.set_status(StatusMessage::Error(error));
     }
 
@@ -376,15 +393,18 @@ impl eframe::App for MyApp {
             ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .show(ui, |ui| match self.state {
-                    KernelState::StandBy | KernelState::Processing | KernelState::Meshing => {
-                        self.configuration_view(ui)
-                    }
-                    KernelState::MeshingApproved => self.confirmation_view(ui),
-                    KernelState::SetupWorkspace => self.setup_workspace_view(ui),
-                    KernelState::FinishedMeshing => self.save_view(ui),
+                .show(ui, |ui| match self.current_view {
+                    ViewState::Configuration => { self.configuration_view(ui)}
+                    ViewState::FinishedGeneratingCase => self.confirmation_view(ui),
+                    ViewState::SetupWorkspace => self.setup_workspace_view(ui),
+                    ViewState::FinishedMeshing => self.save_view(ui),
                 });
         });
+
+        match self.receiver.try_recv() {
+            Ok(message) => self.process_messages(message),
+            Err(_) => {}
+        }
 
         if self.show_debug {
             self.debug_window(ui.ctx());
@@ -399,7 +419,7 @@ impl eframe::App for MyApp {
         }
 
         self.toast(ui.ctx());
-        if matches!(self.state, KernelState::Processing | KernelState::Meshing)
+        if matches!(self.state, KernelState::LoadingStl | KernelState::Meshing)
             || matches!(self.geometry, GeometryState::Loading)
         {
             ui.ctx().request_repaint();

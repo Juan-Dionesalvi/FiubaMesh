@@ -9,6 +9,7 @@ use crate::kernel::kernel::Kernel;
 use crate::kernel::kernel::ManualParams;
 use crate::kernel::kernel::Message;
 use crate::kernel::kernel::SemiAutomaticParams;
+use crate::kernel::kernel_listener::KernelListener;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -54,20 +55,27 @@ impl Kernel {
 
         let state = self.state.clone();
 
+        Self::notify_state_change(listener, KernelState::LoadingStl);
+        let listener = self.listener.clone();
         thread::spawn(move || {
             let result = Self::load_stl_blocking(&path);
 
             let mut slot = match slot.lock() {
                 Ok(value) => value,
                 Err(e) => {
-                    if let Some(l) = listener {
+                    if let Some(l) = listener.clone() {
                         l.listen(Message::Error(SystemFailureError(e.to_string())));
                     }
+
+
                     state.store(KernelState::Waiting, Ordering::SeqCst);
+                    Self::notify_state_change(listener.clone(), KernelState::Waiting);
                     return;
                 }
             };
 
+            state.store(KernelState::Waiting, Ordering::SeqCst);
+            Self::notify_state_change(listener.clone(), KernelState::Waiting);
             match result {
                 Ok((surface_mesh, report)) => {
                     slot.stl_path = Some(path);
@@ -355,12 +363,14 @@ impl Kernel {
     fn notice_error(&self, error: GenericError) {
         if let Some(ref listener) = self.listener {
             listener.listen(Message::Error(error));
+            println!("HOLA");
         } 
     }
 
-    fn change_state_to(&mut self, state: KernelState) {
-        if let Some(ref listener) = self.listener {
+    fn notify_state_change(listener: Option<Arc<dyn KernelListener>>, state: KernelState) {
+        if let Some(ref listener) = listener {
             listener.listen(Message::StateUpdated(state));
+            println!("Cambiando estado");
         } 
     }
 }

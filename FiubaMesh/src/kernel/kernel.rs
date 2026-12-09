@@ -2,8 +2,9 @@ use crate::kernel::kernel_listener::KernelListener;
 use crate::mesh::SurfaceMesh;
 use crate::analysis::geometry_report::GeometryReport;
 use crate::kernel::generic_error::GenericError;
-use crate::kernel::threads::{self, GeometrySlot};
+use crate::kernel::threads::GeometrySlot;
 
+use atomic_enum::atomic_enum;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -12,19 +13,20 @@ pub struct Kernel {
     case_directory: PathBuf,
     openfoam_environment: PathBuf,
 
+    pub(super) state: Arc<AtomicKernelState>,
+
     geometry: Arc<Mutex<GeometrySlot>>,
 
     pub(super) listener: Option<Arc<dyn KernelListener>>
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[atomic_enum]
+#[derive(PartialEq)]
 pub enum KernelState {
-    StandBy,
-    SetupWorkspace,
-    Processing,
-    MeshingApproved,
+    Waiting = 0,
+    LoadingStl,
+    GeneratingCase,
     Meshing,
-    FinishedMeshing,
 }
 
 pub struct ManualParams {
@@ -38,7 +40,6 @@ pub struct SemiAutomaticParams {
     pub initial_layer_thickness: f64, 
     pub reynolds_number: f64,
     pub characteristic_length: f64,
-
 }
 
 pub struct AdvancedParams {
@@ -94,6 +95,7 @@ impl Kernel {
             case_directory: PathBuf::from(case_path),
             openfoam_environment: PathBuf::from("/opt/openfoam14/etc/bashrc"),
 
+            state: Arc::new(AtomicKernelState::new(KernelState::Waiting)),
             geometry: Arc::new(Mutex::new(GeometrySlot::new())),
             listener: None,
         }
@@ -105,7 +107,9 @@ impl Kernel {
 
 
     pub fn load_stl_file(&mut self, stl_path: &str) {
-        self.spawn_stl_load(PathBuf::from(stl_path), Arc::clone(&self.geometry));
+        self.spawn_stl_load(
+            PathBuf::from(stl_path),
+            Arc::clone(&self.geometry));
     }
 
 

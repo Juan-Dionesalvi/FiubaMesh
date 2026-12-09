@@ -5,13 +5,16 @@ use crate::kernel::kernel::KernelState;
 use crate::kernel::generic_error::GenericError::InvalidConfiguration;
 use crate::kernel::generic_error::GenericError::SystemFailureError;
 use crate::kernel::kernel::AdvancedParams;
+use crate::kernel::kernel::AtomicKernelState;
 use crate::kernel::kernel::Kernel;
 use crate::kernel::kernel::ManualParams;
 use crate::kernel::kernel::Message;
 use crate::kernel::kernel::SemiAutomaticParams;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::io;
 
 use crate::analysis::geometry_report::GeometryReport;
 use crate::kernel::generic_error::GenericError;
@@ -24,19 +27,9 @@ use crate::foam::runner::{run_case_openfoam, open_paraview};
 use crate::run_report::case_report_writer::CaseReportWriter;
 use crate::run_report::{CheckMeshReport, SnappyReport};
 
-use std::io;
-
-pub enum GeometryState {
-    Empty,
-    Loading,
-    Loaded(GeometryReport),
-    Failed(GenericError),
-}
 
 pub struct GeometrySlot {
-    pub generation: u64,
-
-    pub state: GeometryState,
+    pub report: Option<GeometryReport>,
     pub stl_path: Option<PathBuf>,
     pub surface_mesh: Option<SurfaceMesh>,
 }
@@ -44,30 +37,23 @@ pub struct GeometrySlot {
 impl GeometrySlot {
     pub fn new() -> Self {
         Self {
-            generation: 0,
-            state: GeometryState::Empty,
+            report: None,
             stl_path: None,
             surface_mesh: None,
         }
     }
 }
+
 impl Kernel {
-    pub(super) fn spawn_stl_load(&mut self, path: PathBuf, slot: Arc<Mutex<GeometrySlot>>) {
-        let my_generation = {
-            let mut slot = match slot.lock() {
-                Ok(value) => value,
-                Err(e) => {
-                    self.notice_error(SystemFailureError(e.to_string()));
-
-                    return;    
-                }
-            };
-            slot.generation += 1;
-            slot.state = GeometryState::Loading;
-            slot.generation
-        };
-
+    pub(super) fn spawn_stl_load(
+        &mut self,
+        path: PathBuf,
+        slot: Arc<Mutex<GeometrySlot>>,
+    ) {
         let listener = self.listener.clone();
+        self.state.store(KernelState::LoadingStl, Ordering::SeqCst);
+
+        let state = self.state.clone();
 
         thread::spawn(move || {
             let result = Self::load_stl_blocking(&path);
@@ -78,25 +64,30 @@ impl Kernel {
                     if let Some(l) = listener {
                         l.listen(Message::Error(SystemFailureError(e.to_string())));
                     }
-                    
-                    return;    
+                    state.store(KernelState::Waiting, Ordering::SeqCst);
+                    return;
                 }
             };
 
-            if my_generation != slot.generation {
-                return;
-            }
-
+            state.store(KernelState::Waiting, Ordering::SeqCst);
             match result {
                 Ok((surface_mesh, report)) => {
                     slot.stl_path = Some(path);
                     slot.surface_mesh = Some(surface_mesh);
-                    slot.state = GeometryState::Loaded(report);
+                    slot.report = Some(report);
                 }
-                Err(e) => slot.state = GeometryState::Failed(e),
+                Err(e) => {
+                    if let Some(l) = listener {
+                        l.listen(Message::Error(SystemFailureError(e.to_string())));
+                    }
+                    slot.stl_path = None;
+                    slot.surface_mesh = None;
+                    slot.report = None;
+                }
             }
         });
     }
+
 
     fn load_stl_blocking(path: &PathBuf) -> Result<(SurfaceMesh, GeometryReport), GenericError> {
         let (surface_mesh, topology, _load_report) = StlParser::load_stl(path, None)
@@ -176,8 +167,8 @@ impl Kernel {
                 Err(error) => return Err(InvalidConfiguration(error.to_string())),
             };
 
-            let geometry_report = match &slot.state {
-                GeometryState::Loaded(report) => report,
+            let geometry_report = match &slot.report {
+                Some(report) => report,
                 _ => return Err(GenericError::InvalidStl("Es necesario cargar un stl antes de realizar un mallado.".to_string())),
             };
 
@@ -269,8 +260,8 @@ impl Kernel {
             advanced_params: &AdvancedParams,
         ) -> Result<MesherParams, GenericError> {
 
-            let geometry_report = match &slot.state {
-                GeometryState::Loaded(report) => report,
+            let geometry_report = match &slot.report {
+                Some(report) => report,
                 _ => return Err(GenericError::InvalidStl("Es necesario cargar un stl antes de realizar un mallado.".to_string())),
             };
 

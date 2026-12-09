@@ -1,3 +1,4 @@
+use crate::kernel::kernel::AdvancedParams;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -159,5 +160,18 @@ impl AdvancedSettings {
             );
         }
         Ok(Some((min,max)))
+    }
+    
+    pub fn get_settings(&self) -> AdvancedParams {
+        AdvancedParams {        
+            tbl_coverage: self.tbl_coverage,
+            max_global_cells_given: self.max_cells, 
+            n_cpus: self.cores, 
+            high_quality_mesh: self.high_quality_mesh, 
+            min_cells_at_bbox_axis: self.min_cells_axis, 
+            base_cell_size: self.base_cell_size, 
+            refined_cell_size: self.refined_cell_size, 
+            domain: None,
+        }
     }
 }

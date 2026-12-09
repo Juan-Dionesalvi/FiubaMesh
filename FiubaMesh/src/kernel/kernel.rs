@@ -1,3 +1,4 @@
+use crate::kernel::kernel_listener::KernelListener;
 use crate::mesh::SurfaceMesh;
 use crate::analysis::geometry_report::GeometryReport;
 use crate::kernel::threads::{self, GeometrySlot};
@@ -16,6 +17,8 @@ pub struct Kernel {
     openfoam_environment: PathBuf,
 
     geometry: Arc<Mutex<GeometrySlot>>,
+
+    listener: Option<Arc<dyn KernelListener>>
 }
 
 pub struct ManualParams {
@@ -88,7 +91,12 @@ impl Kernel {
             openfoam_environment: PathBuf::from("/opt/openfoam14/etc/bashrc"),
 
             geometry: Arc::new(Mutex::new(GeometrySlot::new())),
+            listener: None,
         }
+    }
+
+    pub fn suscribe(&mut self, listener: Arc<dyn KernelListener>) {
+        self.listener = Some(listener);
     }
 
 

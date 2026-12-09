@@ -5,6 +5,7 @@ pub mod threads;
 pub mod vistas;
 mod app_configuration;
 mod widgets;
+mod gui_listener;
 
 /*
 - app.rs      Estado de la app (MiApp), recepción de mensajes y reacción a botones.

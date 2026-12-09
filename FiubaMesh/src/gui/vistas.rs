@@ -1,3 +1,6 @@
+use std::path::Path;
+use std::os::unix::ffi::OsStrExt;
+use std::fs;
 use eframe::egui::{self, Color32};
 
 use super::app::{AppState, MyApp, StatusMessage, GeometryState};
@@ -17,8 +20,9 @@ impl MyApp {
         let is_busy = self.is_busy();
 
         widgets::title(ui, &mut self.show_debug, &mut self.show_advanced);
+        
         ui.separator();
-
+        
         ui.add_enabled_ui(!is_busy, |ui| {
             if widgets::stl_selector(ui, &mut self.path_stl) {
                 self.load_geometry();
@@ -26,10 +30,15 @@ impl MyApp {
             ui.add_space(10.0);
             
             widgets::selector_mode(ui, &mut self.parameters.mode);
+            
             if self.parameters.mode == ParamMode::Manual {
                 widgets::selector_thickness(ui, &mut self.parameters.thickness);
             }
+            
             widgets::panel_parameters(ui, &mut self.parameters);
+            ui.add_space(10.0);
+            
+            widgets::case_directory_selector(ui, self);
             ui.add_space(20.0);
 
             let can_generate = matches!(self.geometry, GeometryState::Ready(_));
@@ -41,17 +50,16 @@ impl MyApp {
             }
 
             ui.horizontal(|ui| {
-                if let Some(folder) = widgets::case_button(ui) {
-                    self.start_meshing_in_directory(folder);
-                }
                 if let Some(folder) = widgets::batch_button(ui) {
                     self.start_batch_meshing(folder);
                 }
             });
             
         });
-        self.status_bar(ui);
+        
+        self.status_bar(ui);   
     }
+
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         match self.state {
@@ -60,7 +68,7 @@ impl MyApp {
                     busy_indicator(ui, self.status.text());
                     ui.add_space(10.0);
 
-                    let stop_button = egui::Button::new("⏹ STOP").fill(COLOR_STOP);
+                    let stop_button = egui::Button::new("⏹  ABORTAR").fill(COLOR_STOP);
                     if ui.add(stop_button).clicked() {
                         self.stop_meshing();
                     }
@@ -93,6 +101,80 @@ impl MyApp {
                 self.set_status(StatusMessage::Info(
                     "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
                 ));
+            }
+        });
+    }
+    
+    fn clean_current_case_directory(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        for entry in fs::read_dir(self.current_case_directory.clone())? {
+            let entry = entry?;
+            let path = entry.path();
+            let file_type = entry.file_type()?;
+    
+            if file_type.is_dir() {
+                fs::remove_dir_all(&path)?;
+            } else {
+                fs::remove_file(&path)?;
+            }
+        }
+        
+        Ok(())
+    }
+    
+    pub(super) fn confirmation_popup(&mut self, ui: &mut egui::Ui) {
+        egui::Modal::new(egui::Id::unique("confirm_dialog")).show(ui.ctx(), |ui| {
+            ui.set_width(500.0);
+            ui.heading(egui::RichText::new("Atención").size(24.0));
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new("Al proceder se eliminarán todos los archivos de la carpeta de caso.").size(16.0));
+            ui.label(egui::RichText::new("¿Desea continuar?").size(16.0));
+            ui.add_space(16.0);
+    
+            egui::Sides::new().show(
+                ui,
+                |_ui| {},
+                |ui| {
+                    
+                    if ui.button(egui::RichText::new("Abortar").size(15.0)).clicked() {
+                        self.show_confirmation_popup = false;
+                    }
+                    if ui.button(egui::RichText::new("Continuar").size(15.0)).clicked() {
+                        self.show_confirmation_popup = false;
+                        let _ = self.clean_current_case_directory();
+                        self.generate_case();
+                    }
+                    
+                },
+            );
+        });
+    }
+
+    pub(super) fn save_view(&mut self, ui: &mut egui::Ui) {
+        ui.heading("El Mallado Finalizó Exitosamente");
+        ui.add_space(10.0);
+        ui.label("¿Deseas renombrar y/o mover la carpeta de caso?");
+
+        ui.horizontal(|ui| {
+            if ui.button("📂 Reonombrar y/o Mover").clicked() {
+                if let Some(new_path) = rfd::FileDialog::new()
+                    .set_title("Renombrar y/o Mover Carpeta de Caso")
+                    .set_file_name("case_openfoam")
+                    .save_file()
+                {
+                    match fs::rename(&self.current_case_directory, &new_path) {
+                        Ok(_) => {
+                            self.state = AppState::Configuration;
+                            self.set_status(StatusMessage::Success("Caso guardado con éxito.".to_string()));
+                        }
+                        Err(error) => {
+                            self.set_status(StatusMessage::Error(format!("Error: No fue posible guardar el caso: {error}")));
+                        }
+                    }
+                }
+            }
+
+            if ui.button("No, volver").clicked() {
+                self.state = AppState::Configuration;
             }
         });
     }
@@ -139,19 +221,16 @@ impl MyApp {
             .default_pos(egui::pos2(40.0, 60.0))
             .show(context, |ui| {
                 ui.add_enabled_ui(!is_busy, |ui| {
-                    let mut new_directory = None;
-                    
-                    save_result = widgets::advanced_panel(ui, &mut self.advanced, &self.configuration.get_workspace_directory(), &mut new_directory);
-                    
-                    if new_directory.is_some_and(|new_directory| self.set_workspace_directory(new_directory)) {
-                        self.set_status(StatusMessage::Success("Carpeta de trabajo actualizada".to_string()));
-                    }
-                    
+                    save_result = widgets::advanced_panel(ui, self);
                 });
             });
 
         match save_result {
             Some(Ok(())) => {
+                self.configuration.advanced_settings = Some(self.advanced.clone());
+                
+                let _ = self.configuration.save_configuration();
+                
                 self.set_status(StatusMessage::Success("Cambios guardados.".to_string()))
             }
             Some(Err(e)) => self.set_status(StatusMessage::Error(format!(
@@ -193,7 +272,23 @@ impl MyApp {
         (path_button_width, text_width, spacing)
     }
     
+    pub fn path_does_not_contain_spaces(case_dir: &Path) -> bool {
+        let full_path = std::fs::canonicalize(case_dir)
+            .unwrap_or_else(|_| case_dir.to_path_buf());
+    
+        if full_path.as_os_str().as_bytes().contains(&b' ') {
+            return false
+        }
+    
+        true
+    }
+    
     fn add_path_selection(&mut self, ui: &mut egui::Ui) {
+        let workspace = match dirs::document_dir().or_else(dirs::home_dir) {
+            Some(path) => path,
+            None => ".".into(),
+        };
+        
         let mut path_string = self.recommended_path.display().to_string();
             
         let (path_button_width, text_width, spacing) = Self::get_path_dimensions(ui, path_string.clone());
@@ -204,8 +299,16 @@ impl MyApp {
             ui.add_sized([text_width, 28.0], egui::TextEdit::singleline(&mut path_string).interactive(false));
             
             if ui.add_sized([path_button_width, 28.0], egui::Button::new("Cambiar")).clicked() {
-                if let Some(folder) = rfd::FileDialog::new().set_directory(&self.recommended_path).pick_folder() {
-                    self.recommended_path = folder;
+                if let Some(folder) = rfd::FileDialog::new()
+                    .set_title("Especificar Carpeta de Caso")
+                    .set_directory(&workspace)
+                    .pick_folder() 
+                {
+                    if Self::path_does_not_contain_spaces(&folder) {
+                        self.recommended_path = folder;
+                    } else {
+                        self.set_status(StatusMessage::Error("La ruta de la carpeta de caso no puede contener espacios en blanco".to_string()));
+                    }
                 }
             }
         });
@@ -218,8 +321,17 @@ impl MyApp {
     
         if ui.add(continue_button).clicked() {
             if std::fs::create_dir_all(&self.recommended_path).is_ok() 
-                && self.set_workspace_directory(self.recommended_path.clone())
             {
+                if let Err(error) = self.configuration.try_to_update_workspace_directory(self.recommended_path.clone()) {
+                    self.set_status(StatusMessage::Error(error));
+                }
+                if let Err(error) = self.configuration.try_to_update_current_case_directory(self.recommended_path.join("case_openfoam")) {
+                    self.set_status(StatusMessage::Error(error));
+                }
+                
+                self.current_case_directory = self.configuration.get_current_case_directory();
+                self.is_case_ready = threads::case_generated(&self.current_case_directory);
+
                 self.state = AppState::Configuration;   
             }
         }

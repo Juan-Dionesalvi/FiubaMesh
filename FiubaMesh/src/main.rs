@@ -35,9 +35,10 @@ fn main() -> eframe::Result<()> {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         cc.egui_ctx.set_pixels_per_point(1.2);
-        
+        let mut app = MyApp::new();
+        app.check_stl_parsing();
        
-        Ok(Box::new(MyApp::new())) 
+        Ok(Box::new(app)) 
     }),
     )
 }

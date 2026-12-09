@@ -5,7 +5,6 @@ use crate::kernel::kernel::KernelState;
 use crate::kernel::generic_error::GenericError::InvalidConfiguration;
 use crate::kernel::generic_error::GenericError::SystemFailureError;
 use crate::kernel::kernel::AdvancedParams;
-use crate::kernel::kernel::AtomicKernelState;
 use crate::kernel::kernel::Kernel;
 use crate::kernel::kernel::ManualParams;
 use crate::kernel::kernel::Message;
@@ -69,7 +68,6 @@ impl Kernel {
                 }
             };
 
-            state.store(KernelState::Waiting, Ordering::SeqCst);
             match result {
                 Ok((surface_mesh, report)) => {
                     slot.stl_path = Some(path);
@@ -85,6 +83,7 @@ impl Kernel {
                     slot.report = None;
                 }
             }
+            state.store(KernelState::Waiting, Ordering::SeqCst);
         });
     }
 
@@ -108,6 +107,9 @@ impl Kernel {
         advanced_params: AdvancedParams,
     ) {
         let listener = self.listener.clone();
+        self.state.store(KernelState::GeneratingCase, Ordering::SeqCst);
+
+        let state = self.state.clone();
         
         thread::spawn(move || {
             let slot = match slot.lock() {
@@ -116,7 +118,7 @@ impl Kernel {
                     if let Some(l) = listener {
                         l.listen(Message::Error(SystemFailureError(e.to_string())));
                     }
-                    
+                    state.store(KernelState::Waiting, Ordering::SeqCst);
                     return;    
                 }
             };
@@ -128,6 +130,7 @@ impl Kernel {
                     if let Some(l) = listener {
                         l.listen(Message::Error(InvalidConfiguration(error.to_string())));
                     }
+                    state.store(KernelState::Waiting, Ordering::SeqCst);
                     return;
                 },
             };
@@ -138,6 +141,7 @@ impl Kernel {
                     if let Some(l) = listener {
                         l.listen(Message::Error(InvalidStl("Es necesario cargar un stl antes de realizar un mallado.".to_string())));
                     }
+                    state.store(KernelState::Waiting, Ordering::SeqCst);
                     return;
                 }
             };
@@ -150,6 +154,7 @@ impl Kernel {
                     l.listen(Message::Error(IOError(error.to_string())));
                 }
             };
+            state.store(KernelState::Waiting, Ordering::SeqCst);
         });
     }
 
@@ -206,6 +211,9 @@ impl Kernel {
         advanced_params: AdvancedParams,
     ) {
         let listener = self.listener.clone();
+        self.state.store(KernelState::GeneratingCase, Ordering::SeqCst);
+
+        let state = self.state.clone();
         
         thread::spawn(move || {
             let slot = match slot.lock() {
@@ -214,7 +222,7 @@ impl Kernel {
                     if let Some(l) = listener {
                         l.listen(Message::Error(SystemFailureError(e.to_string())));
                     }
-                    
+                    state.store(KernelState::Waiting, Ordering::SeqCst);
                     return;    
                 }
             };
@@ -229,7 +237,7 @@ impl Kernel {
                     if let Some(l) = listener {
                         l.listen(Message::Error(error));
                     }
-                    
+                    state.store(KernelState::Waiting, Ordering::SeqCst);
                     return;
                 }
             };
@@ -240,6 +248,7 @@ impl Kernel {
                     if let Some(l) = listener {
                         l.listen(Message::Error(InvalidStl("Es necesario cargar un stl antes de realizar un mallado.".to_string())));
                     }
+                    state.store(KernelState::Waiting, Ordering::SeqCst);
                     return;
                 }
             };
@@ -251,57 +260,64 @@ impl Kernel {
                     l.listen(Message::Error(IOError(error.to_string())));
                 }
             };
+
+            state.store(KernelState::Waiting, Ordering::SeqCst);
         });
     }
 
-        fn get_mesher_params_with_automatic_inputs(
-            slot: &GeometrySlot,
-            semi_automatic_params: &SemiAutomaticParams,
-            advanced_params: &AdvancedParams,
-        ) -> Result<MesherParams, GenericError> {
+    fn get_mesher_params_with_automatic_inputs(
+        slot: &GeometrySlot,
+        semi_automatic_params: &SemiAutomaticParams,
+        advanced_params: &AdvancedParams,
+    ) -> Result<MesherParams, GenericError> {
 
-            let geometry_report = match &slot.report {
-                Some(report) => report,
-                _ => return Err(GenericError::InvalidStl("Es necesario cargar un stl antes de realizar un mallado.".to_string())),
-            };
+        let geometry_report = match &slot.report {
+            Some(report) => report,
+            _ => return Err(GenericError::InvalidStl("Es necesario cargar un stl antes de realizar un mallado.".to_string())),
+        };
 
-            let program_inputs = match ProgramInputs::new(
-                advanced_params.max_global_cells_given, 
-                advanced_params.n_cpus, 
-                advanced_params.high_quality_mesh, 
-                advanced_params.min_cells_at_bbox_axis, 
-                advanced_params.base_cell_size, 
-                advanced_params.refined_cell_size, 
-                advanced_params.domain)
-            {
-                Ok(inputs) => inputs,
-                Err(error) => return Err(InvalidConfiguration(error.to_string())),
-            };
+        let program_inputs = match ProgramInputs::new(
+            advanced_params.max_global_cells_given, 
+            advanced_params.n_cpus, 
+            advanced_params.high_quality_mesh, 
+            advanced_params.min_cells_at_bbox_axis, 
+            advanced_params.base_cell_size, 
+            advanced_params.refined_cell_size, 
+            advanced_params.domain)
+        {
+            Ok(inputs) => inputs,
+            Err(error) => return Err(InvalidConfiguration(error.to_string())),
+        };
 
-            let mesher_params = match MesherParams::with_semi_automatic_inputs(
-                semi_automatic_params.reynolds_number, 
-                semi_automatic_params.initial_layer_thickness, 
-                semi_automatic_params.characteristic_length, 
-                advanced_params.tbl_coverage, 
-                geometry_report, 
-                &program_inputs)
-            {
-                Ok(params) => params,
-                Err(error) => return Err(InvalidConfiguration(error.to_string())),
-            };
+        let mesher_params = match MesherParams::with_semi_automatic_inputs(
+            semi_automatic_params.reynolds_number, 
+            semi_automatic_params.initial_layer_thickness, 
+            semi_automatic_params.characteristic_length, 
+            advanced_params.tbl_coverage, 
+            geometry_report, 
+            &program_inputs)
+        {
+            Ok(params) => params,
+            Err(error) => return Err(InvalidConfiguration(error.to_string())),
+        };
 
-            Ok(mesher_params)
-        }
+        Ok(mesher_params)
+    }
 
 
     pub fn spawn_mesh_case_openfoam(&self, case_directory: PathBuf, openfoam_environment: PathBuf) {
         let listener = self.listener.clone();
-        
+        self.state.store(KernelState::Meshing, Ordering::SeqCst);
+
+        let state = self.state.clone();
+
         thread::spawn(move || {
             if let Err(error) = run_case_openfoam(case_directory.as_path(), openfoam_environment.as_path()) {
                 if let Some(listener) = &listener {
                     listener.listen(Message::Error(CommandFailure(error.to_string())));
                 }
+                state.store(KernelState::Waiting, Ordering::SeqCst);
+                return;
             }
 
             if let Err(error) = Self::write_case_report(&case_directory) {
@@ -309,6 +325,7 @@ impl Kernel {
                     listener.listen(Message::Error(IOError(error.to_string())));
                 }
             }
+            state.store(KernelState::Waiting, Ordering::SeqCst);
         });
     }
 
@@ -325,7 +342,7 @@ impl Kernel {
 
     pub fn spawn_open_paraview(&self, case_directory: PathBuf) {
         let listener = self.listener.clone();
-        
+
         thread::spawn(move || {
             if let Err(error) = open_paraview(case_directory.as_path()) {
                 if let Some(listener) = listener {

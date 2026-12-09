@@ -51,7 +51,7 @@ pub fn write_case(
     stl_file: &Path,
     out_dir: &Path,
     mesh: &SurfaceMesh,
-    cores:usize
+    cores: usize
 ) -> Result<(), io::Error> {
 
     let stl_os_str = stl_file.file_name().ok_or_else(|| {

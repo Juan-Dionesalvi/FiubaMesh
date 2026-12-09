@@ -1,3 +1,6 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdvancedSettings {
     pub cores: usize,
     pub cores_draft: usize,

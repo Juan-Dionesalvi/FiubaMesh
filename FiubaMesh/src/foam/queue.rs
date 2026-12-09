@@ -10,7 +10,7 @@ use crate::foam::runner::run_case;
 
 // Executes the meshing process for every case in every directory
 // If the directory is not prepared for executing a meshing process in it, it continues to the next one
-fn process_directories(path: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> io::Result<()> {
+fn process_directories(path: &Path, openfoam_environment: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> io::Result<()> {
 
     for entry in fs::read_dir(path)? {
         let entry = match entry {
@@ -34,7 +34,7 @@ fn process_directories(path: &Path, sender: &Sender<Message>, stop: &AtomicBool)
         if file_type.is_dir() {
             let entry_path = entry.path();
 
-             if let Err(e) = run_case(&entry_path, sender, stop) {
+             if let Err(e) = run_case(&entry_path, openfoam_environment, sender, stop) {
                 eprintln!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
             }
         }
@@ -43,9 +43,9 @@ fn process_directories(path: &Path, sender: &Sender<Message>, stop: &AtomicBool)
 }
 
 // Controls the flow of a starting a meshing queue
-pub fn queue_mesh(path: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> io::Result<()> {
+pub fn queue_mesh(path: &Path, openfoam_environment: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> io::Result<()> {
 
-    if let Err(e) = process_directories(path, sender, stop) {
+    if let Err(e) = process_directories(path, openfoam_environment, sender, stop) {
         eprintln!("Algo salio mal, no se pudo leer el directorio: : {}", e);
     }
 

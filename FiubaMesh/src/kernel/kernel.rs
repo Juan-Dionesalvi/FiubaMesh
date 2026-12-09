@@ -145,6 +145,9 @@ impl Kernel {
 mod tests {
     use super::*;
 
+    use std::thread;
+    use std::time::Duration;
+
     #[test]
     fn test_se_puede_mallar() {
         let kernel = Kernel::new("/home/juan-dionesalvi/Documents/FiubaMesh/case_openfoam/");

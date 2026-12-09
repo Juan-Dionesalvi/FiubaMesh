@@ -1,16 +1,19 @@
+use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
-#[derive(PartialEq, Clone)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub enum Thickness {
     Inicial,
     Final,
 }
 
-#[derive(PartialEq, Clone, Copy)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Copy)]
 pub enum ParamMode {
     Manual,
     SemiAutomatic,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Parameters {
     pub mode: ParamMode,
     pub thickness: Thickness,

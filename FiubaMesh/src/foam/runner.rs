@@ -23,7 +23,8 @@ fn verify_dictionaries(dir_case: &Path, dict_name: &str) -> Result<(), RunnerErr
     Ok(())
 }
 
-fn execute_openfoam_command(command: &str, dir_case: &Path, log_name: &str, dict_name: &str) -> Result<(), RunnerError> {
+
+fn execute_openfoam_command(command: &str, dir_case: &Path, openfoam_environment: &Path, log_name: &str, dict_name: &str) -> Result<(), RunnerError> {
     println!("Ejecutando {}...", command);
     verify_dictionaries(dir_case, dict_name)?;
     
@@ -31,7 +32,7 @@ fn execute_openfoam_command(command: &str, dir_case: &Path, log_name: &str, dict
     let log_file = File::create(log_path)?;
 
     
-    let bash_instruction = format!("source /opt/openfoam14/etc/bashrc && {}", command);
+    let bash_instruction = format!("source {} && {}", openfoam_environment.display().to_string(), command);
 
     let stdout_log = log_file.try_clone()?;
     let stderr_log = log_file;
@@ -50,7 +51,7 @@ fn execute_openfoam_command(command: &str, dir_case: &Path, log_name: &str, dict
     }
 }
 
-fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
+pub fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
     
     for entry in fs::read_dir(dir_case)? {
         let entry = entry?;
@@ -67,15 +68,23 @@ fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
     Ok(())
 }
 
-pub fn verify_openfoam_environment() -> Result<(), RunnerError> {
-    let instruction = "source /opt/openfoam14/etc/bashrc && echo $WM_PROJECT_VERSION";
-    
-    let output = Command::new("bash")
-        .arg("-c")
-        .arg(instruction)
-        .output()?; 
+fn verify_openfoam_environment(openfoam_environment: &Path) -> Result<(), RunnerError> {
+if !openfoam_environment.is_file() {
+        return Err(RunnerError::OpenFoamNotFound);
+    }
 
-    
+    let output = Command::new("bash")
+        .env_remove("WM_PROJECT_VERSION")
+        .arg("-c")
+        .arg(r#"source "$1" >/dev/null 2>&1 && printf '%s' "$WM_PROJECT_VERSION""#)
+        .arg("_")
+        .arg(openfoam_environment)
+        .output()?;
+
+    if !output.status.success() {
+        return Err(RunnerError::OpenFoamNotFound);
+    }
+
     let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
 
     if version == "14" || version.starts_with("14.") {
@@ -161,22 +170,24 @@ fn execute_command(
     stop: &AtomicBool, 
     sender: &Sender<Message>, 
     dir_case: &Path, 
+    openfoam_environment: &Path,
     command: &str, 
     log_name: &str,
     dict_name: &str
 ) -> Result<(), RunnerError> {
     check_stop(stop)?;
     let _ = sender.send(Message::Command(command.to_string()));
-    match execute_openfoam_command(command, dir_case, log_name, dict_name) {
+
+    match execute_openfoam_command(command, dir_case, openfoam_environment, log_name, dict_name) {
         Ok(()) => Ok(()),
         Err(_) if stop.load(Ordering::SeqCst) => Err(RunnerError::StoppedByUser),
         Err(e) => Err(e),
     }
 }
     
-pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> Result<(), RunnerError> {
+pub fn run_case(dir_case: &Path, openfoam_environment: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> Result<(), RunnerError> {
     check_stop(stop)?;
-    verify_openfoam_environment()?;
+    verify_openfoam_environment(openfoam_environment)?;
 
     let polymesh_dir = dir_case.join("constant").join("polyMesh");
     if polymesh_dir.exists() {
@@ -184,8 +195,8 @@ pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) ->
         fs::remove_dir_all(&polymesh_dir)?;
     }
 
-    execute_command(stop, sender, dir_case, "blockMesh", "blockMesh.log", "blockMeshDict")?;
-    execute_command(stop, sender, dir_case, "surfaceFeatures", "surfaceFeatures.log", "surfaceFeaturesDict")?;
+    execute_command(stop, sender, dir_case, openfoam_environment, "blockMesh", "blockMesh.log", "blockMeshDict")?;
+    execute_command(stop, sender, dir_case, openfoam_environment, "surfaceFeatures", "surfaceFeatures.log", "surfaceFeaturesDict")?;
 
     let cores = read_cores_from_case(dir_case)?;
     let physical = num_cpus::get_physical();
@@ -194,19 +205,18 @@ pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) ->
     }
 
     if cores == 1 {
-        execute_command(stop, sender, dir_case, "snappyHexMesh -overwrite", "snappyHexMesh.log", "snappyHexMeshDict")?;
+        execute_command(stop, sender, dir_case, openfoam_environment, "snappyHexMesh -overwrite", "snappyHexMesh.log", "snappyHexMeshDict")?;
     } else {
-        execute_command(stop, sender, dir_case, "decomposePar -force", "decomposePar.log", "decomposeParDict")?;
+        execute_command(stop, sender, dir_case, openfoam_environment, "decomposePar -force", "decomposePar.log", "decomposeParDict")?;
 
         let snappy_command = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", cores);
-        execute_command(stop, sender, dir_case, &snappy_command, "snappyHexMesh.log", "snappyHexMeshDict")?;
+        execute_command(stop, sender, dir_case, openfoam_environment, &snappy_command, "snappyHexMesh.log", "snappyHexMeshDict")?;
 
-        execute_command(stop, sender, dir_case, "reconstructPar -withZero", "reconstructPar.log", "decomposeParDict")?;
+        execute_command(stop, sender, dir_case, openfoam_environment, "reconstructPar -withZero", "reconstructPar.log", "decomposeParDict")?;
 
         clean_processors_directories(dir_case)?;
     }
-    execute_command(stop, sender, dir_case, "checkMesh", "checkMesh.log", "meshQualityDict")?;
-
+    execute_command(stop, sender, dir_case, openfoam_environment, "checkMesh", "checkMesh.log", "meshQualityDict")?;
     
     let _ = sender.send(Message::Progress("# Mallado finalizado exitosamente. Logs guardados.".to_string()));
     println!("Mallado finalizado exitosamente. Logs guardados.");
@@ -216,6 +226,7 @@ pub fn run_case(dir_case: &Path, sender: &Sender<Message>, stop: &AtomicBool) ->
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use super::execute_openfoam_command;
     use super::clean_processors_directories;
     use std::fs;
@@ -224,14 +235,23 @@ mod tests {
     #[test]
     fn test_ejecutar_comando_crea_el_log() {
         let dir_prueba = PathBuf::from("./test_comando_runner");
-        fs::create_dir_all(&dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
-
+        let system_dir = dir_prueba.join("system");
         
-        let _ = execute_openfoam_command("blockMesh", &dir_prueba, "blockMesh.log", "blockMeshDict");
-        
+        fs::create_dir_all(&system_dir).expect("No se pudo crear system/");
+        fs::write(system_dir.join("controlDict"), "").expect("No se pudo crear controlDict");
+        fs::write(system_dir.join("blockMeshDict"), "").expect("No se pudo crear blockMeshDict");
+    
+        let _ = execute_openfoam_command(
+            "blockMesh",
+            &dir_prueba,
+            Path::new("/opt/openfoam14/etc/bashrc"),
+            "blockMesh.log",
+            "blockMeshDict",
+        );
+    
         assert!(dir_prueba.join("blockMesh.log").exists());
-
-        fs::remove_dir_all(dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
+    
+        fs::remove_dir_all(dir_prueba).expect("No se pudo limpiar dir_prueba");
     }
 
     #[test]
@@ -303,7 +323,7 @@ mod tests {
         fs::write(dir_prueba.join("system/decomposeParDict"), decompose_dict).expect("Fallo el test test_integracion_multithread_real");
     
         let (sender, _) = std::sync::mpsc::channel::<Message>();
-        let result = run_case(&dir_prueba, &sender, &AtomicBool::new(false));
+        let result = run_case(&dir_prueba, Path::new("/opt/openfoam14/etc/bashrc"), &sender, &AtomicBool::new(false));
         assert!(result.is_ok());
 
         let log_content = fs::read_to_string(dir_prueba.join("snappyHexMesh.log")).expect("Fallo el test: No se pudo leer el archivo snappyHexMesh.log");

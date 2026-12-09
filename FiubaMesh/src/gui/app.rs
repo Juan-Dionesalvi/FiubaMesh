@@ -2,6 +2,7 @@ use crate::gui::app_configuration::AppConfiguration;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Instant;
+use crate::foam::runner::clean_processors_directories;
 
 use eframe::egui;
 
@@ -46,12 +47,14 @@ pub(super) enum AppState {
     Processing,
     MeshingApproved,
     Meshing,
+    FinishedMeshing,
 }
 
 // Data of the whole window. The views in vistas.rs read it and the methods below change it
 pub struct MyApp {
     pub(super) configuration: AppConfiguration,
     pub(super) current_case_directory: PathBuf,
+    pub(super) openfoam_environment: PathBuf,
     pub(super) is_case_ready: bool,
     pub(super) recommended_path: PathBuf,
     
@@ -74,6 +77,8 @@ pub struct MyApp {
     pub(super) show_advanced: bool,
     pub(super) advanced: AdvancedSettings,
 
+    pub(super) show_confirmation_popup: bool,
+
     pub(super) geometry: GeometryState,
     geometry_request: u64,
 }
@@ -83,7 +88,7 @@ impl MyApp {
     pub fn new() -> Self {
         let configuration = AppConfiguration::load_configuration();
         
-        let current_case_directory = configuration.get_workspace_directory().join("case_openfoam");
+        let current_case_directory = configuration.get_current_case_directory();
         
         let is_case_ready = threads::case_generated(&current_case_directory);
         
@@ -96,8 +101,9 @@ impl MyApp {
         let (sender, receiver) = mpsc::channel();
         
         Self {
-            configuration, 
+            configuration: configuration.clone(), 
             current_case_directory: current_case_directory.to_path_buf(), 
+            openfoam_environment: configuration.get_openfoam_environment(),
             is_case_ready,
             recommended_path: Self::get_recommended_path(),
             state: initial_state,
@@ -105,16 +111,16 @@ impl MyApp {
             status_at: Instant::now(),
             receiver,
             sender,
-            path_stl: String::new(),
-            parameters: Parameters::default(),
+            path_stl: configuration.get_path_stl(),
+            parameters: configuration.get_parameters(),
             show_debug: false,
             history: Vec::new(),
             stop_flag: Arc::new(AtomicBool::new(false)),
             show_advanced: false,
-            advanced: AdvancedSettings::default(),
+            advanced: configuration.get_advanced_settings(),
+            show_confirmation_popup: false,
             geometry: GeometryState::None,
             geometry_request: 0,
-
         }
     }
     
@@ -125,22 +131,6 @@ impl MyApp {
         };
         
         recommended_path.join("FiubaMesh")
-    }
-    
-    pub(super) fn set_workspace_directory(&mut self, directory: PathBuf) -> bool {
-        let previous = self.configuration.workspace_directory.replace(directory);
-        
-        if let Err(error) = self.configuration.save_configuration() {
-            self.configuration.workspace_directory = previous;
-            self.set_status(StatusMessage::Error(format!("Error: {error}")));
-            
-            return false;
-        }
-        
-        self.current_case_directory = self.configuration.get_workspace_directory().join("case_openfoam");
-        self.is_case_ready = threads::case_generated(&self.current_case_directory);
-        
-        true
     }
     
     fn process_messages(&mut self) {
@@ -157,8 +147,7 @@ impl MyApp {
                     self.set_status(StatusMessage::None);
                 }
                 Message::MeshingFinished => {
-                    self.state = AppState::Configuration;
-                    self.set_status(StatusMessage::Success("✅ Proceso finalizado con éxito.".to_string()));
+                    self.state = AppState::FinishedMeshing;
                 }
                 Message::Error(text) => {
                     self.state = AppState::Configuration;
@@ -171,6 +160,8 @@ impl MyApp {
                     self.history.clear();
                 }
                 Message::Stopped => {
+                    let _ = clean_processors_directories(&self.current_case_directory);
+                    
                     self.state = AppState::Configuration;
                     self.set_status(StatusMessage::Info(
                         "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
@@ -267,11 +258,18 @@ impl MyApp {
                 return;
             }
         };
-
+        
+        if self.current_case_directory.join("system").is_dir() ||
+            self.current_case_directory.join("constant").is_dir() 
+        {
+            self.show_confirmation_popup = true;
+            return;
+        }
+        
         let Some(layer_inputs) = self.generate_layer_inputs() else {
             return;
         };
-
+        
         let result = threads::start_config(
             self.current_case_directory.clone(),
             self.sender.clone(),
@@ -283,6 +281,12 @@ impl MyApp {
 
         match result {
             Ok(()) => {
+                self.configuration.parameters = Some(self.parameters.clone());
+                self.configuration.path_stl = Some(self.path_stl.clone());
+                self.configuration.current_case_directory = Some(self.current_case_directory.clone());
+                
+                let _ = self.configuration.save_configuration();
+                
                 self.state = AppState::Processing;
                 self.set_status(StatusMessage::Info("Iniciando...".to_string()));
             }
@@ -307,17 +311,9 @@ impl MyApp {
     }
 
     pub(super) fn start_meshing_in_current_case_directory(&mut self) {
-        self.start_meshing_in_directory(self.current_case_directory.clone());
-    }
-
-
-    // Starts meshing the generated case. Goes to Meshing, or back to Configuration if the thread could not start
-    pub(super) fn start_meshing_in_directory(&mut self, case_directory: PathBuf) {
-
         self.stop_flag.store(false, Ordering::SeqCst);
 
-
-        match threads::start_meshing(self.sender.clone(), case_directory, self.stop_flag.clone()) {
+        match threads::start_meshing(self.sender.clone(), self.current_case_directory.clone(), self.openfoam_environment.clone(), self.stop_flag.clone()) {
             Ok(()) => {
                 self.state = AppState::Meshing;
                 self.set_status(StatusMessage::Info(
@@ -336,6 +332,7 @@ impl MyApp {
         match threads::start_batch_meshing(
             self.sender.clone(),
             root,
+            self.openfoam_environment.clone(),
             self.stop_flag.clone(),
         ) {
             Ok(()) => {
@@ -367,6 +364,12 @@ impl MyApp {
     pub(super) fn set_status(&mut self, status: StatusMessage) {
         self.status = status;
         self.status_at = Instant::now();
+    }
+    
+    pub fn check_stl_parsing(&mut self) {
+        if self.path_stl.len() != 0 {
+            self.load_geometry();
+        }
     }
 
     pub(super) fn load_geometry(&mut self) {
@@ -411,6 +414,7 @@ impl eframe::App for MyApp {
                     }
                     AppState::MeshingApproved => self.confirmation_view(ui),
                     AppState::SetupWorkspace => self.setup_workspace_view(ui),
+                    AppState::FinishedMeshing => self.save_view(ui),
                 });
         });
 
@@ -420,6 +424,10 @@ impl eframe::App for MyApp {
 
         if self.show_advanced {
             self.advanced_window(ui.ctx());
+        }
+        
+        if self.show_confirmation_popup {
+            self.confirmation_popup(ui);
         }
 
         self.toast(ui.ctx());

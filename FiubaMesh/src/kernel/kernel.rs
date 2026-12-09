@@ -1,3 +1,5 @@
+use crate::mesh::SurfaceMesh;
+use crate::analysis::geometry_report::GeometryReport;
 use crate::engine::user_inputs::UserInputs;
 use crate::generic_error::GenericError;
 use crate::kernel::threads::{self, GeometrySlot, GeometryState};
@@ -36,6 +38,42 @@ pub struct AdvancedParams {
     pub base_cell_size: Option<f64>, 
     pub refined_cell_size: Option<f64>, 
     pub domain: Option<[[f64; 3]; 2]>    
+}
+
+
+pub struct LoadedStl {
+    pub surface_mesh: SurfaceMesh,
+    pub geometry_report: GeometryReport,
+    pub load_lines: Vec<String>,
+}
+
+impl std::fmt::Debug for LoadedStl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LoadedStl")
+    }
+}
+
+// Messages sent from the worker threads to the GUI (handled in MyApp::process_messages)
+#[derive(Debug)]
+pub enum Message {
+    // Status text shown in the window
+    Progress(String),
+    // OpenFOAM command being run (debug console, shown after a "$")
+    Command(String),
+    // The case files were generated
+    CaseReady,
+    // Meshing finished successfully
+    MeshingFinished,
+    // Something failed, with the reason
+    Error(String),
+    // Plain line for the debug console
+    Log(String),
+    // Clears the history
+    Clear,
+    // Process interrupted by user
+    Stopped,
+    // The STL finished loading. `request` identifies which load it answers
+    StlLoaded { request: u64, result: Result<LoadedStl, String> },
 }
 
 

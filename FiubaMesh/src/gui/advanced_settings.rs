@@ -1,6 +1,5 @@
-use serde::{Deserialize, Serialize};
-
 use crate::kernel::kernel::AdvancedParams;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdvancedForm {
@@ -70,7 +69,7 @@ impl AdvancedSettings {
         Ok(())
     }
 
-    pub fn options(&self) -> AdvancedParams {
+    pub fn to_kernel_advanced_params(&self) -> AdvancedParams {
         AdvancedParams { 
             tbl_coverage: self.applied.tbl_coverage,
             max_global_cells_given: self.applied.max_cells,

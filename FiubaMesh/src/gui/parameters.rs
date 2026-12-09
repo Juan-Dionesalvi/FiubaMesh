@@ -48,14 +48,7 @@ impl Default for Parameters {
 }
 
 impl Parameters {
-    pub fn to_kernel_params(&self) -> Result<KernelParam, String> {
-        match self.mode {
-            ParamMode::Manual => Ok(KernelParam::ManualParams(self.to_kernel_manual_params()?)),
-            ParamMode::SemiAutomatic => Ok(KernelParam::SemiAutomaticParams(self.to_kernel_semi_automatic_params()?))
-        }
-    }
-
-    fn to_kernel_manual_params(&self) -> Result<ManualParams, String> {
+    pub fn to_kernel_manual_params(&self) -> Result<ManualParams, String> {
         let thickness: f64 = parse("Espesor", &self.thickness_value_str)?;
         let (initial_thickness, final_thickness) = match self.thickness {
             Thickness::Inicial => (Some(thickness), None),
@@ -70,7 +63,7 @@ impl Parameters {
         })
     } 
 
-    fn to_kernel_semi_automatic_params(&self) -> Result<SemiAutomaticParams, String> {
+    pub fn to_kernel_semi_automatic_params(&self) -> Result<SemiAutomaticParams, String> {
         Ok(SemiAutomaticParams { 
             initial_layer_thickness: parse("Espesor de primera capa", &self.first_layer_str)?, 
             reynolds_number: parse("Número de Reynolds", &self.reynolds_str)?, 

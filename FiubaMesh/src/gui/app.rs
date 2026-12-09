@@ -54,6 +54,7 @@ pub(super) enum AppState {
 pub struct MyApp {
     pub(super) configuration: AppConfiguration,
     pub(super) current_case_directory: PathBuf,
+    pub(super) openfoam_environment: PathBuf,
     pub(super) is_case_ready: bool,
     pub(super) recommended_path: PathBuf,
     
@@ -102,6 +103,7 @@ impl MyApp {
         Self {
             configuration: configuration.clone(), 
             current_case_directory: current_case_directory.to_path_buf(), 
+            openfoam_environment: configuration.get_openfoam_environment(),
             is_case_ready,
             recommended_path: Self::get_recommended_path(),
             state: initial_state,
@@ -129,24 +131,6 @@ impl MyApp {
         };
         
         recommended_path.join("FiubaMesh")
-    }
-    
-    pub(super) fn set_workspace_directory(&mut self, directory: PathBuf) -> bool {
-        let previous_workspace = self.configuration.workspace_directory.replace(directory.clone());
-        let previous_case_directory = self.configuration.current_case_directory.replace(directory.join("case_openfoam"));
-        
-        if let Err(error) = self.configuration.save_configuration() {
-            self.configuration.workspace_directory = previous_workspace;
-            self.configuration.current_case_directory = previous_case_directory;
-            self.set_status(StatusMessage::Error(format!("Error: {error}")));
-            
-            return false;
-        }
-        
-        self.current_case_directory = self.configuration.get_current_case_directory();
-        self.is_case_ready = threads::case_generated(&self.current_case_directory);
-        
-        true
     }
     
     fn process_messages(&mut self) {
@@ -341,21 +325,14 @@ impl MyApp {
     }
 
     pub(super) fn start_meshing_in_current_case_directory(&mut self) {
-        self.start_meshing_in_directory(self.current_case_directory.clone());
-    }
-
-
-    // Starts meshing the generated case. Goes to Meshing, or back to Configuration if the thread could not start
-    pub(super) fn start_meshing_in_directory(&mut self, case_directory: PathBuf) {
-        if !Self::is_valid_case(&case_directory) {
-            self.set_invalid_case_status(&case_directory);
+        if !Self::is_valid_case(&self.current_case_directory.clone()) {
+            self.set_invalid_case_status(&self.current_case_directory.clone());
             return
         }
 
         self.stop_flag.store(false, Ordering::SeqCst);
 
-
-        match threads::start_meshing(self.sender.clone(), case_directory, self.stop_flag.clone()) {
+        match threads::start_meshing(self.sender.clone(), self.current_case_directory.clone(), self.openfoam_environment.clone(), self.stop_flag.clone()) {
             Ok(()) => {
                 self.state = AppState::Meshing;
                 self.set_status(StatusMessage::Info(
@@ -374,6 +351,7 @@ impl MyApp {
         match threads::start_batch_meshing(
             self.sender.clone(),
             root,
+            self.openfoam_environment.clone(),
             self.stop_flag.clone(),
         ) {
             Ok(()) => {

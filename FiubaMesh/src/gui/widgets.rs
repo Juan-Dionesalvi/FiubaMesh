@@ -1,4 +1,5 @@
-use std::path::Path;
+use crate::gui::app::StatusMessage;
+use crate::MyApp;
 use crate::gui::advanced_settings::AdvancedSettings;
 use crate::gui::parameters::{ParamMode, Parameters, Thickness};
 use eframe::egui;
@@ -53,10 +54,10 @@ pub fn title(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) {
 /// ------------------------------------------------------------------------------
 
 
-pub fn case_directory_selector(ui: &mut Ui, current_case_directory: &mut PathBuf) {
+pub fn case_directory_selector(ui: &mut Ui, app: &mut MyApp) {
     ui.label(RichText::new("Carpeta de Caso Actual:").strong().size(16.0));
     
-    let mut directory_string = current_case_directory.display().to_string();
+    let mut directory_string = app.current_case_directory.display().to_string();
     let font_id = egui::TextStyle::Body.resolve(ui.style());
             
     let path_width = ui.fonts_mut(|font| {
@@ -75,9 +76,13 @@ pub fn case_directory_selector(ui: &mut Ui, current_case_directory: &mut PathBuf
         if ui.add_sized([path_button_width, 28.0], egui::Button::new("Cambiar")).clicked() {
             if let Some(folder) = rfd::FileDialog::new()
                 .set_title("Especificar Carpeta de Caso")
-                .set_directory(&current_case_directory)
+                .set_directory(&app.current_case_directory)
                 .pick_folder() {
-                    *current_case_directory = folder;
+                    if MyApp::path_does_not_contain_spaces(&folder) {
+                        app.current_case_directory = folder;
+                    } else {
+                        app.set_status(StatusMessage::Error("La ruta de la carpeta de caso no puede contener espacios en blanco".to_string()));
+                    }
             }
         }
     });
@@ -312,19 +317,6 @@ pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
     None
 }
 
-pub fn case_button(ui: &mut egui::Ui) -> Option<PathBuf> {
-    let button = Button::new("▶ Mallar caso específico")
-        .fill(Color32::from_rgb(43, 151, 115));
-
-    let response = ui.add(button).on_hover_text("Selecciona la carpeta de un caso de OpenFOAM ya configurado y ejecuta el mallado");
-    
-    if response.clicked() {
-        return rfd::FileDialog::new().pick_folder();
-    }
-    
-    None
-}
-
 /// ------------------------------------------------------------------------------
 ///                           Advanced parameters
 /// ------------------------------------------------------------------------------
@@ -340,51 +332,91 @@ fn add_advanced_parameter_row(
     ui.end_row();
 }
 
-pub fn advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings, workspace_directory: &Path, chosen_workspace: &mut Option<PathBuf>) -> Option<Result<(), String>> {
-    let mut new_workspace = None;
-
+pub fn advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) -> Option<Result<(), String>> {
     egui::Grid::new("advanced_grid")
         .num_columns(2)
         .spacing([25.0, 8.0])
         .show(ui, |ui| {
             
-            add_label_with_text(ui, "Carpeta de salida:", Some("Carpeta donde se crea 'case_openfoam' (y en el futuro los casos autoguardados)."));
+            add_workspace_selector_to_advanced_panel(ui, app);
             
-            ui.horizontal(|ui| {
-                let text = workspace_directory.display().to_string();
-                
-                ui.label(text);
-                if ui.button("Cambiar").clicked() {
-                    new_workspace = FileDialog::new().pick_folder();
-                }
-            });
+            add_openfoam_environment_selector_to_advanced_panel(ui, app);
             
-            ui.end_row();
-            
-            add_cores_number_to_advanced_panel(ui, advanced_settings);
+            add_cores_number_to_advanced_panel(ui, &mut app.advanced);
 
-            add_max_cells_to_advanced_panel(ui, advanced_settings);
+            add_max_cells_to_advanced_panel(ui, &mut app.advanced);
 
-            add_min_domain_to_advanced_panel(ui, advanced_settings);
+            add_min_domain_to_advanced_panel(ui, &mut app.advanced);
 
-            add_max_domain_to_advanced_panel(ui, advanced_settings);
+            add_max_domain_to_advanced_panel(ui, &mut app.advanced);
 
-            add_high_definition_config_to_advanced_panel(ui, advanced_settings);
+            add_high_definition_config_to_advanced_panel(ui, &mut app.advanced);
 
-            add_min_cells_in_axis_to_advanced_panel(ui, advanced_settings);
+            add_min_cells_in_axis_to_advanced_panel(ui, &mut app.advanced);
 
-            add_base_cell_size_to_advanced_panel(ui, advanced_settings);
+            add_base_cell_size_to_advanced_panel(ui, &mut app.advanced);
 
-            add_refined_cell_size_to_advanced_panel(ui, advanced_settings);
+            add_refined_cell_size_to_advanced_panel(ui, &mut app.advanced);
 
-            add_tbl_coverage_to_advanced_panel(ui, advanced_settings);
+            add_tbl_coverage_to_advanced_panel(ui, &mut app.advanced);
         });
-    
-    *chosen_workspace = new_workspace;
 
-    advanced_settings.sanitize();    
+    app.advanced.sanitize();    
     
-    add_save_advanced_settings_button(ui, advanced_settings)
+    add_save_advanced_settings_button(ui, &mut app.advanced)
+}
+
+fn add_openfoam_environment_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) {
+    add_label_with_text(ui, "Entorno de OpenFOAM:", Some("Carpeta donde se encuentra instalado OpenFOAM V14."));
+            
+    ui.horizontal(|ui| {
+        let text = app.configuration.get_openfoam_environment().display().to_string();
+        
+        ui.label(text);
+        if ui.button("Cambiar").clicked() {
+            match FileDialog::new().pick_file() {
+                Some(directory) => {
+                    if let Err(error) = app.configuration.try_to_update_openfoam_environment(directory) {
+                        app.set_status(StatusMessage::Error(error));
+                    } else {
+                        app.set_status(StatusMessage::Success("Carpeta actualizada exitosamente".to_string()));
+                    }
+                },
+                None => {},
+            }
+        }
+    });
+    
+    ui.end_row();
+}
+
+fn add_workspace_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) {
+    add_label_with_text(ui, "Carpeta de salida:", Some("Carpeta donde se crea 'case_openfoam'."));
+    
+    ui.horizontal(|ui| {
+        let text = app.configuration.get_workspace_directory().display().to_string();
+        
+        ui.label(text);
+        if ui.button("Cambiar").clicked() {
+            match FileDialog::new().pick_folder() {
+                Some(directory) => {
+                    if MyApp::path_does_not_contain_spaces(&directory) {
+                        if let Err(error) = app.configuration.try_to_update_workspace_directory(directory) {
+                            app.set_status(StatusMessage::Error(error));
+                        } else {
+                            app.set_status(StatusMessage::Success("Carpeta actualizada exitosamente".to_string()));
+                        }
+                    } else {
+                        app.set_status(StatusMessage::Error("La ruta de la carpeta de salida no puede contener espacios en blanco".to_string()));
+                    }
+                    
+                },
+                None => {},
+            }
+        }
+    });
+    
+    ui.end_row();
 }
 
 fn add_save_advanced_settings_button(ui: &mut Ui, advanced_settings: &mut AdvancedSettings) -> Option<Result<(), String>> {

@@ -12,7 +12,8 @@ pub struct AppConfiguration {
     pub advanced_settings: Option<AdvancedSettings>,
     pub parameters: Option<Parameters>,
     pub path_stl: Option<String>,
-    pub current_case_directory: Option<PathBuf>
+    pub current_case_directory: Option<PathBuf>,
+    pub openfoam_environment: Option<PathBuf>,
 }
 
 impl AppConfiguration {
@@ -60,6 +61,17 @@ impl AppConfiguration {
         }
     }
     
+    pub fn try_to_update_workspace_directory(&mut self, new_workspace: PathBuf) -> Result<bool, String> {
+        let previous_value = std::mem::replace(&mut self.workspace_directory, Some(new_workspace));
+        
+        if let Err(error) = self.save_configuration() {
+            self.workspace_directory = previous_value;
+            return Err(format!("No fue posible actualizar la carpeta de trabajo: {error}"));
+        }
+        
+        Ok(true)
+    }
+    
     pub fn get_advanced_settings(&self) -> AdvancedSettings {
         match &self.advanced_settings {
             Some(settings) => settings.clone(),
@@ -86,5 +98,34 @@ impl AppConfiguration {
             Some(path) => path.clone(),
             None => self.get_workspace_directory().join("/case_openfoam"),
         }
+    }
+    
+    pub fn try_to_update_current_case_directory(&mut self, new_directory: PathBuf) -> Result<bool, String> {
+        let previous_value = std::mem::replace(&mut self.current_case_directory, Some(new_directory));
+        
+        if let Err(error) = self.save_configuration() {
+            self.current_case_directory = previous_value;
+            return Err(format!("No fue posible actualizar la carpeta de caso: {error}"));
+        }
+        
+        Ok(true)
+    }
+    
+    pub fn get_openfoam_environment(&self) -> PathBuf {
+        match &self.openfoam_environment {
+            Some(path) => path.clone(),
+            None => "/opt/openfoam14/etc/bashrc".into(),
+        }
+    }
+    
+    pub fn try_to_update_openfoam_environment(&mut self, new_directory: PathBuf) -> Result<bool, String> {
+        let previous_value = std::mem::replace(&mut self.openfoam_environment, Some(new_directory));
+        
+        if let Err(error) = self.save_configuration() {
+            self.openfoam_environment = previous_value;
+            return Err(format!("No fue posible actualizar el entorno de OpenFOAM: {error}"));
+        }
+        
+        Ok(true)
     }
 }

@@ -41,7 +41,7 @@ impl fmt::Display for RunnerError {
                 write!(f, "Mallado detenido por el usuario")
             }
             RunnerError::OpenFoamNotFound => {
-                write!(f, "No se detectó OpenFOAM. Verifique la instalación en /opt/openfoam14.")
+                write!(f, "No se detectó OpenFOAM. Verifique la ruta de instalación.")
             }
             RunnerError::UnsupportedOpenFoamVersion(found) => {
                 write!(f, "Se esperaba OpenFOAM versión 14, pero se encontró: '{}'.", found)

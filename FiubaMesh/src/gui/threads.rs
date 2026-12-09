@@ -146,11 +146,12 @@ pub fn start_config(
 
 // Starts a thread that runs OpenFOAM on the generated case and then sends the mesh report to the debug console
 // Sends MeshingFinished when done or Error if something fails
-pub fn start_meshing(sender: Sender<Message>, case_directory: PathBuf, stop: Arc<AtomicBool>) -> Result<(), String> {
+pub fn start_meshing(sender: Sender<Message>, case_directory: PathBuf, openfoam_environment: PathBuf, stop: Arc<AtomicBool>) -> Result<(), String> {
     start_thread("meshing", move || {
         let _ = send(&sender, Message::Clear);
         let out_dir = PathBuf::from(&case_directory);
-        let result = match run_case(&out_dir, &sender, &stop) {
+        let openfoam = PathBuf::from(&openfoam_environment);
+        let result = match run_case(&out_dir, &openfoam, &sender, &stop) {
             Ok(_) => {
                 send_mesh_results(&sender, &case_directory);
                 Message::MeshingFinished
@@ -168,10 +169,11 @@ pub fn start_meshing(sender: Sender<Message>, case_directory: PathBuf, stop: Arc
 pub fn start_batch_meshing(
     sender: Sender<Message>,
     root: PathBuf,
+    openfoam_environment: PathBuf,
     stop: Arc<AtomicBool>,
 ) -> Result<(), String> {
     start_thread("batch_meshing", move || {
-        let result = match queue::queue_mesh(&root, &sender, &stop) {
+        let result = match queue::queue_mesh(&root, &openfoam_environment, &sender, &stop) {
             Ok(()) if stop.load(Ordering::SeqCst) => Message::Stopped,
             Ok(()) => Message::MeshingFinished,
             Err(e) => Message::Error(format!("Error: no se pudo leer la carpeta: {}", e)),

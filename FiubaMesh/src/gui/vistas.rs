@@ -1,3 +1,5 @@
+use std::path::Path;
+use std::os::unix::ffi::OsStrExt;
 use std::fs;
 use eframe::egui::{self, Color32};
 
@@ -36,7 +38,7 @@ impl MyApp {
             widgets::panel_parameters(ui, &mut self.parameters);
             ui.add_space(10.0);
             
-            widgets::case_directory_selector(ui, &mut self.current_case_directory);
+            widgets::case_directory_selector(ui, self);
             ui.add_space(20.0);
 
             let can_generate = matches!(self.geometry, GeometryState::Ready(_));
@@ -219,14 +221,7 @@ impl MyApp {
             .default_pos(egui::pos2(40.0, 60.0))
             .show(context, |ui| {
                 ui.add_enabled_ui(!is_busy, |ui| {
-                    let mut new_directory = None;
-                    
-                    save_result = widgets::advanced_panel(ui, &mut self.advanced, &self.configuration.get_workspace_directory(), &mut new_directory);
-                    
-                    if new_directory.is_some_and(|new_directory| self.set_workspace_directory(new_directory)) {
-                        self.set_status(StatusMessage::Success("Carpeta de trabajo actualizada".to_string()));
-                    }
-                    
+                    save_result = widgets::advanced_panel(ui, self);
                 });
             });
 
@@ -277,6 +272,17 @@ impl MyApp {
         (path_button_width, text_width, spacing)
     }
     
+    pub fn path_does_not_contain_spaces(case_dir: &Path) -> bool {
+        let full_path = std::fs::canonicalize(case_dir)
+            .unwrap_or_else(|_| case_dir.to_path_buf());
+    
+        if full_path.as_os_str().as_bytes().contains(&b' ') {
+            return false
+        }
+    
+        true
+    }
+    
     fn add_path_selection(&mut self, ui: &mut egui::Ui) {
         let workspace = match dirs::document_dir().or_else(dirs::home_dir) {
             Some(path) => path,
@@ -298,7 +304,11 @@ impl MyApp {
                     .set_directory(&workspace)
                     .pick_folder() 
                 {
-                    self.recommended_path = folder;
+                    if Self::path_does_not_contain_spaces(&folder) {
+                        self.recommended_path = folder;
+                    } else {
+                        self.set_status(StatusMessage::Error("La ruta de la carpeta de caso no puede contener espacios en blanco".to_string()));
+                    }
                 }
             }
         });
@@ -311,14 +321,18 @@ impl MyApp {
     
         if ui.add(continue_button).clicked() {
             if std::fs::create_dir_all(&self.recommended_path).is_ok() 
-                && self.set_workspace_directory(self.recommended_path.clone())
             {
-                self.state = AppState::Configuration;   
-                self.configuration.current_case_directory = Some(self.current_case_directory.clone());
-                
-                if let Err(error) = self.configuration.save_configuration() {
-                    self.set_status(StatusMessage::Error(format!("Error: No fue posible guardar la configuración: {error}")));
+                if let Err(error) = self.configuration.try_to_update_workspace_directory(self.recommended_path.clone()) {
+                    self.set_status(StatusMessage::Error(error));
                 }
+                if let Err(error) = self.configuration.try_to_update_current_case_directory(self.recommended_path.join("case_openfoam")) {
+                    self.set_status(StatusMessage::Error(error));
+                }
+                
+                self.current_case_directory = self.configuration.get_current_case_directory();
+                self.is_case_ready = threads::case_generated(&self.current_case_directory);
+
+                self.state = AppState::Configuration;   
             }
         }
     }

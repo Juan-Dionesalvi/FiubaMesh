@@ -12,7 +12,7 @@ use crate::engine::mesher_params::MesherParams;
 use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::user_inputs::UserInputs;
 use crate::foam::writer::write_case;
-use crate::foam::runner::run_case_openfoam;
+use crate::foam::runner::{run_case_openfoam, open_paraview};
 use crate::run_report::case_report_writer::CaseReportWriter;
 use crate::run_report::{CheckMeshReport, SnappyReport};
 
@@ -205,4 +205,11 @@ fn write_case_report(case_directory: &PathBuf) -> io::Result<()> {
 
     CaseReportWriter::write_to_case_dir(case_directory, snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
     Ok(())
+}
+
+
+pub fn spawn_open_paraview(case_directory: PathBuf) {
+    thread::spawn(move || {
+        let _ = open_paraview(case_directory.as_path());
+    });
 }

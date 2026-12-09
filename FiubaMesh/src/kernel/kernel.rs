@@ -2,15 +2,11 @@ use crate::kernel::kernel_listener::KernelListener;
 use crate::mesh::SurfaceMesh;
 use crate::analysis::geometry_report::GeometryReport;
 use crate::kernel::threads::{self, GeometrySlot};
-use crate::foam::runner::open_paraview;
 
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::io;
 
-use std::thread;
-use std::time::Duration;
 
 pub struct Kernel {
     case_directory: PathBuf,
@@ -141,7 +137,7 @@ impl Kernel {
 
     
     pub fn open_paraview(&self) {
-        let _ = open_paraview(self.case_directory.as_path());
+        threads::spawn_open_paraview(self.case_directory.clone());
     }
 }
 
@@ -177,5 +173,4 @@ mod tests {
         kernel.mesh_case_openfoam();
         thread::sleep(Duration::from_secs(40));
     }
-
 }

@@ -12,7 +12,11 @@ use crate::engine::mesher_params::MesherParams;
 use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::user_inputs::UserInputs;
 use crate::foam::writer::write_case;
+use crate::foam::runner::run_case_openfoam;
+use crate::run_report::case_report_writer::CaseReportWriter;
+use crate::run_report::{CheckMeshReport, SnappyReport};
 
+use std::io;
 
 pub enum GeometryState {
     Empty,
@@ -79,6 +83,29 @@ fn load_stl_blocking(path: &PathBuf) -> Result<(SurfaceMesh, GeometryReport), Ge
 }
 
 
+pub fn spawn_generate_case_manually(
+    slot: Arc<Mutex<GeometrySlot>>,
+    case_directory: PathBuf,
+    manual_params: ManualParams,
+    advanced_params: AdvancedParams,
+) {
+    thread::spawn(move || {
+        let slot = slot.lock().unwrap();
+
+        let mesher_params = get_mesher_params(
+            &slot, &manual_params, &advanced_params).unwrap();
+
+        let stl_path = slot.stl_path.as_ref().unwrap();
+        let surface_mesh = slot.surface_mesh.as_ref().unwrap();
+
+        let out_dir = &case_directory;
+        // if let Err(e) = write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus) {
+            // return Err(GenericError::SystemFailureError(e.to_string()));
+        // };
+        write_case(&mesher_params, stl_path, &out_dir, surface_mesh, advanced_params.n_cpus);
+    });
+}
+
 fn get_mesher_params(
     slot: &GeometrySlot,
     manual_params: &ManualParams,
@@ -107,26 +134,28 @@ fn get_mesher_params(
     Ok(MesherParams::new(&user_inputs, geometry_report, &program_inputs).unwrap())
 }
 
-pub fn spawn_generate_case_manually(
+
+pub fn spawn_generate_case_semi_automatically(
     slot: Arc<Mutex<GeometrySlot>>,
     case_directory: PathBuf,
-    manual_params: ManualParams,
+    semi_automatic_params: SemiAutomaticParams,
     advanced_params: AdvancedParams,
 ) {
     thread::spawn(move || {
         let slot = slot.lock().unwrap();
+        let n_cpus = advanced_params.n_cpus;
 
-        let mesher_params = get_mesher_params(
-            &slot, &manual_params, &advanced_params).unwrap();
+        let mesher_params = get_mesher_params_with_automatic_inputs(
+            &slot, &semi_automatic_params, &advanced_params).unwrap();
 
         let stl_path = slot.stl_path.as_ref().unwrap();
         let surface_mesh = slot.surface_mesh.as_ref().unwrap();
 
         let out_dir = &case_directory;
         // if let Err(e) = write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus) {
-            // return Err(GenericError::SystemFailureError(e.to_string()));
+        //     return Err(GenericError::SystemFailureError(e.to_string()));
         // };
-        write_case(&mesher_params, stl_path, &out_dir, surface_mesh, advanced_params.n_cpus);
+        write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus);
     });
 }
 
@@ -159,26 +188,21 @@ fn get_mesher_params_with_automatic_inputs(
         &program_inputs).unwrap())
 }
 
-pub fn spawn_generate_case_semi_automatically(
-    slot: Arc<Mutex<GeometrySlot>>,
-    case_directory: PathBuf,
-    semi_automatic_params: SemiAutomaticParams,
-    advanced_params: AdvancedParams,
-) {
+
+pub fn spawn_mesh_case_openfoam(case_directory: PathBuf, openfoam_environment: PathBuf) {
     thread::spawn(move || {
-        let slot = slot.lock().unwrap();
-        let n_cpus = advanced_params.n_cpus;
+        run_case_openfoam(case_directory.as_path(), openfoam_environment.as_path());
 
-        let mesher_params = get_mesher_params_with_automatic_inputs(
-            &slot, &semi_automatic_params, &advanced_params).unwrap();
-
-        let stl_path = slot.stl_path.as_ref().unwrap();
-        let surface_mesh = slot.surface_mesh.as_ref().unwrap();
-
-        let out_dir = &case_directory;
-        // if let Err(e) = write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus) {
-        //     return Err(GenericError::SystemFailureError(e.to_string()));
-        // };
-        write_case(&mesher_params, stl_path, &out_dir, surface_mesh, n_cpus);
+        let _ = write_case_report(&case_directory);
     });
+}
+
+fn write_case_report(case_directory: &PathBuf) -> io::Result<()> {
+    let snappy_path = case_directory.join("snappyHexMesh.log");
+    let checkmesh_path = case_directory.join("checkMesh.log");
+    let snappy_report = SnappyReport::get_log_information(&snappy_path);
+    let check_mesh_report = CheckMeshReport::get_checkmesh_log_information(&checkmesh_path);
+
+    CaseReportWriter::write_to_case_dir(case_directory, snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
+    Ok(())
 }

@@ -1,16 +1,19 @@
 use crate::mesh::SurfaceMesh;
 use crate::analysis::geometry_report::GeometryReport;
-use crate::engine::user_inputs::UserInputs;
-use crate::generic_error::GenericError;
-use crate::kernel::threads::{self, GeometrySlot, GeometryState};
-use crate::foam::writer::write_case;
+use crate::kernel::threads::{self, GeometrySlot};
 use crate::foam::runner::open_paraview;
+
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::io;
+
+use std::thread;
+use std::time::Duration;
 
 pub struct Kernel {
     case_directory: PathBuf,
+    openfoam_environment: PathBuf,
 
     geometry: Arc<Mutex<GeometrySlot>>,
 }
@@ -82,6 +85,8 @@ impl Kernel {
     pub fn new(case_path: &str) -> Kernel {
         Kernel {
             case_directory: PathBuf::from(case_path),
+            openfoam_environment: PathBuf::from("/opt/openfoam14/etc/bashrc"),
+
             geometry: Arc::new(Mutex::new(GeometrySlot::new())),
         }
     }
@@ -117,8 +122,10 @@ impl Kernel {
 
 
     pub fn mesh_case_openfoam(&self) {
-
-    } 
+        threads::spawn_mesh_case_openfoam(
+            self.case_directory.clone(),
+            self.openfoam_environment.clone());
+    }
 
     pub fn mesh_queue(&self, configurations_dir: &Path) {
 
@@ -128,4 +135,39 @@ impl Kernel {
     pub fn open_paraview(&self) {
         let _ = open_paraview(self.case_directory.as_path());
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_se_puede_mallar() {
+        let kernel = Kernel::new("/home/juan-dionesalvi/Documents/FiubaMesh/case_openfoam/");
+        kernel.load_stl_file("/home/juan-dionesalvi/Documents/UBA/2026-2C/Taller/262C-Rusteze/FiubaMesh/helice.stl");
+        thread::sleep(Duration::from_secs(30));
+        
+        let manual_params = ManualParams { 
+            initial_layer_thickness: None, 
+            final_layer_thickness: Some(0.00005), 
+            n_layers: 5, 
+            expansion_ratio: 1.2 
+        };
+        let advanced_params = AdvancedParams { 
+            tbl_coverage: None, 
+            max_global_cells_given: Some(20000), 
+            n_cpus: 2, 
+            high_quality_mesh: false, 
+            min_cells_at_bbox_axis: None, 
+            base_cell_size: None, 
+            refined_cell_size: None, 
+            domain: None 
+        };
+        kernel.generate_case_manually(manual_params, advanced_params);
+        thread::sleep(Duration::from_secs(5));
+    
+        kernel.mesh_case_openfoam();
+        thread::sleep(Duration::from_secs(40));
+    }
+
 }

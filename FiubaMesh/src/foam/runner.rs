@@ -224,6 +224,42 @@ pub fn run_case(dir_case: &Path, openfoam_environment: &Path, sender: &Sender<Me
     Ok(())
 }
 
+pub fn run_case_openfoam(dir_case: &Path, openfoam_environment: &Path) -> Result<(), RunnerError> {
+    verify_openfoam_environment(openfoam_environment)?;
+
+    let polymesh_dir = dir_case.join("constant").join("polyMesh");
+    if polymesh_dir.exists() {
+        fs::remove_dir_all(&polymesh_dir)?;
+    }
+
+    execute_openfoam_command("blockMesh", dir_case, openfoam_environment,"blockMesh.log", "blockMeshDict")?;
+    execute_openfoam_command("surfaceFeatures", dir_case, openfoam_environment,"surfaceFeatures.log", "surfaceFeaturesDict")?;
+
+    let cores = read_cores_from_case(dir_case)?;
+    let physical = num_cpus::get_physical();
+    if cores > physical {
+        return Err(RunnerError::TooManyCores { requested: cores, physical });
+    }
+
+    if cores == 1 {
+        execute_openfoam_command("snappyHexMesh -overwrite", dir_case, openfoam_environment, "snappyHexMesh.log", "snappyHexMeshDict")?;
+    } else {
+        execute_openfoam_command("decomposePar -force", dir_case, openfoam_environment,"decomposePar.log", "decomposeParDict")?;
+
+        let snappy_command = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", cores);
+        execute_openfoam_command(&snappy_command, dir_case, openfoam_environment,"snappyHexMesh.log", "snappyHexMeshDict")?;
+
+        execute_openfoam_command("reconstructPar -withZero", dir_case, openfoam_environment,"reconstructPar.log", "decomposeParDict")?;
+
+        clean_processors_directories(dir_case)?;
+    }
+
+    execute_openfoam_command("checkMesh", dir_case, openfoam_environment,"checkMesh.log", "meshQualityDict")?;
+
+    
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

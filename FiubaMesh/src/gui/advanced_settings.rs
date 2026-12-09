@@ -171,7 +171,7 @@ impl AdvancedSettings {
             min_cells_at_bbox_axis: self.min_cells_axis, 
             base_cell_size: self.base_cell_size, 
             refined_cell_size: self.refined_cell_size, 
-            domain: None,
+            domain: self.domain_min.zip(self.domain_max).map(|(min, max)| [min, max]),
         }
     }
 }

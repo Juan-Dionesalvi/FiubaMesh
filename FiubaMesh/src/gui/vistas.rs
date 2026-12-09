@@ -12,7 +12,7 @@ const COLOR_BUSY: Color32 = Color32::LIGHT_BLUE;
 const TOAST_INFO: Color32 = Color32::from_rgb(70, 80, 95);
 const TOAST_SUCCESS: Color32 = Color32::from_rgb(46, 125, 80);
 const TOAST_ERROR: Color32 = Color32::from_rgb(160, 60, 60);
-const TOAST_DURATION: f32 = 5.0;
+const TOAST_DURATION: f32 = 8.0;
 const COLOR_STOP: Color32 = Color32::from_rgb(200, 50, 50);
 
 impl MyApp {

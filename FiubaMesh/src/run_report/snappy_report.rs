@@ -1,30 +1,31 @@
 use crate::run_report::PatchLayers;
-use std::fs::{File};
+use std::fs::File;
 use std::io::{self, BufRead, BufReader, Lines};
 use std::path::Path;
 
 #[derive(Debug, Default)]
 pub struct SnappyReport {
     finished_ok: Option<bool>,
-    illegal_faces: Option<u64>, 
-    total_time: Option<f64>, 
-    layers_report: Option<Vec<PatchLayers>>
+    illegal_faces: Option<u64>,
+    total_time: Option<f64>,
+    layers_report: Option<Vec<PatchLayers>>,
 }
 
 impl SnappyReport {
-
-    // Parses a row from the layers table and returns a "PatchLayers" 
+    // Parses a row from the layers table and returns a "PatchLayers"
     // Returns None if the line is missing information
     fn parse_layer_row(line: &str) -> Option<PatchLayers> {
         let vec_line: Vec<&str> = line.split_whitespace().collect();
         if vec_line.len() != 5 {
             return None;
         }
-        Some(PatchLayers::new(vec_line[0].to_string(), 
-        vec_line[1].parse().ok()?,
-        vec_line[2].parse().ok()?, 
-        vec_line[3].parse().ok()?, 
-        vec_line[4].parse().ok()?))
+        Some(PatchLayers::new(
+            vec_line[0].to_string(),
+            vec_line[1].parse().ok()?,
+            vec_line[2].parse().ok()?,
+            vec_line[3].parse().ok()?,
+            vec_line[4].parse().ok()?,
+        ))
     }
 
     // Parses the information from the layers table in the log
@@ -32,7 +33,7 @@ impl SnappyReport {
     fn read_layers_table<R: BufRead>(&mut self, lines: &mut Lines<R>) -> io::Result<()> {
         for line in lines.by_ref() {
             if line?.trim_start().starts_with("---") {
-                break
+                break;
             }
         }
 
@@ -43,7 +44,7 @@ impl SnappyReport {
                 None => break,
             }
         }
-        
+
         if !rows.is_empty() {
             self.layers_report = Some(rows);
         }
@@ -59,12 +60,14 @@ impl SnappyReport {
         }
     }
 
-    // Parses the number of illegal faces 
+    // Parses the number of illegal faces
     // Stores the number in the field 'illegal_faces'
     fn parse_illegal_faces(&mut self, line: &str) {
-        if let Some(number_of_illegal_faces) = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()){
+        if let Some(number_of_illegal_faces) =
+            line.split_whitespace().nth(1).and_then(|s| s.parse().ok())
+        {
             self.illegal_faces = Some(number_of_illegal_faces);
-        } 
+        }
     }
 
     // Returns true if the line confirms that meshing finished without errors
@@ -75,7 +78,9 @@ impl SnappyReport {
     // Returns true if the line is the header of the layers table
     fn is_layer_header(line: &str) -> bool {
         let vec_line: Vec<&str> = line.split_whitespace().collect();
-        vec_line.first() == Some(&"patch") && vec_line.contains(&"faces") && vec_line.contains(&"layers")
+        vec_line.first() == Some(&"patch")
+            && vec_line.contains(&"faces")
+            && vec_line.contains(&"layers")
     }
 
     // Returns true if the line reports the total meshing duration
@@ -89,7 +94,11 @@ impl SnappyReport {
     }
 
     // Classificates a log line and dispatches it to the appropiate parser
-    fn handle_line<R: BufRead>(&mut self,current_line: &str, lines: &mut Lines<R>) -> io::Result<()>{
+    fn handle_line<R: BufRead>(
+        &mut self,
+        current_line: &str,
+        lines: &mut Lines<R>,
+    ) -> io::Result<()> {
         let trimmed_line = current_line.trim();
 
         if Self::is_finished_without_errors_line(trimmed_line) {
@@ -100,29 +109,29 @@ impl SnappyReport {
             self.parse_illegal_faces(trimmed_line);
         } else if Self::is_layer_header(trimmed_line) {
             self.read_layers_table(lines)?;
-        } 
+        }
 
         Ok(())
     }
 
     // Processes a buffer reader line by line and buids a 'SnappyReport'
-    fn read_snappy_log<R: BufRead>(reader: R) -> io::Result<SnappyReport> {
+    pub fn read_snappy_log<R: BufRead>(reader: R) -> io::Result<SnappyReport> {
         let mut snappy_report = SnappyReport::default();
         let mut lines = reader.lines();
 
         while let Some(line) = lines.next() {
             let line = line?;
             snappy_report.handle_line(&line, &mut lines)?;
-        };
+        }
 
         if snappy_report.finished_ok.is_none() {
             snappy_report.finished_ok = Some(false);
         }
         Ok(snappy_report)
-    }    
+    }
 
     /// Opens the log file at the given path and returns the parsed 'SnappyReport'
-    pub fn get_log_information(path: &Path) -> io::Result<SnappyReport>{
+    pub fn get_log_information(path: &Path) -> io::Result<SnappyReport> {
         let file = File::open(path)?;
         let reader = BufReader::new(file);
         let snappy_report = Self::read_snappy_log(reader)?;
@@ -136,7 +145,7 @@ impl SnappyReport {
     pub fn get_illegal_faces(&self) -> Option<u64> {
         self.illegal_faces
     }
-    
+
     pub fn get_total_time(&self) -> Option<f64> {
         self.total_time
     }
@@ -146,18 +155,14 @@ impl SnappyReport {
     }
 }
 
-
-
-
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;
 
     use super::*;
 
-
     #[test]
-    fn test_parser_ignores_invalid_lines() -> io::Result<()>{
+    fn test_parser_ignores_invalid_lines() -> io::Result<()> {
         let text = "aaaaaaaaaaaaaaaaaaaaaaa";
 
         let reader = Cursor::new(text);
@@ -171,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_finishing_without_errors() -> io::Result<()>{
+    fn test_parse_finishing_without_errors() -> io::Result<()> {
         let text = "Finished meshing without any errors";
 
         let reader = Cursor::new(text);
@@ -185,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_illegal_faces() -> io::Result<()>{
+    fn test_parse_illegal_faces() -> io::Result<()> {
         let text = "Detected 10 illegal faces (concave, zero area or negative cell pyramid volume)";
 
         let reader = Cursor::new(text);
@@ -199,7 +204,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_total_time() -> io::Result<()>{
+    fn test_parse_total_time() -> io::Result<()> {
         let text = "Finished meshing in = 860.648 s";
 
         let reader = Cursor::new(text);
@@ -227,7 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_layers() -> io::Result<()>{
+    fn test_parse_layers() -> io::Result<()> {
         let text = r#"
             patch   faces    layers   overall thickness
                           [m]       [%]
@@ -244,7 +249,7 @@ mod tests {
         } else {
             panic!("Debería haber devuelto un layer report válido");
         }
-        
+
         Ok(())
     }
 
@@ -264,18 +269,17 @@ mod tests {
 
         if let Some(patches) = report.get_layers_report() {
             assert_region0_information(&patches[0]);
-            
+
             assert_region1_information(&patches[1]);
-            
         } else {
             panic!("Debería haber devuelto un layer report válido");
         }
-        
+
         Ok(())
     }
 
     #[test]
-    fn test_parse_all_information() -> io::Result<()>{
+    fn test_parse_all_information() -> io::Result<()> {
         let text = r#"
             Detected 0 illegal faces (concave, zero area or negative cell pyramid volume)
             
@@ -308,6 +312,4 @@ mod tests {
         }
         Ok(())
     }
-
-    
 }

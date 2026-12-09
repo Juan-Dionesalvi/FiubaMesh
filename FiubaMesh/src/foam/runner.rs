@@ -11,9 +11,22 @@ extern crate num_cpus;
 
 const CMD_SHELL: &str = "bash";
 
-fn execute_openfoam_command(command: &str, dir_case: &Path, openfoam_environment: &Path, log_name: &str) -> Result<(), RunnerError> {
-    println!("Ejecutando {}...", command);
+fn verify_dictionaries(dir_case: &Path, dict_name: &str) -> Result<(), RunnerError> {
+    let system_dir = dir_case.join("system");
 
+    for name in ["controlDict", dict_name] {
+        let path = system_dir.join(name);
+        if !path.is_file() {
+            return Err(RunnerError::MissingDictionary(name.to_string()));
+        }
+    }
+    Ok(())
+}
+
+
+fn execute_openfoam_command(command: &str, dir_case: &Path, openfoam_environment: &Path, log_name: &str, dict_name: &str) -> Result<(), RunnerError> {
+    println!("Ejecutando {}...", command);
+    verify_dictionaries(dir_case, dict_name)?;
     
     let log_path = dir_case.join(log_name);
     let log_file = File::create(log_path)?;
@@ -159,11 +172,13 @@ fn execute_command(
     dir_case: &Path, 
     openfoam_environment: &Path,
     command: &str, 
-    log_name: &str
+    log_name: &str,
+    dict_name: &str
 ) -> Result<(), RunnerError> {
     check_stop(stop)?;
     let _ = sender.send(Message::Command(command.to_string()));
-    match execute_openfoam_command(command, dir_case, openfoam_environment, log_name) {
+
+    match execute_openfoam_command(command, dir_case, openfoam_environment, log_name, dict_name) {
         Ok(()) => Ok(()),
         Err(_) if stop.load(Ordering::SeqCst) => Err(RunnerError::StoppedByUser),
         Err(e) => Err(e),
@@ -180,8 +195,8 @@ pub fn run_case(dir_case: &Path, openfoam_environment: &Path, sender: &Sender<Me
         fs::remove_dir_all(&polymesh_dir)?;
     }
 
-    execute_command(stop, sender, dir_case, openfoam_environment, "blockMesh", "blockMesh.log")?;
-    execute_command(stop, sender, dir_case, openfoam_environment, "surfaceFeatures", "surfaceFeatures.log")?;
+    execute_command(stop, sender, dir_case, openfoam_environment, "blockMesh", "blockMesh.log", "blockMeshDict")?;
+    execute_command(stop, sender, dir_case, openfoam_environment, "surfaceFeatures", "surfaceFeatures.log", "surfaceFeaturesDict")?;
 
     let cores = read_cores_from_case(dir_case)?;
     let physical = num_cpus::get_physical();
@@ -190,19 +205,18 @@ pub fn run_case(dir_case: &Path, openfoam_environment: &Path, sender: &Sender<Me
     }
 
     if cores == 1 {
-        execute_command(stop, sender, dir_case, openfoam_environment, "snappyHexMesh -overwrite", "snappyHexMesh.log")?;
+        execute_command(stop, sender, dir_case, openfoam_environment, "snappyHexMesh -overwrite", "snappyHexMesh.log", "snappyHexMeshDict")?;
     } else {
-        execute_command(stop, sender, dir_case, openfoam_environment, "decomposePar -force", "decomposePar.log")?;
+        execute_command(stop, sender, dir_case, openfoam_environment, "decomposePar -force", "decomposePar.log", "decomposeParDict")?;
 
         let snappy_command = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", cores);
-        execute_command(stop, sender, dir_case, openfoam_environment, &snappy_command, "snappyHexMesh.log")?;
+        execute_command(stop, sender, dir_case, openfoam_environment, &snappy_command, "snappyHexMesh.log", "snappyHexMeshDict")?;
 
-        execute_command(stop, sender, dir_case, openfoam_environment, "reconstructPar -withZero", "reconstructPar.log")?;
+        execute_command(stop, sender, dir_case, openfoam_environment, "reconstructPar -withZero", "reconstructPar.log", "decomposeParDict")?;
 
         clean_processors_directories(dir_case)?;
     }
-    execute_command(stop, sender, dir_case, openfoam_environment, "checkMesh", "checkMesh.log")?;
-
+    execute_command(stop, sender, dir_case, openfoam_environment, "checkMesh", "checkMesh.log", "meshQualityDict")?;
     
     let _ = sender.send(Message::Progress("# Mallado finalizado exitosamente. Logs guardados.".to_string()));
     println!("Mallado finalizado exitosamente. Logs guardados.");
@@ -222,9 +236,8 @@ mod tests {
     fn test_ejecutar_comando_crea_el_log() {
         let dir_prueba = PathBuf::from("./test_comando_runner");
         fs::create_dir_all(&dir_prueba).expect("Fallo el test test_ejecutar_comando_crea_el_log");
-
         
-        let _ = execute_openfoam_command("blockMesh", &dir_prueba, Path::new("/opt/openfoam14/etc/bashrc"), "blockMesh.log");
+        let _ = execute_openfoam_command("blockMesh", &dir_prueba, Path::new("/opt/openfoam14/etc/bashrc"), "blockMesh.log", "blockMeshDict");
         
         assert!(dir_prueba.join("blockMesh.log").exists());
 

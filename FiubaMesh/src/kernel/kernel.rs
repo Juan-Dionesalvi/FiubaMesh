@@ -1,3 +1,4 @@
+use crate::kernel::kernel_listener::KernelListener;
 use crate::mesh::SurfaceMesh;
 use crate::analysis::geometry_report::GeometryReport;
 use crate::engine::user_inputs::UserInputs;
@@ -13,6 +14,8 @@ pub struct Kernel {
     case_directory: PathBuf,
 
     geometry: Arc<Mutex<GeometrySlot>>,
+
+    listener: Option<Arc<dyn KernelListener>>
 }
 
 pub struct ManualParams {
@@ -83,7 +86,12 @@ impl Kernel {
         Kernel {
             case_directory: PathBuf::from(case_path),
             geometry: Arc::new(Mutex::new(GeometrySlot::new())),
+            listener: None,
         }
+    }
+
+    pub fn suscribe(&mut self, listener: Arc<dyn KernelListener>) {
+        self.listener = Some(listener);
     }
 
 

@@ -1,3 +1,4 @@
+use crate::gui::gui_listener::GuiListener;
 use crate::kernel::kernel::LoadedStl;
 use crate::kernel::kernel::Message;
 use crate::kernel::kernel::ManualParams;
@@ -13,7 +14,7 @@ use crate::foam::runner::clean_processors_directories;
 use eframe::egui;
 
 use super::advanced_settings::AdvancedSettings;
-use super::parameters::{ParamMode, Parameters, Thickness};
+use super::parameters::{ParamMode, Parameters};
 use crate::foam::runner::open_paraview;
 use crate::foam::runner::stop_meshing;
 use std::sync::Arc;
@@ -73,7 +74,7 @@ pub struct MyApp {
 
     // Channel used by the threads to send messages to the GUI
     receiver: mpsc::Receiver<Message>,
-    sender: mpsc::Sender<Message>,
+    listener: GuiListener,
 
     pub(super) show_debug: bool,
     pub(super) history: Vec<String>,
@@ -105,6 +106,7 @@ impl MyApp {
         };
         
         let (sender, receiver) = mpsc::channel();
+        let listener = GuiListener::new(sender);
         
         Self {
             kernel: Kernel::new(&current_case_directory.display().to_string()),
@@ -117,7 +119,7 @@ impl MyApp {
             status: StatusMessage::None,
             status_at: Instant::now(),
             receiver,
-            sender,
+            listener,
             path_stl: configuration.get_path_stl(),
             parameters: configuration.get_parameters(),
             show_debug: false,

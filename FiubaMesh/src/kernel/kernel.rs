@@ -1,9 +1,10 @@
+use image::open;
+
 use crate::analysis::geometry_report::GeometryReport;
 use crate::engine::mesher_params::MesherParams;
 use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::user_inputs::UserInputs;
 use crate::foam::runner::{open_paraview, run_case_openfoam};
-use crate::foam::runner_errors::RunnerError;
 use crate::foam::writer::write_case;
 use crate::mesh::{LoadReport, StlParser, SurfaceMesh};
 use crate::kernel::kernel_listener::KernelListener;
@@ -37,8 +38,8 @@ impl Drop for StateGuard {
 
 
 pub struct Kernel {
-    case_directory: PathBuf,
-    openfoam_environment: PathBuf,
+    case_directory: Mutex<PathBuf>,
+    openfoam_environment: Mutex<PathBuf>,
 
     state: Arc<Mutex<KernelState>>,
     loaded: Mutex<Option<LoadedStl>>,
@@ -117,8 +118,8 @@ pub enum Message {
 impl Kernel {
     pub fn new(case_directory: PathBuf, openfoam_environment: PathBuf, listener: Option<Arc<dyn KernelListener>>) -> Kernel {
         Kernel {
-            case_directory,
-            openfoam_environment,
+            case_directory: Mutex::new(case_directory),
+            openfoam_environment: Mutex::new(openfoam_environment),
             state: Arc::new(Mutex::new(KernelState::Waiting)),
             loaded: Mutex::new(None),
             listener: listener,
@@ -144,12 +145,6 @@ impl Kernel {
             listener: self.listener.clone(),
         })
     }
-
-
-    pub fn suscribe(&mut self, listener: Arc<dyn KernelListener>) {
-        self.listener = Some(listener);
-    }
-
 
     fn notify(&self, message: Message) {
         if let Some(l) = &self.listener {
@@ -233,10 +228,12 @@ impl Kernel {
             )
         })?;
 
+        let case_directory = lock(&self.case_directory).clone();
+
         write_case(
             mesher_params,
             &loaded.stl_path,
-            &self.case_directory,
+            case_directory.as_path(),
             &loaded.surface_mesh,
             n_cpus,
         )
@@ -343,21 +340,26 @@ impl Kernel {
 
 
     fn write_case_report(&self) -> io::Result<()> {
-        let snappy_path = self.case_directory.join("snappyHexMesh.log");
-        let checkmesh_path = self.case_directory.join("checkMesh.log");
+        let case_directory = lock(&self.case_directory).clone();
+
+        let snappy_path = case_directory.join("snappyHexMesh.log");
+        let checkmesh_path = case_directory.join("checkMesh.log");
         let snappy_report = SnappyReport::get_log_information(&snappy_path);
         let check_mesh_report = CheckMeshReport::get_checkmesh_log_information(&checkmesh_path);
 
-        CaseReportWriter::write_to_case_dir(self.case_directory.as_path(), snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
+        CaseReportWriter::write_to_case_dir(case_directory.as_path(), snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
         Ok(())
     }
 
     pub fn mesh_case_openfoam(&self) -> Result<(), GenericError> {
+        let case_dir = lock(&self.case_directory).clone();
+        let openfoam_environment = lock(&self.openfoam_environment).clone();
         let _guard = self.begin(KernelState::Meshing)?;
 
+
         if let Err(e) = run_case_openfoam(
-            self.case_directory.as_path(),
-            self.openfoam_environment.as_path(),
+            case_dir.as_path(),
+            openfoam_environment.as_path(),
         ) {
             let error = GenericError::CommandFailure(e.to_string());
             self.notify(Message::Error(error.clone()));
@@ -381,7 +383,9 @@ impl Kernel {
 
     
     pub fn open_paraview(&self) -> Result<(), GenericError> {
-        if let Err(error) = open_paraview(self.case_directory.as_path()) {
+        let case_directory = lock(&self.case_directory).clone();
+
+        if let Err(error) = open_paraview(case_directory.as_path()) {
             let error = GenericError::IOError(error.to_string());
             self.notify(Message::Error(error.clone()));
             return Err(error);
@@ -392,11 +396,11 @@ impl Kernel {
     }
     
     pub fn set_case_directory(&self, new_directory: PathBuf) {
-        //self.case_directory = new_directory;
+        *lock(&self.case_directory) = new_directory;
     }
     
     pub fn set_openfoam_environment(&self, new_directory: PathBuf) {
-        //self.openfoam_environment = new_directory;
+        *lock(&self.openfoam_environment) = new_directory;
     }
 }
 

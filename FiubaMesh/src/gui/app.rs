@@ -16,7 +16,6 @@ use eframe::egui;
 
 use super::advanced_settings::AdvancedSettings;
 use super::parameters::{ParamMode, Parameters};
-use crate::foam::runner::open_paraview;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -313,23 +312,12 @@ impl MyApp {
         });
     }
 
-    pub(super) fn open_paraview(&mut self) {
-        let out_dir = PathBuf::from(self.current_case_directory.clone());
-        
+    pub(super) fn open_paraview(&mut self) {        
         self.spawn_kernel_task(move |kernel| {
             kernel.open_paraview();
         });
-
-        /*match open_paraview(&out_dir) {
-            Ok(_) => {
-                self.set_status(StatusMessage::Success("ParaView ejecutándose.".to_string()));
-            }
-            Err(e) => {
-                self.set_status(StatusMessage::Error(format!("Error: {}", e)));
-            }
-        }
-        */
     }
+
     // Handles STOP: raises the stop flag first so no new step begins, then kills the running OpenFOAM processes
     pub(super) fn stop_meshing(&mut self) {
         self.stop_flag.store(true, Ordering::SeqCst);

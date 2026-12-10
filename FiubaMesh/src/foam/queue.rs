@@ -1,20 +1,17 @@
 use std::path::{Path};
 use std::{io, fs};
-use crate::kernel::kernel::Message;
 
-use std::sync::atomic::AtomicBool;
-use std::sync::mpsc::Sender;
-
+use crate::foam::runner::run_case_openfoam;
 
 // Executes the meshing process for every case in every directory
 // If the directory is not prepared for executing a meshing process in it, it continues to the next one
-// fn process_directories(path: &Path, openfoam_environment: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> io::Result<()> {
+// fn process_directories(configurations_dir: &Path, openfoam_environment: &Path) -> io::Result<()> {
 
-//     for entry in fs::read_dir(path)? {
+//     for entry in fs::read_dir(configurations_dir)? {
 //         let entry = match entry {
 //             Ok(e) => e,
 //             Err(e) => {
-//                 eprintln!("Error al leer una entrada de {:?}: {}", path, e);
+//                 eprintln!("Error al leer una entrada de {:?}: {}", configurations_dir, e);
 //                 continue;
 //             }
 //         };
@@ -32,18 +29,18 @@ use std::sync::mpsc::Sender;
 //         if file_type.is_dir() {
 //             let entry_path = entry.path();
 
-//              if let Err(e) = run_case(&entry_path, openfoam_environment, sender, stop) {
-//                 eprintln!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
-//             }
+//             //  if let Err(e) = run_case_openfoam(&entry_path, openfoam_environment) {
+//             //     eprintln!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
+//             // }
 //         }
 //     }
 //     Ok(())
 // }
 
 // Controls the flow of a starting a meshing queue
-// pub fn queue_mesh(path: &Path, openfoam_environment: &Path, sender: &Sender<Message>, stop: &AtomicBool) -> io::Result<()> {
+// pub fn queue_mesh(configurations_dir: &Path, openfoam_environment: &Path) -> io::Result<()> {
 
-//     if let Err(e) = process_directories(path, openfoam_environment, sender, stop) {
+//     if let Err(e) = process_directories(configurations_dir, openfoam_environment) {
 //         eprintln!("Algo salio mal, no se pudo leer el directorio: : {}", e);
 //     }
 

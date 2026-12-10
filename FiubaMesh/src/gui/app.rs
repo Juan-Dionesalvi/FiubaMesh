@@ -177,27 +177,7 @@ impl MyApp {
             _ => {}
         }
     }
-    
-    fn load_report_lines(load_report: LoadReport) -> Vec<String> {
-        let triangles_removed = load_report.degenerate_removed();
-        let orientation_corrected = load_report.orientation_fixed();
-        let vertex_welded = load_report.welded_with_tolerance();
-    
-        let orientation_text = if orientation_corrected {
-            "Se corrigió la orientación de algunos triángulos"
-        } else {
-            "No se corrigió la orientación de ningún triángulo"
-        };
-    
-        vec![
-            format!("Se soldaron {} vértices", vertex_welded),
-            format!(
-                "Se eliminaron {} triángulos durante la soldadura",
-                triangles_removed
-            ),
-            orientation_text.to_string(),
-        ]
-    }
+
     
     fn process_messages(&mut self, message: Message) {
         match message {

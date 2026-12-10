@@ -31,6 +31,7 @@ pub struct AdvancedSettings {
     pub form: AdvancedForm,
     pub max_cores: usize,
     applied: MeshOptions,
+    pub has_changes: bool,
 }
 
 impl Default for AdvancedSettings {
@@ -59,6 +60,7 @@ impl Default for AdvancedSettings {
                 high_quality_mesh: true,
                 tbl_coverage: None,
             },
+            has_changes: false,
         }
     }
 }
@@ -66,6 +68,7 @@ impl Default for AdvancedSettings {
 impl AdvancedSettings {
     pub fn save(&mut self) -> Result<(), String> {
         self.applied = self.form.parse()?;
+        self.has_changes = false;
         Ok(())
     }
 

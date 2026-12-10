@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::os::unix::ffi::OsStrExt;
 use std::fs;
 use eframe::egui::{self, Color32};
@@ -26,7 +26,7 @@ impl MyApp {
         
         ui.add_enabled_ui(!is_busy, |ui| {
             if widgets::stl_selector(ui, &mut self.path_stl) {
-                self.kernel.load_stl_file(&self.path_stl);
+                self.check_stl_parsing();
                 self.stl_loaded = false;
             }
             ui.add_space(10.0);

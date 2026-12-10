@@ -1,4 +1,3 @@
-use crate::mesh::LoadReport;
 use crate::gui::app::ViewState::Configuration;
 use crate::gui::app::ViewState::SetupWorkspace;
 use crate::gui::gui_listener::GuiListener;
@@ -76,6 +75,8 @@ pub struct MyApp {
     pub(super) current_view: ViewState,
     
     pub(super) stl_loaded: bool,
+
+    pub(super) executing_blocking_procces: bool,
 }
 
 // Reads every pending message from the threads and updates the state of the app (once per frame)
@@ -95,8 +96,10 @@ impl MyApp {
         
         let (sender, receiver) = mpsc::channel();
         let listener = GuiListener::new(sender);
-        let kernel = Arc::new(Kernel::new(current_case_directory.clone(), configuration.get_openfoam_environment()));
-        kernel.suscribe(Arc::new(listener));
+        let kernel = Arc::new(Kernel::new(
+            current_case_directory.clone(), 
+            configuration.get_openfoam_environment(),
+             Some(Arc::new(listener))));
 
         Self {
             kernel,
@@ -118,6 +121,7 @@ impl MyApp {
             show_confirmation_popup: false,
             current_view: initial_view,
             stl_loaded: false,
+            executing_blocking_procces: false,
         }
     }
     
@@ -209,7 +213,7 @@ impl MyApp {
             Message::StlLoaded(report) => {
                 self.history.push("--- Reporte de carga del STL ---".to_string());
                 
-                for line in Self::load_report_lines(report) {
+                for line in report {
                     self.history.push(line);
                 }
                 
@@ -223,17 +227,32 @@ impl MyApp {
                     "Archivos de caso generados con éxito.".to_string(),
                 ));
             }
+            _ => {
+
+            }
         }
     }
 
-    fn spawn_kernel_task<F>(&self, task: F)
+    fn spawn_kernel_task<F>(&mut self, task: F)
     where
         F: FnOnce(&Kernel) + Send + 'static,
     {
         let kernel = Arc::clone(&self.kernel);
-        thread::spawn(move || {
-            task(&kernel);
-        });
+
+        println!("Estoy a punto de correr en otro thread");
+        let spawned = thread::Builder::new()
+            .name("kernel-task".into())
+            .spawn(move || {
+                task(&kernel);
+            });
+        match spawned {
+            Ok(_) => {},
+            Err(error) => {
+                self.set_status(StatusMessage::Error(format!(
+                    "No se pudo iniciar el proceso: {error}"
+                )));
+            }
+        }
     }
 
     // Starts generating the case files from the STL, the layer parameters and the advanced options
@@ -251,7 +270,7 @@ impl MyApp {
                 if let Some(inputs) = self.parameters.to_kernel_manual_params().ok() {
                     let advanced_params = self.advanced.to_kernel_advanced_params();
                     self.spawn_kernel_task(move |kernel| {
-                        kernel.generate_case_manually(inputs, advanced_params);
+                        let _= kernel.generate_case_manually(inputs, advanced_params);
                     });
                 }
             },
@@ -259,7 +278,7 @@ impl MyApp {
                 if let Some(inputs) = self.parameters.to_kernel_semi_automatic_params().ok() {
                     let advanced_params = self.advanced.to_kernel_advanced_params();
                     self.spawn_kernel_task(move |kernel| {
-                        kernel.generate_case_semi_automatically(inputs, advanced_params);
+                        let _= kernel.generate_case_semi_automatically(inputs, advanced_params);
                     });
                 }
             },
@@ -296,7 +315,12 @@ impl MyApp {
 
     pub(super) fn open_paraview(&mut self) {
         let out_dir = PathBuf::from(self.current_case_directory.clone());
-        match open_paraview(&out_dir) {
+        
+        self.spawn_kernel_task(move |kernel| {
+            kernel.open_paraview();
+        });
+
+        /*match open_paraview(&out_dir) {
             Ok(_) => {
                 self.set_status(StatusMessage::Success("ParaView ejecutándose.".to_string()));
             }
@@ -304,11 +328,12 @@ impl MyApp {
                 self.set_status(StatusMessage::Error(format!("Error: {}", e)));
             }
         }
+        */
     }
     // Handles STOP: raises the stop flag first so no new step begins, then kills the running OpenFOAM processes
     pub(super) fn stop_meshing(&mut self) {
         self.stop_flag.store(true, Ordering::SeqCst);
-        self.kernel.stop_instruction();
+        //self.kernel.stop_instruction();
         self.set_status(StatusMessage::Info("Deteniendo procesos...".to_string()));
     }
 
@@ -321,9 +346,10 @@ impl MyApp {
         if self.path_stl.len() == 0 {
             return;
         }
-        let path = self.path_stl.clone();
+        println!("Quiero cargar el stl");
+        let path = PathBuf::from(self.path_stl.clone());
         self.spawn_kernel_task(move |kernel| {
-            kernel.load_stl_file(&path);
+            let _ = kernel.load_stl_file(path);
         });
     }
     

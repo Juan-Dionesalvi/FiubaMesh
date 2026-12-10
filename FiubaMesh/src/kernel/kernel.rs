@@ -115,13 +115,13 @@ pub enum Message {
 
 
 impl Kernel {
-    pub fn new(case_directory: PathBuf, openfoam_environment: PathBuf) -> Kernel {
+    pub fn new(case_directory: PathBuf, openfoam_environment: PathBuf, listener: Option<Arc<dyn KernelListener>>) -> Kernel {
         Kernel {
             case_directory,
             openfoam_environment,
             state: Arc::new(Mutex::new(KernelState::Waiting)),
             loaded: Mutex::new(None),
-            listener: None,
+            listener: listener,
         }
     }
 

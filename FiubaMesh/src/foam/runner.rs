@@ -1,6 +1,5 @@
 use std::fs::{self, File};
 use crate::foam::runner_errors::RunnerError; 
-use crate::kernel::kernel::KernelRuntime;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -11,17 +10,6 @@ extern crate num_cpus;
 
 const CMD_SHELL: &str = "bash";
 
-
-fn lock_runtime(runtime: &Mutex<KernelRuntime>) -> MutexGuard<'_, KernelRuntime> {
-    runtime.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn check_stop(runtime: &Mutex<KernelRuntime>) -> Result<(), RunnerError> {
-    if lock_runtime(runtime).stop_requested {
-        return Err(RunnerError::StoppedByUser);
-    }
-    Ok(())
-}
 
 pub fn kill_process_group(pid: u32) {
     let _ = Command::new("kill")
@@ -219,7 +207,6 @@ mod tests {
     use std::sync::Mutex;
     use super::execute_openfoam_command;
     use super::clean_processors_directories;
-    use crate::kernel::kernel::KernelRuntime;
     use std::fs;
     use std::path::PathBuf;
 
@@ -232,8 +219,6 @@ mod tests {
         fs::write(system_dir.join("controlDict"), "").expect("No se pudo crear controlDict");
         fs::write(system_dir.join("blockMeshDict"), "").expect("No se pudo crear blockMeshDict");
 
-        let runtime = Mutex::new(KernelRuntime::new());
-    
         let _ = execute_openfoam_command(
             "blockMesh",
             &dir_prueba,

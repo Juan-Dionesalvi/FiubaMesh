@@ -112,7 +112,7 @@ pub fn case_directory_selector(ui: &mut Ui, app: &mut MyApp) {
 }
 
 
-pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) -> bool {
+pub fn stl_selector(ui: &mut Ui, path_stl: &mut String, is_enabled: bool) -> bool {
     let mut changed = false;
     let stl_text = RichText::new("Seleccionar STL")
         .size(16.0)
@@ -121,8 +121,8 @@ pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) -> bool {
     
     ui.horizontal(|ui| {
         let stl_button = Button::new(stl_text).fill(FILES_COLOR);
-
-        if ui.add(stl_button).clicked()
+        
+        if ui.add_enabled(is_enabled, stl_button).clicked() 
             && let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file()
         {
             *path_stl = ruta.display().to_string();
@@ -278,11 +278,11 @@ pub fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
 ///                         Buttons
 /// ------------------------------------------------------------------------------ 
 
-fn add_file_generation_button(ui: &mut Ui, action: &mut Option<Action>, can_generate: bool) {
+fn add_case_generation_button(ui: &mut Ui, action: &mut Option<Action>, is_enabled: bool) {
     let button_generate = Button::new("▶ Generar Archivos de Caso")
         .fill(FILES_COLOR);
 
-    if ui.add_enabled(can_generate, button_generate)
+    if ui.add_enabled(is_enabled, button_generate)
         .on_disabled_hover_text(
             "⚠️ Es necesario seleccionar un archivo STL.",
         )
@@ -292,10 +292,10 @@ fn add_file_generation_button(ui: &mut Ui, action: &mut Option<Action>, can_gene
     }
 }
 
-fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, case_ready: bool) {
+fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, is_enabled: bool) {
     let button_mesh = Button::new("▶ Ejecutar Mallado").fill(EXECUTE_COLOR);
     if ui
-        .add_enabled(case_ready, button_mesh)
+        .add_enabled(is_enabled, button_mesh)
         .on_disabled_hover_text(
             "⚠️ No se encontró la configuración. Primero generá los archivos de configuración.",
         )
@@ -305,22 +305,22 @@ fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, case_ready: bool) {
     }
 }
 
-fn add_paraview_button(ui: &mut Ui, action: &mut Option<Action>, is_busy: bool) {
+fn add_paraview_button(ui: &mut Ui, action: &mut Option<Action>, is_enabled: bool) {
     let button_paraview = Button::new("👁 Abrir ParaView").fill(CHANGE_COLOR);
-    if ui.add_enabled(!is_busy, button_paraview).clicked() {
+    if ui.add_enabled(is_enabled, button_paraview).clicked() {
         *action = Some(Action::OpenParaview);
     }
 }
 
-pub fn buttons_action(ui: &mut Ui, is_busy: bool, can_generate: bool, case_ready: bool) -> Option<Action> {
+pub fn buttons_action(ui: &mut Ui, is_meshing: bool, can_generate: bool, case_ready: bool, processing: bool) -> Option<Action> {
     let mut action = None;
 
     ui.horizontal(|ui| {
-        add_file_generation_button(ui, &mut action, !is_busy && can_generate);
+        add_case_generation_button(ui, &mut action, !is_meshing && !processing && can_generate);
 
-        add_mesh_button(ui, &mut action, case_ready);
+        add_mesh_button(ui, &mut action, case_ready && !processing);
 
-        add_paraview_button(ui, &mut action, is_busy);
+        add_paraview_button(ui, &mut action, !is_meshing);
     });
 
     action

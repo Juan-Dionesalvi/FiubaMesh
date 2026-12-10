@@ -1,4 +1,5 @@
-use std::path::{Path, PathBuf};
+use crate::gui::app::ViewState;
+use std::path::{Path};
 use std::os::unix::ffi::OsStrExt;
 use std::fs;
 use eframe::egui::{self, Color32};
@@ -18,14 +19,15 @@ const COLOR_STOP: Color32 = Color32::from_rgb(200, 50, 50);
 
 impl MyApp {
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {
-        let is_busy = self.is_busy();
+        let is_meshing = self.is_meshing();
+        let is_processing = self.is_processing();
 
         widgets::title(ui, &mut self.show_debug, &mut self.show_advanced);
         
         ui.separator();
         
-        ui.add_enabled_ui(!is_busy, |ui| {
-            if widgets::stl_selector(ui, &mut self.path_stl) {
+        ui.add_enabled_ui(!is_meshing, |ui| {
+            if widgets::stl_selector(ui, &mut self.path_stl, !is_processing) {
                 self.check_stl_parsing();
                 self.stl_loaded = false;
             }
@@ -43,8 +45,19 @@ impl MyApp {
             widgets::case_directory_selector(ui, self);
             ui.add_space(20.0);
 
-            match widgets::buttons_action(ui, is_busy, self.stl_loaded, Self::case_generated(&self.current_case_directory)) {
-                Some(Action::Generate) => self.generate_case(),
+            match widgets::buttons_action(
+                ui, 
+                is_meshing, 
+                self.stl_loaded, 
+                Self::case_generated(&self.current_case_directory),
+                is_processing) 
+            {
+                Some(Action::Generate) => {
+                    if self.has_case_files() {
+                        return;
+                    }
+                    self.generate_case();
+                },
                 Some(Action::Mesh) => self.start_meshing_in_current_case_directory(),
                 Some(Action::OpenParaview) => self.open_paraview(),
                 None => {}
@@ -61,6 +74,17 @@ impl MyApp {
         });
         
         self.status_bar(ui);   
+    }
+
+    fn has_case_files(&mut self) -> bool {
+        if self.current_case_directory.join("system").is_dir() ||
+            self.current_case_directory.join("constant").is_dir() 
+        {
+            self.show_confirmation_popup = true;
+            return true;
+        }
+        
+        false
     }
 
 
@@ -87,22 +111,6 @@ impl MyApp {
         }
     }
     
-    fn clean_current_case_directory(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        for entry in fs::read_dir(self.current_case_directory.clone())? {
-            let entry = entry?;
-            let path = entry.path();
-            let file_type = entry.file_type()?;
-    
-            if file_type.is_dir() {
-                fs::remove_dir_all(&path)?;
-            } else {
-                fs::remove_file(&path)?;
-            }
-        }
-        
-        Ok(())
-    }
-    
     pub(super) fn confirmation_popup(&mut self, ui: &mut egui::Ui) {
         egui::Modal::new(egui::Id::unique("confirm_dialog")).show(ui.ctx(), |ui| {
             ui.set_width(500.0);
@@ -122,7 +130,6 @@ impl MyApp {
                     }
                     if ui.button(egui::RichText::new("Continuar").size(15.0)).clicked() {
                         self.show_confirmation_popup = false;
-                        let _ = self.clean_current_case_directory();
                         self.generate_case();
                     }
                     
@@ -132,32 +139,35 @@ impl MyApp {
     }
 
     pub(super) fn save_view(&mut self, ui: &mut egui::Ui) {
-        ui.heading("El Mallado Finalizó Exitosamente");
-        ui.add_space(10.0);
-        ui.label("¿Deseas renombrar y/o mover la carpeta de caso?");
-
-        ui.horizontal(|ui| {
-            if ui.button("📂 Reonombrar y/o Mover").clicked() {
-                if let Some(new_path) = rfd::FileDialog::new()
-                    .set_title("Renombrar y/o Mover Carpeta de Caso")
-                    .set_file_name("case_openfoam")
-                    .save_file()
-                {
-                    match fs::rename(&self.current_case_directory, &new_path) {
-                        Ok(_) => {
-                            self.state = KernelState::Waiting;
-                            self.set_status(StatusMessage::Success("Caso guardado con éxito.".to_string()));
+        ui.vertical_centered(|ui| {
+            ui.heading("El Mallado Finalizó Exitosamente");
+            ui.add_space(10.0);
+            ui.label("¿Deseas renombrar y/o mover la carpeta de caso?");
+            
+            ui.horizontal(|ui| {
+                if ui.button("📂 Reonombrar y/o Mover").clicked() {
+                    if let Some(new_path) = rfd::FileDialog::new()
+                        .set_title("Renombrar y/o Mover Carpeta de Caso")
+                        .set_file_name("case_openfoam")
+                        .save_file()
+                    {
+                        match fs::rename(&self.current_case_directory, &new_path) {
+                            Ok(_) => {
+                                self.set_status(StatusMessage::Success("Caso guardado con éxito.".to_string()));
+                            }
+                            Err(error) => {
+                                self.set_status(StatusMessage::Error(format!("Error: No fue posible guardar el caso: {error}")));
+                            }
                         }
-                        Err(error) => {
-                            self.set_status(StatusMessage::Error(format!("Error: No fue posible guardar el caso: {error}")));
-                        }
+                        
+                        self.current_view = ViewState::Configuration;
                     }
                 }
-            }
 
-            if ui.button("No, volver").clicked() {
-                self.state = KernelState::Waiting;
-            }
+                if ui.button("No, volver").clicked() {
+                    self.current_view = ViewState::Configuration;
+                }
+            }); 
         });
     }
 
@@ -193,7 +203,7 @@ impl MyApp {
     }
 
     pub(super) fn advanced_window(&mut self, context: &egui::Context) {
-        let is_busy = self.is_busy();
+        let is_meshing = self.is_meshing();
         let mut is_open = self.show_advanced;
         let mut save_result: Option<Result<(), String>> = None;
         
@@ -202,7 +212,7 @@ impl MyApp {
             .resizable(false)
             .auto_sized()
             .show(context, |ui| {
-                ui.add_enabled_ui(!is_busy, |ui| {
+                ui.add_enabled_ui(!is_meshing, |ui| {
                     save_result = widgets::advanced_panel(ui, self);
                 });
             });
@@ -312,12 +322,16 @@ impl MyApp {
         self.status_bar(ui);
     }
 
-    fn is_busy(&self) -> bool {
-        !matches!(self.state, KernelState::Waiting | KernelState::LoadingStl)
+    fn is_meshing(&self) -> bool {
+        matches!(self.state, KernelState::Meshing)
     }
 
+    fn is_processing(&self) -> bool {
+        matches!(self.state, KernelState::LoadingStl | KernelState::GeneratingCase)
+    }
+    
     pub(super) fn toast(&mut self, context: &egui::Context) {
-        if self.is_busy() {
+        if self.is_meshing() {
             return;
         }
 

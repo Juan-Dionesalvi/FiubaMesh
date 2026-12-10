@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::io::ErrorKind;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
 extern crate num_cpus;
 
 
@@ -36,7 +37,12 @@ fn execute_openfoam_command(
     openfoam_environment: &Path,
     log_name: &str,
     dict_name: &str,
+    stop_flag: &AtomicBool,
+    running_pid: &Mutex<Option<u32>>,
 ) -> Result<(), RunnerError> {
+    if stop_flag.load(Ordering::SeqCst) {
+        return Ok(());
+    }
 
     println!("Ejecutando {}...", command);
     verify_dictionaries(dir_case, dict_name)?;
@@ -58,8 +64,21 @@ fn execute_openfoam_command(
         .process_group(0) 
         .spawn()?;
 
-    let status = child.wait();
-    let status = status?;
+    let pid = child.id();
+    *running_pid.lock().unwrap_or_else(|e| e.into_inner()) = Some(pid);
+    
+    if stop_flag.load(Ordering::SeqCst) {
+        if running_pid.lock().unwrap_or_else(|e| e.into_inner()).take().is_some() {
+            kill_process_group(pid);
+        }
+    }
+        
+    let status = child.wait()?;
+    *running_pid.lock().unwrap_or_else(|e| e.into_inner()) = None;
+
+    if stop_flag.load(Ordering::SeqCst) {
+        return Ok(());
+    }
 
     if status.success() {
         Ok(())
@@ -166,6 +185,8 @@ fn read_cores_from_case(dir_case: &Path) -> Result<usize, RunnerError> {
 pub fn run_case_openfoam(
     dir_case: &Path,
     openfoam_environment: &Path,
+    stop_flag: &AtomicBool,
+    running_pid: &Mutex<Option<u32>>,
 ) -> Result<(), RunnerError> {
     verify_openfoam_environment(openfoam_environment)?;
 
@@ -174,8 +195,12 @@ pub fn run_case_openfoam(
         fs::remove_dir_all(&polymesh_dir)?;
     }
 
-    execute_openfoam_command("blockMesh", dir_case, openfoam_environment, "blockMesh.log", "blockMeshDict")?;
-    execute_openfoam_command("surfaceFeatures", dir_case, openfoam_environment, "surfaceFeatures.log", "surfaceFeaturesDict")?;
+    execute_openfoam_command("blockMesh", dir_case, openfoam_environment, "blockMesh.log", "blockMeshDict", stop_flag, running_pid)?;
+    execute_openfoam_command("surfaceFeatures", dir_case, openfoam_environment, "surfaceFeatures.log", "surfaceFeaturesDict", stop_flag, running_pid)?;
+
+    if stop_flag.load(Ordering::SeqCst) {
+        return Ok(());
+    }
 
     let cores = read_cores_from_case(dir_case)?;
     let physical = num_cpus::get_physical();
@@ -184,19 +209,19 @@ pub fn run_case_openfoam(
     }
 
     if cores == 1 {
-        execute_openfoam_command("snappyHexMesh -overwrite", dir_case, openfoam_environment, "snappyHexMesh.log", "snappyHexMeshDict")?;
+        execute_openfoam_command("snappyHexMesh -overwrite", dir_case, openfoam_environment, "snappyHexMesh.log", "snappyHexMeshDict", stop_flag, running_pid)?;
     } else {
-        execute_openfoam_command("decomposePar -force", dir_case, openfoam_environment, "decomposePar.log", "decomposeParDict")?;
+        execute_openfoam_command("decomposePar -force", dir_case, openfoam_environment, "decomposePar.log", "decomposeParDict", stop_flag, running_pid)?;
 
         let snappy_command = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", cores);
-        execute_openfoam_command(&snappy_command, dir_case, openfoam_environment, "snappyHexMesh.log", "snappyHexMeshDict")?;
+        execute_openfoam_command(&snappy_command, dir_case, openfoam_environment, "snappyHexMesh.log", "snappyHexMeshDict", stop_flag, running_pid)?;
 
-        execute_openfoam_command("reconstructPar -withZero", dir_case, openfoam_environment, "reconstructPar.log", "decomposeParDict")?;
+        execute_openfoam_command("reconstructPar -withZero", dir_case, openfoam_environment, "reconstructPar.log", "decomposeParDict", stop_flag, running_pid)?;
 
         clean_processors_directories(dir_case)?;
     }
 
-    execute_openfoam_command("checkMesh", dir_case, openfoam_environment, "checkMesh.log", "meshQualityDict")?;
+    execute_openfoam_command("checkMesh", dir_case, openfoam_environment, "checkMesh.log", "meshQualityDict", stop_flag, running_pid)?;
 
     Ok(())
 }
@@ -211,6 +236,9 @@ mod tests {
 
     #[test]
     fn test_ejecutar_comando_crea_el_log() {
+        let stop_flag = std::sync::atomic::AtomicBool::new(false);
+        let running_pid = Mutex::new(None);
+        
         let dir_prueba = PathBuf::from("./test_comando_runner");
         let system_dir = dir_prueba.join("system");
         
@@ -224,6 +252,8 @@ mod tests {
             Path::new("/opt/openfoam14/etc/bashrc"),
             "blockMesh.log",
             "blockMeshDict",
+            &stop_flag,
+            &running_pid,
         );
     
         assert!(dir_prueba.join("blockMesh.log").exists());

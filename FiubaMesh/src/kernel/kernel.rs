@@ -1,5 +1,6 @@
-use image::open;
-
+use std::process::Command;
+use std::fs;
+use std::sync::atomic::{AtomicBool, Ordering};
 use crate::analysis::geometry_report::GeometryReport;
 use crate::engine::mesher_params::MesherParams;
 use crate::engine::program_inputs::ProgramInputs;
@@ -45,6 +46,9 @@ pub struct Kernel {
     loaded: Mutex<Option<LoadedStl>>,
 
     listener: Option<Arc<dyn KernelListener>>,
+    
+    stop_flag: Arc<AtomicBool>,
+    running_pid: Arc<Mutex<Option<u32>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -125,6 +129,8 @@ impl Kernel {
             state: Arc::new(Mutex::new(KernelState::Waiting)),
             loaded: Mutex::new(None),
             listener: listener,
+            stop_flag: Arc::new(AtomicBool::new(false)),
+            running_pid: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -275,6 +281,11 @@ impl Kernel {
         advanced_params: AdvancedParams,
     ) -> Result<(), GenericError> {
         let _guard = self.begin(KernelState::GeneratingCase)?;
+        let case_directory = lock(&self.case_directory).clone();
+        
+        if let Err(error) = Self::clean_current_case_directory(case_directory.clone()) {
+            return Err(GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}")));
+        }
 
         let result = self
             .get_mesher_params(&manual_params, &advanced_params)
@@ -324,6 +335,11 @@ impl Kernel {
         advanced_params: AdvancedParams,
     ) -> Result<(), GenericError> {
         let _guard = self.begin(KernelState::GeneratingCase)?;
+        let case_directory = lock(&self.case_directory).clone();
+        
+        if let Err(error) = Self::clean_current_case_directory(case_directory.clone()) {
+            return Err(GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}")));
+        }
 
         let result = self
             .get_mesher_params_with_semi_automatic_inputs(&semi_automatic_params, &advanced_params)
@@ -355,15 +371,27 @@ impl Kernel {
     }
 
     pub fn mesh_case_openfoam(&self) -> Result<(), GenericError> {
-        let case_dir = lock(&self.case_directory).clone();
+        let case_directory = lock(&self.case_directory).clone();
         let openfoam_environment = lock(&self.openfoam_environment).clone();
         let _guard = self.begin(KernelState::Meshing)?;
 
+        self.stop_flag.store(false, Ordering::SeqCst);
 
-        if let Err(e) = run_case_openfoam(
-            case_dir.as_path(),
+        let result = run_case_openfoam(
+            case_directory.as_path(),
             openfoam_environment.as_path(),
-        ) {
+            &Arc::clone(&self.stop_flag),
+            &Arc::clone(&self.running_pid),
+        );
+        
+        *lock(&self.running_pid) = None;
+
+        if self.stop_flag.load(Ordering::SeqCst) {
+            self.notify(Message::Stopped);
+            return Ok(());
+        }
+        
+        if let Err(e) = result {
             let error = GenericError::CommandFailure(e.to_string());
             self.notify(Message::Error(error.clone()));
             return Err(error);
@@ -440,6 +468,32 @@ impl Kernel {
         }
 
         self.notify(Message::OpeningParaview);
+        Ok(())
+    }
+    
+    pub fn stop(&self) {
+        self.stop_flag.store(true, Ordering::SeqCst);
+        
+        if let Some(pid) = lock(&self.running_pid).take() {
+            let _ = Command::new("kill")
+                    .args(["-TERM", "--", &format!("-{pid}")])
+                .status();
+        }
+    }
+    
+    fn clean_current_case_directory(case_directory: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+        for entry in fs::read_dir(case_directory)? {
+            let entry = entry?;
+            let path = entry.path();
+            let file_type = entry.file_type()?;
+    
+            if file_type.is_dir() {
+                fs::remove_dir_all(&path)?;
+            } else {
+                fs::remove_file(&path)?;
+            }
+        }
+        
         Ok(())
     }
     

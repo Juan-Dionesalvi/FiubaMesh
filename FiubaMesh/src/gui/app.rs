@@ -238,7 +238,6 @@ impl MyApp {
     {
         let kernel = Arc::clone(&self.kernel);
 
-        println!("Estoy a punto de correr en otro thread");
         let spawned = thread::Builder::new()
             .name("kernel-task".into())
             .spawn(move || {
@@ -257,13 +256,6 @@ impl MyApp {
     // Starts generating the case files from the STL, the layer parameters and the advanced options
     // Shows an error instead if there is no STL or the domain is invalid
     pub(super) fn generate_case(&mut self) {
-        if self.current_case_directory.join("system").is_dir() ||
-            self.current_case_directory.join("constant").is_dir() 
-        {
-            self.show_confirmation_popup = true;
-            return;
-        }
-        
         match self.parameters.mode {
             ParamMode::Manual => {
                 if let Some(inputs) = self.parameters.to_kernel_manual_params().ok() {
@@ -298,7 +290,6 @@ impl MyApp {
     pub(super) fn start_meshing_in_current_case_directory(&mut self) {
         self.stop_flag.store(false, Ordering::SeqCst);
 
-
         self.spawn_kernel_task(move |kernel| {
             kernel.mesh_case_openfoam();
         });
@@ -320,8 +311,7 @@ impl MyApp {
 
     // Handles STOP: raises the stop flag first so no new step begins, then kills the running OpenFOAM processes
     pub(super) fn stop_meshing(&mut self) {
-        self.stop_flag.store(true, Ordering::SeqCst);
-        //self.kernel.stop_instruction();
+        self.kernel.stop();
         self.set_status(StatusMessage::Info("Deteniendo procesos...".to_string()));
     }
 

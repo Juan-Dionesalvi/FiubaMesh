@@ -17,7 +17,6 @@ use eframe::egui;
 use super::advanced_settings::AdvancedSettings;
 use super::parameters::{ParamMode, Parameters};
 use crate::foam::runner::open_paraview;
-use crate::foam::runner::stop_meshing;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -344,7 +343,7 @@ impl MyApp {
     // Handles STOP: raises the stop flag first so no new step begins, then kills the running OpenFOAM processes
     pub(super) fn stop_meshing(&mut self) {
         self.stop_flag.store(true, Ordering::SeqCst);
-        stop_meshing();
+        self.kernel.stop_instruction();
         self.set_status(StatusMessage::Info("Deteniendo procesos...".to_string()));
     }
 

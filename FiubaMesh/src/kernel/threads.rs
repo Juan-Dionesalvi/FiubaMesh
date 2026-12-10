@@ -1,4 +1,3 @@
-use crate::mesh::LoadReport;
 use crate::kernel::generic_error::GenericError::CommandFailure;
 use crate::kernel::generic_error::GenericError::IOError;
 use crate::kernel::generic_error::GenericError::InvalidStl;
@@ -25,7 +24,8 @@ use crate::engine::mesher_params::MesherParams;
 use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::user_inputs::UserInputs;
 use crate::foam::writer::write_case;
-use crate::foam::runner::{run_case_openfoam, open_paraview};
+use crate::foam::runner::{run_case_openfoam, open_paraview, kill_process_group};
+use crate::foam::runner_errors::RunnerError;
 use crate::run_report::case_report_writer::CaseReportWriter;
 use crate::run_report::{CheckMeshReport, SnappyReport};
 
@@ -55,8 +55,9 @@ struct WaitingGuard {
 
 impl Drop for WaitingGuard {
     fn drop(&mut self) {
-        let mut rt = lock(&self.runtime);
-        rt.state = KernelState::Waiting;
+        let mut runtime = lock(&self.runtime);
+        runtime.state = KernelState::Waiting;
+        runtime.pid = 0;
         Kernel::notify(&self.listener, Message::StateUpdated(KernelState::Waiting));
     }
 }
@@ -66,6 +67,20 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Kernel {
+    pub fn stop_instruction(&self) {
+        let mut runtime = lock(&self.runtime);
+
+        if runtime.state == KernelState::Waiting {
+            return;
+        }
+
+        runtime.stop_requested = true;
+
+        if runtime.pid != 0 {
+            kill_process_group(runtime.pid);
+        }
+    }
+
     fn run_in_background<F>(&self, new_state: KernelState, job: F)
     where
         F: FnOnce(Listener) + Send + 'static,
@@ -77,12 +92,9 @@ impl Kernel {
             return;
         }
 
-        if let Some(old) = runtime.handle.take() {
-            let _ = old.join(); 
-        }
-
         runtime.state = new_state;
-        Self::notify(&self.listener.clone(), Message::StateUpdated(new_state));
+        runtime.pid = 0;
+        runtime.stop_requested = false;
 
         let guard = WaitingGuard {
             runtime: Arc::clone(&self.runtime),
@@ -90,13 +102,14 @@ impl Kernel {
         };
         let listener = self.listener.clone();
 
-        runtime.handle = Some(thread::spawn(move || {
+        thread::spawn(move || {
             let _guard = guard;
             job(listener);
-        }));
+        });
 
         Self::notify(&self.listener, Message::StateUpdated(new_state));
     }
+
 
     pub(super) fn spawn_stl_load(&self, path: PathBuf, slot: Arc<Mutex<GeometrySlot>>) {
         self.run_in_background(KernelState::LoadingStl, move |listener| {
@@ -104,13 +117,10 @@ impl Kernel {
             let mut slot = lock(&slot);
 
             match result {
-                Ok((surface_mesh, report, load_report)) => {
+                Ok((surface_mesh, report)) => {
                     slot.stl_path = Some(path);
                     slot.surface_mesh = Some(surface_mesh);
-                    
                     slot.report = Some(report);
-                    
-                    Self::notify(&listener, Message::StlLoaded(load_report));
                 }
                 Err(e) => {
                     Self::notify(&listener, Message::Error(SystemFailureError(e.to_string())));
@@ -122,14 +132,14 @@ impl Kernel {
         });
     }
 
-    fn load_stl_blocking(path: &PathBuf) -> Result<(SurfaceMesh, GeometryReport, LoadReport), GenericError> {
-        let (surface_mesh, topology, load_report) = StlParser::load_stl(path, None)
+    fn load_stl_blocking(path: &PathBuf) -> Result<(SurfaceMesh, GeometryReport), GenericError> {
+        let (surface_mesh, topology, _load_report) = StlParser::load_stl(path, None)
             .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
         let report = GeometryReport::new(&surface_mesh, &topology)
             .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
-        Ok((surface_mesh, report, load_report))
+        Ok((surface_mesh, report))
     }
 
 
@@ -252,16 +262,23 @@ impl Kernel {
         if let Err(error) = write_case(mesher_params, stl_path, case_directory, surface_mesh, n_cpus) {
             Self::notify(listener, Message::Error(IOError(error.to_string())));
         }
-        
-        Self::notify(&listener, Message::CaseGenerationSuccess);
     }
 
 
     pub(super) fn spawn_mesh_case_openfoam(&self, case_directory: PathBuf, openfoam_environment: PathBuf) {
+        let runtime = Arc::clone(&self.runtime);
+
         self.run_in_background(KernelState::Meshing, move |listener| {
-            if let Err(error) = run_case_openfoam(case_directory.as_path(), openfoam_environment.as_path()) {
-                Self::notify(&listener, Message::Error(CommandFailure(error.to_string())));
-                return;
+            match run_case_openfoam(case_directory.as_path(), openfoam_environment.as_path(), &runtime) {
+                Ok(()) => {}
+                Err(RunnerError::StoppedByUser) => {
+                    Self::notify(&listener, Message::Stopped);
+                    return;
+                }
+                Err(error) => {
+                    Self::notify(&listener, Message::Error(CommandFailure(error.to_string())));
+                    return;
+                }
             }
 
             if let Err(error) = Self::write_case_report(&case_directory) {

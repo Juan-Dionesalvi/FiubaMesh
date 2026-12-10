@@ -1,4 +1,3 @@
-use std::thread::JoinHandle;
 use crate::mesh::LoadReport;
 use crate::kernel::kernel_listener::KernelListener;
 use crate::kernel::generic_error::GenericError::{self};
@@ -27,14 +26,16 @@ pub enum KernelState {
     Meshing,
 }
 
-pub(super) struct KernelRuntime {
+pub struct KernelRuntime {
     pub state: KernelState,
-    pub handle: Option<JoinHandle<()>>,
+
+    pub pid: u32,
+    pub stop_requested: bool,
 }
 
 impl KernelRuntime {
     pub fn new() -> Self {
-        Self { state: KernelState::Waiting, handle: None }
+        Self { state: KernelState::Waiting, pid: 0, stop_requested: false }
     }
 }
 

@@ -1,3 +1,4 @@
+use crate::mesh::LoadReport;
 use crate::kernel::generic_error::GenericError::CommandFailure;
 use crate::kernel::generic_error::GenericError::IOError;
 use crate::kernel::generic_error::GenericError::InvalidStl;
@@ -81,6 +82,7 @@ impl Kernel {
         }
 
         runtime.state = new_state;
+        Self::notify(&self.listener.clone(), Message::StateUpdated(new_state));
 
         let guard = WaitingGuard {
             runtime: Arc::clone(&self.runtime),
@@ -102,10 +104,13 @@ impl Kernel {
             let mut slot = lock(&slot);
 
             match result {
-                Ok((surface_mesh, report)) => {
+                Ok((surface_mesh, report, load_report)) => {
                     slot.stl_path = Some(path);
                     slot.surface_mesh = Some(surface_mesh);
+                    
                     slot.report = Some(report);
+                    
+                    Self::notify(&listener, Message::StlLoaded(load_report));
                 }
                 Err(e) => {
                     Self::notify(&listener, Message::Error(SystemFailureError(e.to_string())));
@@ -117,14 +122,14 @@ impl Kernel {
         });
     }
 
-    fn load_stl_blocking(path: &PathBuf) -> Result<(SurfaceMesh, GeometryReport), GenericError> {
-        let (surface_mesh, topology, _load_report) = StlParser::load_stl(path, None)
+    fn load_stl_blocking(path: &PathBuf) -> Result<(SurfaceMesh, GeometryReport, LoadReport), GenericError> {
+        let (surface_mesh, topology, load_report) = StlParser::load_stl(path, None)
             .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
         let report = GeometryReport::new(&surface_mesh, &topology)
             .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
-        Ok((surface_mesh, report))
+        Ok((surface_mesh, report, load_report))
     }
 
 
@@ -247,6 +252,8 @@ impl Kernel {
         if let Err(error) = write_case(mesher_params, stl_path, case_directory, surface_mesh, n_cpus) {
             Self::notify(listener, Message::Error(IOError(error.to_string())));
         }
+        
+        Self::notify(&listener, Message::CaseGenerationSuccess);
     }
 
 

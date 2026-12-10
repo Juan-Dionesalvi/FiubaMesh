@@ -1,9 +1,10 @@
+use crate::mesh::LoadReport;
 use crate::gui::app::ViewState::Configuration;
 use crate::gui::app::ViewState::SetupWorkspace;
 use crate::gui::gui_listener::GuiListener;
 use crate::kernel::generic_error::GenericError;
 use crate::kernel::kernel::KernelState;
-use crate::kernel::kernel::LoadedStl;
+use crate::gui::threads::LoadedStl;
 use crate::kernel::kernel::Message;
 use crate::kernel::kernel::Kernel;
 use std::path::Path;
@@ -48,7 +49,6 @@ pub(super) enum ViewState {
     Configuration,
     SetupWorkspace,
     FinishedMeshing,
-    FinishedGeneratingCase,
 }
 
 // Data of the whole window. The views in vistas.rs read it and the methods below change it
@@ -85,6 +85,8 @@ pub struct MyApp {
     geometry_request: u64,
 
     pub(super) current_view: ViewState,
+    
+    pub(super) stl_loaded: bool,
 }
 
 // Reads every pending message from the threads and updates the state of the app (once per frame)
@@ -129,6 +131,7 @@ impl MyApp {
             geometry: GeometryState::None,
             geometry_request: 0,
             current_view: initial_view,
+            stl_loaded: false,
         }
     }
     
@@ -151,13 +154,10 @@ impl MyApp {
         self.state = kernel_state.clone();
 
         match kernel_state {
-            /*KernelState::FinishedMeshing => {} 
-            KernelState::MeshingApproved => {
-                self.set_status(StatusMessage::None);
-             }
-            KernelState::Processing => {
-
-            }*/
+            KernelState::GeneratingCase => {
+                self.processing_parameters();
+                self.set_status(StatusMessage::Info("Generando los archivos de caso.".to_string()));
+            }
             KernelState::LoadingStl => {
             }
             KernelState::Meshing => {
@@ -172,15 +172,50 @@ impl MyApp {
 
     fn process_error(&mut self, error: GenericError) {
         match error {
-            GenericError::SystemFailureError(text) => {}
-            GenericError::InvalidConfiguration(text) => {}
-            GenericError::IOError(text) => {}
-            GenericError::InvalidOpenFoamEnviroment(text) => {}
-            GenericError::CommandFailure(text) => {}
-            GenericError::InvalidLog(text) => {}
-            GenericError::InvalidStl(text) => {}
+            GenericError::SystemFailureError(text) => {
+                self.set_status(StatusMessage::Error(text));
+            }
+            GenericError::InvalidConfiguration(text) => {
+                self.set_status(StatusMessage::Error(text));
+            }
+            GenericError::IOError(text) => {
+                self.set_status(StatusMessage::Error(text));
+            }
+            GenericError::InvalidOpenFoamEnviroment(text) => {
+                self.set_status(StatusMessage::Error(text));
+            }
+            GenericError::CommandFailure(text) => {
+                self.set_status(StatusMessage::Error(text));
+            }
+            GenericError::InvalidLog(text) => {
+                self.set_status(StatusMessage::Error(text));
+            }
+            GenericError::InvalidStl(text) => {
+                self.set_status(StatusMessage::Error(text));
+            }
             _ => {}
         }
+    }
+    
+    fn load_report_lines(load_report: LoadReport) -> Vec<String> {
+        let triangles_removed = load_report.degenerate_removed();
+        let orientation_corrected = load_report.orientation_fixed();
+        let vertex_welded = load_report.welded_with_tolerance();
+    
+        let orientation_text = if orientation_corrected {
+            "Se corrigió la orientación de algunos triángulos"
+        } else {
+            "No se corrigió la orientación de ningún triángulo"
+        };
+    
+        vec![
+            format!("Se soldaron {} vértices", vertex_welded),
+            format!(
+                "Se eliminaron {} triángulos durante la soldadura",
+                triangles_removed
+            ),
+            orientation_text.to_string(),
+        ]
     }
     
     fn process_messages(&mut self, message: Message) {
@@ -213,26 +248,22 @@ impl MyApp {
                     "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
                 ));
             }
-            Message::StlLoaded { request, result } => {
-                if request == self.geometry_request {
-                    match result {
-                        Ok(loaded) => {
-                            self.history.push("--- Reporte de carga del STL ---".to_string());
-                            self.history.extend(loaded.load_lines.iter().cloned());
-                            self.geometry = GeometryState::Ready(Arc::new(loaded));
-                        }
-                        Err(e) => {
-                            self.geometry = GeometryState::Failed(e.clone());
-                            self.set_status(StatusMessage::Error(e));
-                        }
-                    }
+            Message::StlLoaded(report) => {
+                self.history.push("--- Reporte de carga del STL ---".to_string());
+                
+                for line in Self::load_report_lines(report) {
+                    self.history.push(line);
                 }
+                
+                self.stl_loaded = true;    
             }
             Message::MeshingSuccess => {
-
+                self.current_view = ViewState::FinishedMeshing;
             }
             Message::CaseGenerationSuccess => {
-
+                self.set_status(StatusMessage::Success(
+                    "Archivos de caso generados con éxito.".to_string(),
+                ));
             }
         }
     }
@@ -240,23 +271,6 @@ impl MyApp {
     // Starts generating the case files from the STL, the layer parameters and the advanced options
     // Shows an error instead if there is no STL or the domain is invalid
     pub(super) fn generate_case(&mut self) {
-        let loaded = match &self.geometry {
-            GeometryState::Ready(l) => l.clone(),
-            GeometryState::Loading => {
-                self.set_status(StatusMessage::Info("Analizando el STL, esperá un momento...".to_string()));
-                return;
-            }
-            GeometryState::Failed(e) => {
-                let msg = format!("Error: el STL no se pudo leer ({e}).");
-                self.set_status(StatusMessage::Error(msg));
-                return;
-            }
-            GeometryState::None => {
-                self.set_status(StatusMessage::Error("Error: Debes seleccionar un archivo STL.".to_string()));
-                return;
-            }
-        };
-        
         if self.current_case_directory.join("system").is_dir() ||
             self.current_case_directory.join("constant").is_dir() 
         {
@@ -278,8 +292,6 @@ impl MyApp {
         }
     }    
     
-    
-    
     pub fn processing_parameters(&mut self) {
         self.configuration.parameters = Some(self.parameters.clone());
         self.configuration.path_stl = Some(self.path_stl.clone());
@@ -288,10 +300,6 @@ impl MyApp {
         let _ = self.configuration.save_configuration();
         
         self.set_status(StatusMessage::Info("Iniciando...".to_string()));        
-    }
-
-    pub fn parameters_processing_failure(&mut self, error: String) {
-        self.set_status(StatusMessage::Error(error));
     }
 
 
@@ -394,8 +402,7 @@ impl eframe::App for MyApp {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| match self.current_view {
-                    ViewState::Configuration => { self.configuration_view(ui)}
-                    ViewState::FinishedGeneratingCase => self.confirmation_view(ui),
+                    ViewState::Configuration => { self.configuration_view(ui) }
                     ViewState::SetupWorkspace => self.setup_workspace_view(ui),
                     ViewState::FinishedMeshing => self.save_view(ui),
                 });

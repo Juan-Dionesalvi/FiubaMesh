@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32};
 use crate::gui::app::ViewState;
 use crate::kernel::kernel::KernelState;
 
-use super::app::{MyApp, StatusMessage, GeometryState};
+use super::app::{MyApp, StatusMessage};
 use super::parameters::ParamMode;
 use super::threads;
 use super::widgets::{self, Action};
@@ -29,6 +29,7 @@ impl MyApp {
         ui.add_enabled_ui(!is_busy, |ui| {
             if widgets::stl_selector(ui, &mut self.path_stl) {
                 self.load_geometry();
+                self.stl_loaded = false;
             }
             ui.add_space(10.0);
             
@@ -44,8 +45,8 @@ impl MyApp {
             widgets::case_directory_selector(ui, self);
             ui.add_space(20.0);
 
-            let can_generate = matches!(self.geometry, GeometryState::Ready(_));
-            match widgets::buttons_action(ui, is_busy, can_generate, threads::case_generated(&self.current_case_directory)) {
+            //let can_generate = matches!(self.geometry, GeometryState::Ready(_));
+            match widgets::buttons_action(ui, is_busy, self.stl_loaded, threads::case_generated(&self.current_case_directory)) {
                 Some(Action::Generate) => self.generate_case(),
                 Some(Action::Mesh) => self.start_meshing_in_current_case_directory(),
                 Some(Action::OpenParaview) => self.open_paraview(),
@@ -85,26 +86,6 @@ impl MyApp {
             }
             _ => {}
         }
-    }
-
-    pub(super) fn confirmation_view(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Archivos Generados Exitosamente");
-        ui.label("Los archivos de configuración se encuentran en la carpeta 'case_openfoam'.");
-        ui.add_space(10.0);
-        ui.label("¿Deseas ejecutar OpenFOAM ahora?");
-
-        ui.horizontal(|ui| {
-            if ui.button("▶ Sí, ejecutar OpenFOAM").clicked() {
-                self.start_meshing_in_current_case_directory();
-            }
-
-            if ui.button("No, volver").clicked() {
-                self.state = KernelState::Waiting;
-                self.set_status(StatusMessage::Info(
-                    "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
-                ));
-            }
-        });
     }
     
     fn clean_current_case_directory(&mut self) -> Result<(), Box<dyn std::error::Error>> {
@@ -356,7 +337,7 @@ impl MyApp {
     }
 
     fn is_busy(&self) -> bool {
-        !matches!(self.state, KernelState::Waiting)
+        !matches!(self.state, KernelState::Waiting | KernelState::LoadingStl)
     }
 
     pub(super) fn toast(&mut self, context: &egui::Context) {

@@ -105,7 +105,7 @@ pub fn case_directory_selector(ui: &mut Ui, app: &mut MyApp) {
 }
 
 
-pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) -> bool{
+pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) -> bool {
     let mut changed = false;
     let stl_text = RichText::new("Seleccionar STL")
         .size(16.0)

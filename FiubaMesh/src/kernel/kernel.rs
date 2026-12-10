@@ -1,12 +1,11 @@
+use std::thread::JoinHandle;
+use crate::mesh::LoadReport;
 use crate::kernel::kernel_listener::KernelListener;
-use crate::mesh::SurfaceMesh;
-use crate::analysis::geometry_report::GeometryReport;
-use crate::kernel::generic_error::GenericError;
+use crate::kernel::generic_error::GenericError::{self};
 use crate::kernel::threads::GeometrySlot;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 
 
 pub struct Kernel {
@@ -22,7 +21,7 @@ pub struct Kernel {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum KernelState {
-    Waiting,
+    Waiting = 0,
     LoadingStl,
     GeneratingCase,
     Meshing,
@@ -63,19 +62,6 @@ pub struct AdvancedParams {
     pub domain: Option<[[f64; 3]; 2]>    
 }
 
-
-pub struct LoadedStl {
-    pub surface_mesh: SurfaceMesh,
-    pub geometry_report: GeometryReport,
-    pub load_lines: Vec<String>,
-}
-
-impl std::fmt::Debug for LoadedStl {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("LoadedStl")
-    }
-}
-
 // Messages sent from the worker threads to the GUI (handled in MyApp::process_messages)
 #[derive(Debug)]
 pub enum Message {
@@ -92,7 +78,8 @@ pub enum Message {
     // Process interrupted by user
     Stopped,
     // The STL finished loading. `request` identifies which load it answers
-    StlLoaded { request: u64, result: Result<LoadedStl, String> },
+    
+    StlLoaded(LoadReport),
 
     StateUpdated(KernelState),
 
@@ -155,7 +142,7 @@ impl Kernel {
             self.openfoam_environment.clone());
     }
 
-    pub fn mesh_queue(&self, _configurations_dir: &Path) {
+    pub fn mesh_queue(&self, configurations_dir: &Path) {
 
     }
 

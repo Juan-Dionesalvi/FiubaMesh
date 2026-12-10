@@ -97,13 +97,13 @@ impl MyApp {
         
         let (sender, receiver) = mpsc::channel();
         let listener = GuiListener::new(sender);
-        let mut kernel = Kernel::new(&current_case_directory.display().to_string());
+        let mut kernel = Kernel::new(current_case_directory.clone(), configuration.get_openfoam_environment());
         kernel.suscribe(Arc::new(listener));
 
         Self {
             kernel,
             configuration: configuration.clone(), 
-            current_case_directory: current_case_directory.to_path_buf(), 
+            current_case_directory: current_case_directory.clone(), 
             openfoam_environment: configuration.get_openfoam_environment(),
             is_case_ready,
             recommended_path: Self::get_recommended_path(),
@@ -145,16 +145,11 @@ impl MyApp {
 
         match kernel_state {
             KernelState::GeneratingCase => {
-                self.processing_parameters();
-                self.set_status(StatusMessage::Info("Generando los archivos de caso.".to_string()));
+                self.update_configuration();
             }
             KernelState::LoadingStl => {
             }
             KernelState::Meshing => {
-
-            }
-            KernelState::Waiting => {
-
             }
             _ => {}
         }
@@ -220,9 +215,7 @@ impl MyApp {
                 self.process_change_of_state(kernel_state);
             }
             Message::Error(error) => {
-                //self.state = KernelState::StandBy;
                 self.process_error(error);
-                //self.set_status(StatusMessage::Error());
             }
             Message::Log(line) => {
                 self.history.push(line);
@@ -282,14 +275,14 @@ impl MyApp {
         }
     }    
     
-    pub fn processing_parameters(&mut self) {
+    pub fn update_configuration(&mut self) {
         self.configuration.parameters = Some(self.parameters.clone());
         self.configuration.path_stl = Some(self.path_stl.clone());
         self.configuration.current_case_directory = Some(self.current_case_directory.clone());
         
-        let _ = self.configuration.save_configuration();
-        
-        self.set_status(StatusMessage::Info("Iniciando...".to_string()));        
+        if let Err(error) = self.configuration.save_configuration() {
+            self.set_status(StatusMessage::Error(format!("No fue posible almacenar la configuración del programa: {error}")));
+        }
     }
 
 

@@ -92,10 +92,10 @@ pub enum Message {
 
 
 impl Kernel {
-    pub fn new(case_path: &str) -> Kernel {
+    pub fn new(case_directory: PathBuf, openfoam_environment: PathBuf) -> Kernel {
         Kernel {
-            case_directory: PathBuf::from(case_path),
-            openfoam_environment: PathBuf::from("/opt/openfoam14/etc/bashrc"),
+            case_directory,
+            openfoam_environment,
 
             runtime: Arc::new(Mutex::new(KernelRuntime::new())),
             geometry: Arc::new(Mutex::new(GeometrySlot::new())),
@@ -167,10 +167,10 @@ mod tests {
 
     use std::thread;
     use std::time::Duration;
-
+    
     #[test]
     fn test_se_puede_mallar() {
-        let kernel = Kernel::new("/home/juan-dionesalvi/Documents/FiubaMesh/case_openfoam/");
+        let kernel = Kernel::new(PathBuf::from("/home/juan-dionesalvi/Documents/FiubaMesh/case_openfoam/"), PathBuf::from("/opt/openfoam14/etc/bashrc"));
         kernel.load_stl_file("/home/juan-dionesalvi/Documents/UBA/2026-2C/Taller/262C-Rusteze/FiubaMesh/helice.stl");
         thread::sleep(Duration::from_secs(30));
         

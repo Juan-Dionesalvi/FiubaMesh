@@ -1,4 +1,3 @@
-use crate::kernel::kernel::Kernel;
 use std::path::Path;
 use std::os::unix::ffi::OsStrExt;
 use std::fs;
@@ -45,7 +44,6 @@ impl MyApp {
             widgets::case_directory_selector(ui, self);
             ui.add_space(20.0);
 
-            //let can_generate = matches!(self.geometry, GeometryState::Ready(_));
             match widgets::buttons_action(ui, is_busy, self.stl_loaded, Self::case_generated(&self.current_case_directory)) {
                 Some(Action::Generate) => self.generate_case(),
                 Some(Action::Mesh) => self.start_meshing_in_current_case_directory(),
@@ -69,7 +67,7 @@ impl MyApp {
         match self.state {
             KernelState::Meshing => {
                 ui.horizontal(|ui| {
-                    busy_indicator(ui, self.status.text());
+                    busy_indicator(ui, "Mallado en ejecución, esto puede tomar unos minutos...");
                     ui.add_space(10.0);
 
                     let stop_button = egui::Button::new("⏹  ABORTAR").fill(COLOR_STOP);
@@ -79,7 +77,7 @@ impl MyApp {
                 });
             }
             KernelState::GeneratingCase => {
-                ui.horizontal(|ui| busy_indicator(ui, self.status.text()));
+                ui.horizontal(|ui| busy_indicator(ui, "Generando los archivos de caso..."));
             }
             KernelState::LoadingStl => {
                 ui.horizontal(|ui| busy_indicator(ui, "Analizando STL..."));

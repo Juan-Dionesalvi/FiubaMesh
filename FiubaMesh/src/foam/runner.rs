@@ -17,6 +17,12 @@ pub fn kill_process_group(pid: u32) {
         .status();
 }
 
+pub fn force_kill_process_group(pid: u32) {
+    let _ = Command::new("kill")
+        .args(["-KILL", "--", &format!("-{pid}")])
+        .status();
+}
+
 pub fn verify_openfoam_environment(openfoam_environment: &Path) -> Result<(), RunnerError> {
     if !openfoam_environment.is_file() {
         return Err(RunnerError::OpenFoamNotFound);
@@ -75,16 +81,15 @@ pub fn execute_openfoam_command(
     running_pid: &Mutex<Option<u32>>,
 ) -> Result<(), RunnerError> {
     if stop_flag.load(Ordering::SeqCst) {
-        return Ok(());
+        return Err(RunnerError::StoppedByUser);
     }
 
-    println!("Ejecutando {}...", command);
     verify_dictionaries(dir_case, dict_name)?;
 
     let log_path = dir_case.join("logs").join(log_name);
     let log_file = File::create(log_path)?;
 
-    let bash_instruction = format!("source {} && {}", openfoam_environment.display(), command);
+    let bash_instruction = format!(r#"source "$1" && exec {command}"#);
 
     let stdout_log = log_file.try_clone()?;
     let stderr_log = log_file;
@@ -92,26 +97,26 @@ pub fn execute_openfoam_command(
     let mut child = Command::new(CMD_SHELL)
         .arg("-c")
         .arg(&bash_instruction)
+        .arg("_")
+        .arg(openfoam_environment)
         .current_dir(dir_case)
         .stdout(Stdio::from(stdout_log))
         .stderr(Stdio::from(stderr_log))
-        .process_group(0) 
+        .process_group(0)
         .spawn()?;
 
     let pid = child.id();
     *running_pid.lock().unwrap_or_else(|e| e.into_inner()) = Some(pid);
     
     if stop_flag.load(Ordering::SeqCst) {
-        if running_pid.lock().unwrap_or_else(|e| e.into_inner()).take().is_some() {
-            kill_process_group(pid);
-        }
+        kill_process_group(pid);
     }
         
     let status = child.wait()?;
     *running_pid.lock().unwrap_or_else(|e| e.into_inner()) = None;
 
     if stop_flag.load(Ordering::SeqCst) {
-        return Ok(());
+        return Err(RunnerError::StoppedByUser);
     }
 
     if status.success() {

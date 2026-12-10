@@ -11,6 +11,7 @@ pub enum GenericError {
     InvalidLog(String),
     InvalidStl(String),
     Busy,
+    Stopped,
 }
 
 impl fmt::Display for GenericError {
@@ -39,6 +40,9 @@ impl fmt::Display for GenericError {
             }
             GenericError::Busy => {
                 write!(f, "El kernel está ocupado. Espere a que termine la operación actual")
+            }
+            GenericError::Stopped => {
+                write!(f, "El mallado fue detenido por el usuario")
             }
         }
     }

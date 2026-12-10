@@ -11,7 +11,6 @@ use crate::gui::app_configuration::AppConfiguration;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Instant;
-use crate::foam::runner::clean_processors_directories;
 use eframe::egui;
 
 use super::advanced_settings::AdvancedSettings;
@@ -213,9 +212,10 @@ impl MyApp {
                     "Archivos de caso generados con éxito.".to_string(),
                 ));
             }
-            _ => {
-
+            Message::Stopped => {
+                self.set_status(StatusMessage::Info("Mallado detenido por el usuario.".to_string()));
             }
+            _ => {}
         }
     }
 
@@ -362,6 +362,10 @@ impl MyApp {
 // Runs every frame: reads messages, paints the background, shows the screen of the current stage and the floating windows
 impl eframe::App for MyApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        while let Ok(message) = self.receiver.try_recv() {
+            self.process_messages(message);
+        }
+
         let rect = ui.max_rect();
         egui::Image::new(egui::include_image!("../../assets/BackgroundGui.jpeg"))
             .fit_to_exact_size(rect.size())
@@ -385,11 +389,6 @@ impl eframe::App for MyApp {
                 });
         });
 
-        match self.receiver.try_recv() {
-            Ok(message) => self.process_messages(message),
-            Err(_) => {}
-        }
-
         if self.show_debug {
             self.debug_window(ui.ctx());
         }
@@ -403,7 +402,7 @@ impl eframe::App for MyApp {
         }
 
         self.toast(ui.ctx());
-        if matches!(self.state, KernelState::LoadingStl | KernelState::Meshing)
+        if matches!(self.state, KernelState::LoadingStl | KernelState::GeneratingCase | KernelState::Meshing)
         {
             ui.ctx().request_repaint();
         }

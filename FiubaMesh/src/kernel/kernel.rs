@@ -3,6 +3,7 @@ use crate::engine::mesher_params::MesherParams;
 use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::user_inputs::UserInputs;
 use crate::foam::runner::{self, open_paraview};
+use crate::foam::runner_errors::RunnerError;
 use crate::foam::writer::write_case;
 use crate::mesh::{LoadReport, StlParser, SurfaceMesh};
 use crate::kernel::kernel_listener::KernelListener;
@@ -333,13 +334,13 @@ impl Kernel {
         let _guard = self.begin(KernelState::GeneratingCase)?;
         let case_directory = lock(&self.case_directory).clone();
         
-        let result = self
-            .get_mesher_params_with_semi_automatic_inputs(&semi_automatic_params, &advanced_params)
-            .and_then(|params| self.write_case_from_slot(&params, advanced_params.n_cpus));
-
         if let Err(error) = Self::clean_current_case_directory(case_directory.clone()) {
             return Err(GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}")));
         }
+
+        let result = self
+            .get_mesher_params_with_semi_automatic_inputs(&semi_automatic_params, &advanced_params)
+            .and_then(|params| self.write_case_from_slot(&params, advanced_params.n_cpus));
 
         match result {
             Ok(()) => {
@@ -362,9 +363,16 @@ impl Kernel {
         log_name: &str, 
         dict_name: &str,
     ) -> Result<(), GenericError> {
+        if self.stop_flag.load(Ordering::SeqCst) {
+            return Err(GenericError::Stopped);
+        }
+
         self.notify(Message::Command(command.to_string()));
         runner::execute_openfoam_command(command, dir_case, openfoam_environment, log_name, dict_name, &self.stop_flag, &self.running_pid)
-            .map_err(|_| GenericError::CommandFailure(command.to_string()))
+            .map_err(|err| match err {
+                RunnerError::StoppedByUser => GenericError::Stopped,
+                _ => GenericError::CommandFailure(command.to_string()),
+            })
     }
 
     fn run_case_openfoam(
@@ -375,7 +383,13 @@ impl Kernel {
         runner::verify_openfoam_environment(openfoam_environment)
             .map_err(|e| GenericError::InvalidOpenFoamEnviroment(e.to_string()))?;
 
+        fs::create_dir_all(dir_case.join("logs"))
+            .map_err(|e| GenericError::IOError(e.to_string()))?;
+
         runner::clean_polymesh(dir_case)
+            .map_err(|e| GenericError::IOError(e.to_string()))?;
+
+        runner::clean_processors_directories(dir_case)
             .map_err(|e| GenericError::IOError(e.to_string()))?;
 
         self.execute_openfoam_command("blockMesh", dir_case, openfoam_environment, "blockMesh.log", "blockMeshDict")?;
@@ -439,7 +453,7 @@ impl Kernel {
 
         if self.stop_flag.load(Ordering::SeqCst) {
             self.notify(Message::Stopped);
-            return Ok(());
+            return Err(GenericError::Stopped);
         }
 
         self.write_case_report(case_dir)
@@ -451,21 +465,22 @@ impl Kernel {
         let openfoam_environment = lock(&self.openfoam_environment).clone();
         let _guard = self.begin(KernelState::Meshing)?;
 
-        if let Err(e ) = fs::create_dir(case_directory.join("logs")) {
-            let error = GenericError::IOError(e.to_string());
-            self.notify(Message::Error(error.clone()));
-            return Err(error);
-        }
-
         self.stop_flag.store(false, Ordering::SeqCst);
 
-        if let Err(error) = self.mesh_single_case(case_directory.as_path(), openfoam_environment.as_path()) {
-            self.notify(Message::Error(error.clone()));
-            return Err(error);
+        match self.mesh_single_case(case_directory.as_path(), openfoam_environment.as_path()) {
+            Ok(()) => {
+                self.notify(Message::MeshingSuccess);
+                Ok(())
+            }
+            Err(GenericError::Stopped) => {
+                self.notify(Message::Stopped);
+                Err(GenericError::Stopped)
+            }
+            Err(error) => {
+                self.notify(Message::Error(error.clone()));
+                Err(error)
+            }
         }
-
-        self.notify(Message::MeshingSuccess);
-        Ok(())
     }
 
     
@@ -480,6 +495,9 @@ impl Kernel {
         let mut failed = 0;
 
         for entry in fs::read_dir(configurations_dir)? {
+            if self.stop_flag.load(Ordering::SeqCst) {
+                break;
+            }
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(error) => {
@@ -505,11 +523,11 @@ impl Kernel {
 
             match self.mesh_single_case(&entry_path, openfoam_environment) {
                 Ok(()) => succeeded += 1,
+                Err(GenericError::Stopped) => break,
                 Err(e) => {
                     failed += 1;
                     let msg = format!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
                     self.notify(Message::Error(GenericError::CommandFailure(msg)));
-
                 }
             }
         }
@@ -518,6 +536,7 @@ impl Kernel {
     }
 
     pub fn mesh_queue(&self, configurations_dir: &Path) -> Result<(), GenericError> {
+        self.stop_flag.store(false, Ordering::SeqCst);
         let openfoam_environment = lock(&self.openfoam_environment).clone();
         let _guard = self.begin(KernelState::Meshing)?;
 
@@ -555,10 +574,15 @@ impl Kernel {
     pub fn stop(&self) {
         self.stop_flag.store(true, Ordering::SeqCst);
         
-        if let Some(pid) = lock(&self.running_pid).take() {
-            let _ = Command::new("kill")
-                    .args(["-TERM", "--", &format!("-{pid}")])
-                .status();
+        if let Some(pid) = *lock(&self.running_pid) {
+            let running_pid = Arc::clone(&self.running_pid);
+            std::thread::spawn(move || {
+                runner::kill_process_group(pid);
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                if *lock(&running_pid) == Some(pid) {
+                    runner::force_kill_process_group(pid);
+                }
+            });
         }
     }
     

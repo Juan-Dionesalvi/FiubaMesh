@@ -1,4 +1,3 @@
-use crate::kernel::kernel::Kernel;
 use crate::gui::parameters::Parameters;
 use crate::gui::advanced_settings::AdvancedSettings;
 use std::path::PathBuf;
@@ -62,17 +61,6 @@ impl AppConfiguration {
         }
     }
     
-    pub fn try_to_update_workspace_directory(&mut self, new_workspace: PathBuf) -> Result<bool, String> {
-        let previous_value = std::mem::replace(&mut self.workspace_directory, Some(new_workspace));
-        
-        if let Err(error) = self.save_configuration() {
-            self.workspace_directory = previous_value;
-            return Err(format!("No fue posible actualizar la carpeta de trabajo: {error}"));
-        }
-        
-        Ok(true)
-    }
-    
     pub fn get_advanced_settings(&self) -> AdvancedSettings {
         match &self.advanced_settings {
             Some(settings) => settings.clone(),
@@ -101,19 +89,6 @@ impl AppConfiguration {
         }
     }
     
-    pub fn try_to_update_current_case_directory(&mut self, new_directory: PathBuf, kernel: &mut Kernel) -> Result<bool, String> {
-        let previous_value = std::mem::replace(&mut self.current_case_directory, Some(new_directory.clone()));
-        
-        if let Err(error) = self.save_configuration() {
-            self.current_case_directory = previous_value;
-            return Err(format!("No fue posible actualizar la carpeta de caso: {error}"));
-        }
-        
-        kernel.set_case_directory(new_directory);
-        
-        Ok(true)
-    }
-    
     pub fn get_openfoam_environment(&self) -> PathBuf {
         match &self.openfoam_environment {
             Some(path) => path.clone(),
@@ -121,16 +96,4 @@ impl AppConfiguration {
         }
     }
     
-    pub fn try_to_update_openfoam_environment(&mut self, new_directory: PathBuf, kernel: &mut Kernel) -> Result<bool, String> {
-        let previous_value = std::mem::replace(&mut self.openfoam_environment, Some(new_directory.clone()));
-        
-        if let Err(error) = self.save_configuration() {
-            self.openfoam_environment = previous_value;
-            return Err(format!("No fue posible actualizar el entorno de OpenFOAM: {error}"));
-        }
-        
-        kernel.set_openfoam_environment(new_directory);
-        
-        Ok(true)
-    }
 }

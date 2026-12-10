@@ -1,4 +1,4 @@
-use crate::kernel::kernel::Kernel;
+use crate::gui::app::ViewState;
 use crate::gui::app::StatusMessage;
 use crate::MyApp;
 use crate::gui::advanced_settings::{AdvancedForm, AdvancedSettings};
@@ -19,6 +19,11 @@ enum Filter {
     Digits,
     Float,
 }
+
+const EXECUTE_COLOR: Color32 = egui::Color32::from_rgb(10, 120, 90);
+const FILES_COLOR: Color32 = egui::Color32::from_rgb(10, 70, 170);
+const CHANGE_COLOR: Color32 = egui::Color32::from_rgb(60, 60, 60);
+
 
 /// ------------------------------------------------------------------------------
 ///                                 Helpers
@@ -96,7 +101,7 @@ pub fn case_directory_selector(ui: &mut Ui, app: &mut MyApp) {
                 .set_directory(&app.current_case_directory)
                 .pick_folder() {
                     if MyApp::path_does_not_contain_spaces(&folder) {
-                        app.current_case_directory = folder;
+                        app.try_to_update_current_case_directory(folder);
                     } else {
                         app.set_status(StatusMessage::Error("La ruta de la carpeta de caso no puede contener espacios en blanco".to_string()));
                     }
@@ -114,7 +119,7 @@ pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) -> bool {
         .strong();
     
     ui.horizontal(|ui| {
-        let stl_button = Button::new(stl_text).fill(Color32::from_rgb(43, 111, 185));
+        let stl_button = Button::new(stl_text).fill(FILES_COLOR);
 
         if ui.add(stl_button).clicked()
             && let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file()
@@ -272,11 +277,11 @@ pub fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
 ///                         Buttons
 /// ------------------------------------------------------------------------------ 
 
-fn add_file_generation_button(ui: &mut Ui, action: &mut Option<Action>, is_busy: bool) {
+fn add_file_generation_button(ui: &mut Ui, action: &mut Option<Action>, can_generate: bool) {
     let button_generate = Button::new("▶ Generar Archivos de Caso")
-        .fill(Color32::from_rgb(43, 111, 185));
+        .fill(FILES_COLOR);
 
-    if ui.add_enabled(!is_busy, button_generate)
+    if ui.add_enabled(can_generate, button_generate)
         .on_disabled_hover_text(
             "⚠️ Es necesario seleccionar un archivo STL.",
         )
@@ -287,7 +292,7 @@ fn add_file_generation_button(ui: &mut Ui, action: &mut Option<Action>, is_busy:
 }
 
 fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, case_ready: bool) {
-    let button_mesh = Button::new("▶ Ejecutar Mallado").fill(Color32::from_rgb(43, 151, 115));
+    let button_mesh = Button::new("▶ Ejecutar Mallado").fill(EXECUTE_COLOR);
     if ui
         .add_enabled(case_ready, button_mesh)
         .on_disabled_hover_text(
@@ -300,7 +305,7 @@ fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, case_ready: bool) {
 }
 
 fn add_paraview_button(ui: &mut Ui, action: &mut Option<Action>, is_busy: bool) {
-    let button_paraview = Button::new("👁 Abrir ParaView").fill(Color32::from_rgb(60, 60, 60));
+    let button_paraview = Button::new("👁 Abrir ParaView").fill(CHANGE_COLOR);
     if ui.add_enabled(!is_busy, button_paraview).clicked() {
         *action = Some(Action::OpenParaview);
     }
@@ -310,7 +315,7 @@ pub fn buttons_action(ui: &mut Ui, is_busy: bool, can_generate: bool, case_ready
     let mut action = None;
 
     ui.horizontal(|ui| {
-        add_file_generation_button(ui, &mut action, is_busy || !can_generate);
+        add_file_generation_button(ui, &mut action, !is_busy && can_generate);
 
         add_mesh_button(ui, &mut action, case_ready);
 
@@ -320,7 +325,7 @@ pub fn buttons_action(ui: &mut Ui, is_busy: bool, can_generate: bool, case_ready
     action
 }
 pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
-    let button = egui::Button::new("📂 Mallar en Cola").fill(egui::Color32::from_rgb(43, 151, 115));
+    let button = egui::Button::new("📂 Mallar en Cola").fill(EXECUTE_COLOR);
     let response = ui.add(button).on_hover_text(
         "Selecciona una carpeta cuyas subcarpetas sean casos de OpenFOAM ya configurados. \
          Se mallará cada una.",
@@ -331,6 +336,37 @@ pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
     }
     None
 }
+
+pub fn go_to_home_directory(ui: &mut egui::Ui, app: &mut MyApp) {
+    let button = egui::Button::new("🏠 Ir al directorio base").fill(FILES_COLOR);
+
+    let response = ui.add(button).on_hover_text(
+        "Ir al directorio de trabajo especificado, en el caso por defecto (case_openfoam)",
+    );
+
+    if response.clicked() {
+        app.try_to_update_current_case_directory(app.configuration.get_workspace_directory().join("case_openfoam"));
+    
+    }
+}
+
+pub fn continue_button(ui: &mut egui::Ui, app: &mut MyApp) {
+        let continue_button = egui::Button::new("Continuar con esta carpeta")
+            .min_size(egui::vec2(230.0, 36.0))
+            .fill(FILES_COLOR);
+    
+        if ui.add(continue_button).clicked() {
+            if std::fs::create_dir_all(&app.recommended_path).is_ok() 
+            {
+                app.try_to_update_workspace_directory(app.recommended_path.clone());
+                app.try_to_update_current_case_directory(app.recommended_path.join("case_openfoam"));
+                
+                app.is_case_ready = MyApp::case_generated(&app.current_case_directory);
+
+                app.current_view = ViewState::Configuration;
+            }
+        }
+    }
 
 /// ------------------------------------------------------------------------------
 ///                           Advanced parameters
@@ -381,11 +417,7 @@ fn add_openfoam_environment_selector_to_advanced_panel(ui: &mut egui::Ui, app: &
         if ui.button("Cambiar").clicked() {
             match FileDialog::new().pick_file() {
                 Some(directory) => {
-                    if let Err(error) = app.configuration.try_to_update_openfoam_environment(directory, &mut app.kernel) {
-                        app.set_status(StatusMessage::Error(error));
-                    } else {
-                        app.set_status(StatusMessage::Success("Carpeta actualizada exitosamente".to_string()));
-                    }
+                    app.try_to_update_openfoam_environment(directory);
                 },
                 None => {},
             }
@@ -406,11 +438,7 @@ fn add_workspace_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) 
             match FileDialog::new().pick_folder() {
                 Some(directory) => {
                     if MyApp::path_does_not_contain_spaces(&directory) {
-                        if let Err(error) = app.configuration.try_to_update_workspace_directory(directory) {
-                            app.set_status(StatusMessage::Error(error));
-                        } else {
-                            app.set_status(StatusMessage::Success("Carpeta actualizada exitosamente".to_string()));
-                        }
+                        app.try_to_update_workspace_directory(directory);
                     } else {
                         app.set_status(StatusMessage::Error("La ruta de la carpeta de salida no puede contener espacios en blanco".to_string()));
                     }
@@ -425,15 +453,14 @@ fn add_workspace_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) 
 }
 
 fn add_save_advanced_settings_button(ui: &mut Ui, advanced_settings: &mut AdvancedSettings) -> Option<Result<(), String>> {
-    ui.add_space(10.0);
+    ui.add_space(20.0);
 
-    ui.horizontal(|ui| { 
-        ui.add_space(200.0);
-        let text = RichText::new("Guardar cambios").size(15.0).color(Color32::WHITE).strong();
+    ui.vertical_centered(|ui| {
+        let text = RichText::new("Guardar cambios").size(13.0).color(Color32::WHITE).strong();
 
         let btn = egui::Button::new(text)
-            .fill(Color32::from_rgb(28, 78, 138))
-            .min_size(egui::vec2(100.0, 30.0));
+            .fill(FILES_COLOR)
+            .min_size(egui::vec2(100.0, 25.0));
 
         if ui.add(btn).clicked() {
             Some(advanced_settings.save())

@@ -3,7 +3,6 @@ use std::os::unix::ffi::OsStrExt;
 use std::fs;
 use eframe::egui::{self, Color32};
 
-use crate::gui::app::ViewState;
 use crate::kernel::kernel::KernelState;
 
 use super::app::{MyApp, StatusMessage};
@@ -12,7 +11,7 @@ use super::widgets::{self, Action};
 
 const COLOR_BUSY: Color32 = Color32::LIGHT_BLUE;
 const TOAST_INFO: Color32 = Color32::from_rgb(70, 80, 95);
-const TOAST_SUCCESS: Color32 = Color32::from_rgb(46, 125, 80);
+const TOAST_SUCCESS: Color32 = Color32::from_rgb(66, 145, 100);
 const TOAST_ERROR: Color32 = Color32::from_rgb(160, 60, 60);
 const TOAST_DURATION: f32 = 8.0;
 const COLOR_STOP: Color32 = Color32::from_rgb(200, 50, 50);
@@ -55,6 +54,8 @@ impl MyApp {
                 if let Some(folder) = widgets::batch_button(ui) {
                     self.start_batch_meshing(folder);
                 }
+                
+                widgets::go_to_home_directory(ui, self);
             });
             
         });
@@ -198,8 +199,8 @@ impl MyApp {
         
         egui::Window::new("⚙ Configuración avanzada")
             .open(&mut is_open)
-            .resizable(true)
-            .default_pos(egui::pos2(40.0, 60.0))
+            .resizable(false)
+            .auto_sized()
             .show(context, |ui| {
                 ui.add_enabled_ui(!is_busy, |ui| {
                     save_result = widgets::advanced_panel(ui, self);
@@ -295,29 +296,6 @@ impl MyApp {
         });
     }
     
-    fn add_continue_button(&mut self, ui: &mut egui::Ui) {
-        let continue_button = egui::Button::new("Continuar con esta carpeta")
-            .min_size(egui::vec2(230.0, 36.0))
-            .fill(egui::Color32::from_rgb(43, 111, 185));
-    
-        if ui.add(continue_button).clicked() {
-            if std::fs::create_dir_all(&self.recommended_path).is_ok() 
-            {
-                if let Err(error) = self.configuration.try_to_update_workspace_directory(self.recommended_path.clone()) {
-                    self.set_status(StatusMessage::Error(error));
-                }
-                if let Err(error) = self.configuration.try_to_update_current_case_directory(self.recommended_path.join("case_openfoam"), &mut self.kernel) {
-                    self.set_status(StatusMessage::Error(error));
-                }
-                
-                self.current_case_directory = self.configuration.get_current_case_directory();
-                self.is_case_ready = Self::case_generated(&self.current_case_directory);
-
-                self.current_view = ViewState::Configuration;
-            }
-        }
-    }
-    
     pub(super) fn setup_workspace_view(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             Self::add_initial_description(ui);
@@ -328,7 +306,7 @@ impl MyApp {
     
             ui.add_space(20.0);
             
-            self.add_continue_button(ui);
+            widgets::continue_button(ui, self);
         });
         
         self.status_bar(ui);

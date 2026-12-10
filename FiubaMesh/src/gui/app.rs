@@ -49,7 +49,6 @@ pub struct MyApp {
     
     pub(super) configuration: AppConfiguration,
     pub(super) current_case_directory: PathBuf,
-    pub(super) openfoam_environment: PathBuf,
     pub(super) is_case_ready: bool,
     pub(super) recommended_path: PathBuf,
     
@@ -72,8 +71,6 @@ pub struct MyApp {
     pub(super) advanced: AdvancedSettings,
 
     pub(super) show_confirmation_popup: bool,
-
-    geometry_request: u64,
 
     pub(super) current_view: ViewState,
     
@@ -104,7 +101,6 @@ impl MyApp {
             kernel,
             configuration: configuration.clone(), 
             current_case_directory: current_case_directory.clone(), 
-            openfoam_environment: configuration.get_openfoam_environment(),
             is_case_ready,
             recommended_path: Self::get_recommended_path(),
             state: KernelState::Waiting,
@@ -119,7 +115,6 @@ impl MyApp {
             show_advanced: false,
             advanced: configuration.get_advanced_settings(),
             show_confirmation_popup: false,
-            geometry_request: 0,
             current_view: initial_view,
             stl_loaded: false,
         }
@@ -226,7 +221,6 @@ impl MyApp {
             Message::Stopped => {
                 let _ = clean_processors_directories(&self.current_case_directory);
                 
-                //self.state = KernelState::StandBy;
                 self.set_status(StatusMessage::Info(
                     "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
                 ));
@@ -291,36 +285,12 @@ impl MyApp {
 
         self.kernel.mesh_case_openfoam();
     }
-    
-    pub fn mesh_in_progress(&mut self) {
-        self.state = KernelState::Meshing;
-        self.set_status(StatusMessage::Info(
-            "Ejecutando OpenFOAM (esto tardará unos minutos)...".to_string(),
-        ));
-    }
-    
-    pub fn mesh_failure(&mut self, error: String) {
-        self.set_status(StatusMessage::Error(error));
-    }
-
-
 
     pub(super) fn start_batch_meshing(&mut self, root: PathBuf) {
         self.stop_flag.store(false, Ordering::SeqCst);
         
         self.kernel.mesh_queue(&root);
     }
-
-    pub fn queue_meshing(&mut self) {
-        self.state = KernelState::Meshing; 
-        self.set_status(StatusMessage::Info("Iniciando mallado por lotes...".to_string()));
-    }
-    
-    pub fn queue_meshing_failure(&mut self, error: String) {
-        self.set_status(StatusMessage::Error(error))
-    }
-
-
 
     pub(super) fn open_paraview(&mut self) {
         let out_dir = PathBuf::from(self.current_case_directory.clone());
@@ -351,8 +321,43 @@ impl MyApp {
         }
     }
     
-    pub fn load_stl_failure(&mut self, error: String) {
-        self.set_status(StatusMessage::Error(error));
+    pub fn try_to_update_current_case_directory(&mut self, new_directory: PathBuf) {
+        let previous_value = std::mem::replace(&mut self.configuration.current_case_directory, Some(new_directory.clone()));
+        
+        if let Err(error) = self.configuration.save_configuration() {
+            self.configuration.current_case_directory = previous_value;
+            self.set_status(StatusMessage::Error(format!("No fue posible actualizar la carpeta de caso: {}", error)));
+        }
+        
+        self.current_case_directory = new_directory.clone();
+        self.kernel.set_case_directory(new_directory);
+        self.set_status(StatusMessage::Success("Carpeta de caso actualizada correctamente.".to_string()));
+    }
+    
+    
+    pub fn try_to_update_openfoam_environment(&mut self, new_directory: PathBuf) {
+        let previous_value = std::mem::replace(&mut self.configuration.openfoam_environment, Some(new_directory.clone()));
+        
+        if let Err(error) = self.configuration.save_configuration() {
+            self.configuration.openfoam_environment = previous_value;
+            self.set_status(StatusMessage::Error(format!("No fue posible actualizar el entorno de OpenFOAM: {error}")));
+        }
+        
+        self.kernel.set_openfoam_environment(new_directory);
+        
+        self.set_status(StatusMessage::Success("Entorno de OpenFOAM actualizado correctamente.".to_string()));
+    }
+    
+    
+    pub fn try_to_update_workspace_directory(&mut self, new_directory: PathBuf) {
+        let previous_value = std::mem::replace(&mut self.configuration.workspace_directory, Some(new_directory));
+        
+        if let Err(error) = self.configuration.save_configuration() {
+            self.configuration.workspace_directory = previous_value;
+            self.set_status(StatusMessage::Error(format!("No fue posible actualizar la carpeta de trabajo: {error}")));
+        }
+        
+        self.set_status(StatusMessage::Success("Carpeta de trabajo actualizada correctamente.".to_string()));
     }
     
 }

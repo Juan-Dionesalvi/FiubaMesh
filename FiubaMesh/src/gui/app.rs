@@ -187,9 +187,6 @@ impl MyApp {
             Message::Command(command) => {
                 self.history.push(format!("$ {}", command));
             }
-            Message::Progress(text) => {
-                self.set_status(StatusMessage::Info(text));
-            }
             Message::StateUpdated(kernel_state) => {
                 self.process_change_of_state(kernel_state);
             }
@@ -198,16 +195,6 @@ impl MyApp {
             }
             Message::Log(line) => {
                 self.history.push(line);
-            }
-            Message::Clear => {
-                self.history.clear();
-            }
-            Message::Stopped => {
-                let _ = clean_processors_directories(&self.current_case_directory);
-                
-                self.set_status(StatusMessage::Info(
-                    "Proceso cancelado por el usuario. Archivos guardados.".to_string(),
-                ));
             }
             Message::StlLoaded(report) => {
                 self.history.push("--- Reporte de carga del STL ---".to_string());

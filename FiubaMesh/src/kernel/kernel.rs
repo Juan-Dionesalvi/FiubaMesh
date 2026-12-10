@@ -1,18 +1,17 @@
-use std::process::Command;
-use std::fs;
-use std::sync::atomic::{AtomicBool, Ordering};
 use crate::analysis::geometry_report::GeometryReport;
 use crate::engine::mesher_params::MesherParams;
 use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::user_inputs::UserInputs;
-use crate::foam::runner::{open_paraview, run_case_openfoam};
+use crate::foam::runner::{self, open_paraview};
 use crate::foam::writer::write_case;
 use crate::mesh::{LoadReport, StlParser, SurfaceMesh};
 use crate::kernel::kernel_listener::KernelListener;
-use crate::kernel::generic_error::GenericError;
+use crate::kernel::generic_error::GenericError::{self, SystemFailureError};
 use crate::run_report::case_report_writer::CaseReportWriter;
 use crate::run_report::{CheckMeshReport, SnappyReport};
 
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fs, io};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -53,7 +52,7 @@ pub struct Kernel {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum KernelState {
-    Waiting = 0,
+    Waiting,
     LoadingStl,
     GeneratingCase,
     Meshing,
@@ -92,31 +91,28 @@ pub struct AdvancedParams {
 // Messages sent from the worker threads to the GUI (handled in MyApp::process_messages)
 #[derive(Debug)]
 pub enum Message {
-    // Status text shown in the window
-    Progress(String),
-    // OpenFOAM command being run (debug console, shown after a "$")
-    Command(String),
-    // Something failed, with the reason
-    Error(GenericError),
-    // Plain line for the debug console
-    Log(String),
-    // Clears the history
-    Clear,
-    // Process interrupted by user
-    Stopped,
-    // The STL finished loading. `request` identifies which load it answers
-    
-    StateUpdated(KernelState),
-    
     StlLoaded(Vec<String>),
-
+    
     CaseGenerationSuccess,
     
+    // OpenFOAM command being run (debug console, shown after a "$")
+    Command(String),
+
     MeshingSuccess,
-
+    
+    // Plain line for the debug console
+    Log(String),
+    
     MeshingQueueSuccess,
-
+    
     OpeningParaview,
+    
+    StateUpdated(KernelState),
+
+    Stopped,
+    
+    // Something failed, with the reason
+    Error(GenericError),
 }
 
 
@@ -230,8 +226,8 @@ impl Kernel {
         mesher_params: &MesherParams,
         n_cpus: usize,
     ) -> Result<(), GenericError> {
-        let loaded = lock(&self.loaded);
-        let loaded = loaded.as_ref().ok_or_else(|| {
+        let loaded_stl = lock(&self.loaded);
+        let loaded_stl = loaded_stl.as_ref().ok_or_else(|| {
             GenericError::InvalidStl(
                 "Es necesario cargar un stl antes de realizar un mallado.".to_string(),
             )
@@ -241,9 +237,9 @@ impl Kernel {
 
         write_case(
             mesher_params,
-            &loaded.stl_path,
+            &loaded_stl.stl_path,
             case_directory.as_path(),
-            &loaded.surface_mesh,
+            &loaded_stl.surface_mesh,
             n_cpus,
         )
         .map_err(|e| GenericError::IOError(e.to_string()))
@@ -358,16 +354,89 @@ impl Kernel {
     }
 
 
-    fn write_case_report(&self) -> io::Result<()> {
-        let case_directory = lock(&self.case_directory).clone();
+    fn execute_openfoam_command(
+        &self, 
+        command: &str, 
+        dir_case: &Path, 
+        openfoam_environment: &Path, 
+        log_name: &str, 
+        dict_name: &str,
+    ) -> Result<(), GenericError> {
+        self.notify(Message::Command(command.to_string()));
+        runner::execute_openfoam_command(command, dir_case, openfoam_environment, log_name, dict_name, &self.stop_flag, &self.running_pid)
+            .map_err(|_| GenericError::CommandFailure(command.to_string()))
+    }
 
+    fn run_case_openfoam(
+        &self,
+        dir_case: &Path,
+        openfoam_environment: &Path,
+    ) -> Result<(), GenericError> {
+        runner::verify_openfoam_environment(openfoam_environment)
+            .map_err(|e| GenericError::InvalidOpenFoamEnviroment(e.to_string()))?;
+
+        runner::clean_polymesh(dir_case)
+            .map_err(|e| GenericError::IOError(e.to_string()))?;
+
+        self.execute_openfoam_command("blockMesh", dir_case, openfoam_environment, "blockMesh.log", "blockMeshDict")?;
+
+        self.execute_openfoam_command("surfaceFeatures", dir_case, openfoam_environment, "surfaceFeatures.log", "surfaceFeaturesDict")?;
+
+        let cores = runner::read_cores_from_case(dir_case)
+            .map_err(|e| GenericError::IOError(e.to_string()))?;
+        runner::verify_cpus_number(cores)
+            .map_err(|e| GenericError::InvalidConfiguration(e.to_string()))?;
+
+        if cores == 1 {
+            self.execute_openfoam_command("snappyHexMesh -overwrite", dir_case, openfoam_environment, "snappyHexMesh.log", "snappyHexMeshDict")?;
+        } else {
+            self.execute_openfoam_command("decomposePar -force", dir_case, openfoam_environment, "decomposePar.log", "decomposeParDict")?;
+
+            let snappy_command = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", cores);
+            self.execute_openfoam_command(&snappy_command, dir_case, openfoam_environment, "snappyHexMesh.log", "snappyHexMeshDict")?;
+                
+            self.execute_openfoam_command("reconstructPar -withZero", dir_case, openfoam_environment, "reconstructPar.log", "decomposeParDict")?;
+
+            runner::clean_processors_directories(dir_case)
+                .map_err(|e| GenericError::IOError(e.to_string()))?;
+        }
+
+        self.execute_openfoam_command("checkMesh", dir_case, openfoam_environment, "checkMesh.log", "meshQualityDict")?;
+
+        Ok(())
+    }
+
+    fn write_case_report(&self, case_directory: &Path) -> io::Result<()> {
         let snappy_path = case_directory.join("snappyHexMesh.log");
         let checkmesh_path = case_directory.join("checkMesh.log");
-        let snappy_report = SnappyReport::get_log_information(&snappy_path);
-        let check_mesh_report = CheckMeshReport::get_checkmesh_log_information(&checkmesh_path);
+        let snappy_report = SnappyReport::get_log_information(&snappy_path)?;
+        let check_mesh_report = CheckMeshReport::get_checkmesh_log_information(&checkmesh_path)?;
 
-        CaseReportWriter::write_to_case_dir(case_directory.as_path(), snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
+        CaseReportWriter::write_to_case_dir(case_directory, Some(&snappy_report), Some(&check_mesh_report))?;
+
+        let mut buffer: Vec<u8> = Vec::new();
+        CaseReportWriter::report_content(&mut buffer, Some(&snappy_report), Some(&check_mesh_report))?;
+
+        match String::from_utf8(buffer) {
+            Ok(string) => self.notify(Message::Log(string)),
+            Err(_) => self.notify(Message::Error(SystemFailureError("No se pudo generar el log".to_string()))),
+        }
+
         Ok(())
+    }
+
+    fn mesh_single_case(&self, case_dir: &Path, openfoam_environment: &Path) -> Result<(), GenericError> {
+        self.run_case_openfoam(case_dir, openfoam_environment)?;
+
+        *lock(&self.running_pid) = None;
+
+        if self.stop_flag.load(Ordering::SeqCst) {
+            self.notify(Message::Stopped);
+            return Ok(());
+        }
+
+        self.write_case_report(case_dir)
+            .map_err(|e| GenericError::IOError(e.to_string()))
     }
 
     pub fn mesh_case_openfoam(&self) -> Result<(), GenericError> {
@@ -377,41 +446,25 @@ impl Kernel {
 
         self.stop_flag.store(false, Ordering::SeqCst);
 
-        let result = run_case_openfoam(
-            case_directory.as_path(),
-            openfoam_environment.as_path(),
-            &Arc::clone(&self.stop_flag),
-            &Arc::clone(&self.running_pid),
-        );
-        
-        *lock(&self.running_pid) = None;
-
-        if self.stop_flag.load(Ordering::SeqCst) {
-            self.notify(Message::Stopped);
-            return Ok(());
-        }
-        
-        if let Err(e) = result {
-            let error = GenericError::CommandFailure(e.to_string());
-            self.notify(Message::Error(error.clone()));
-            return Err(error);
-        }
-
-        if let Err(e) = self.write_case_report() {
-            let error = GenericError::IOError(e.to_string());
+        if let Err(error) = self.mesh_single_case(case_directory.as_path(), openfoam_environment.as_path()) {
             self.notify(Message::Error(error.clone()));
             return Err(error);
         }
 
         self.notify(Message::MeshingSuccess);
-
         Ok(())
     }
 
     
     // Executes the meshing process for every case in every directory
     // If the directory is not prepared for executing a meshing process in it, it continues to the next one
-    fn process_directories(&self, configurations_dir: &Path, openfoam_environment: &Path) -> io::Result<()> {
+    fn process_directories(
+        &self,
+        configurations_dir: &Path,
+        openfoam_environment: &Path,
+    ) -> io::Result<(usize, usize)> {
+        let mut succeeded = 0;
+        let mut failed = 0;
 
         for entry in fs::read_dir(configurations_dir)? {
             let entry = match entry {
@@ -427,32 +480,46 @@ impl Kernel {
             let file_type = match entry.file_type() {
                 Ok(ft) => ft,
                 Err(error) => {
-                    let error_message = format!("No se pudo obtener el tipo de {:?}: {}", entry_path, error);
-                    self.notify(Message::Error(GenericError::IOError(error_message)));
+                    let msg = format!("No se pudo obtener el tipo de {:?}: {}", entry_path, error);
+                    self.notify(Message::Error(GenericError::IOError(msg)));
                     continue;
                 }
             };
 
-            if file_type.is_dir() {
-                let entry_path = entry.path();
+            if !file_type.is_dir() {
+                continue;
+            }
 
-                if let Err(e) = run_case_openfoam(&entry_path, openfoam_environment) {
-                    let error_message = format!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
-                    self.notify(Message::Error(GenericError::CommandFailure(error_message)));
+            match self.mesh_single_case(&entry_path, openfoam_environment) {
+                Ok(()) => succeeded += 1,
+                Err(e) => {
+                    failed += 1;
+                    let msg = format!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
+                    self.notify(Message::Error(GenericError::CommandFailure(msg)));
                 }
             }
         }
-        Ok(())
+
+        Ok((succeeded, failed))
     }
 
     pub fn mesh_queue(&self, configurations_dir: &Path) -> Result<(), GenericError> {
         let openfoam_environment = lock(&self.openfoam_environment).clone();
         let _guard = self.begin(KernelState::Meshing)?;
 
-        if let Err(e) = self.process_directories(configurations_dir, &openfoam_environment) {
-            self.notify(Message::Error(GenericError::IOError(e.to_string())));
+        let (succeeded, failed) = match self.process_directories(configurations_dir, &openfoam_environment) {
+            Ok(counts) => counts,
+            Err(e) => {
+                let error = GenericError::IOError(e.to_string());
+                self.notify(Message::Error(error.clone()));
+                return Err(error);
+            }
         };
 
+        self.notify(Message::Log(format!(
+            "Cola de mallado terminada: {} exitosos, {} fallidos",
+            succeeded, failed
+        )));
         self.notify(Message::MeshingQueueSuccess);
         Ok(())
     }
@@ -506,11 +573,12 @@ impl Kernel {
     }
 }
 
+
 #[cfg(test)]
 mod tests {
     use std::{thread, time::Duration};
 
-use super::*;
+    use super::*;
 
     #[test]
     fn test_se_puede_mallar() {

@@ -233,7 +233,7 @@ impl CaseReportWriter {
         Ok(())
     }
 
-    fn report_content<W: Write>(
+    pub fn report_content<W: Write>(
         writer: &mut W,
         snappy: Option<&SnappyReport>,
         checkmesh: Option<&CheckMeshReport>,

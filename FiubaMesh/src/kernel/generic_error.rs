@@ -10,7 +10,6 @@ pub enum GenericError {
     CommandFailure(String),
     InvalidLog(String),
     InvalidStl(String),
-    InvalidTransitionError,
     Busy,
 }
 
@@ -37,9 +36,6 @@ impl fmt::Display for GenericError {
             }
             GenericError::InvalidStl(detail) => {
                 write!(f, "Stl inválido/ausente: {}", detail)
-            }
-            GenericError::InvalidTransitionError => {
-                write!(f, "No se puede realizar la operacion mientras otra se esta ejecutando")
             }
             GenericError::Busy => {
                 write!(f, "El kernel está ocupado. Espere a que termine la operación actual")

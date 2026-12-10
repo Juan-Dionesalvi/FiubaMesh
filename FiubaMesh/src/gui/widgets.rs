@@ -36,22 +36,23 @@ fn add_label_with_text(ui: &mut Ui, text: &str, hover: Option<&str>) {
     }
 }
 
-fn add_text_field(ui: &mut Ui, text_to_edit: &mut String, hint: &str) {
+fn add_text_field(ui: &mut Ui, text_to_edit: &mut String, hint: &str) -> bool {
     ui.add(
         TextEdit::singleline(text_to_edit)
             .hint_text(hint)
             .desired_width(100.0),
-    );
+    ).changed()    
 }
 
-fn add_filtered_field(ui: &mut Ui, text: &mut String, hint: &str, filter: Filter) {
-    add_text_field(ui, text, hint);
+fn add_filtered_field(ui: &mut Ui, text: &mut String, hint: &str, filter: Filter) -> bool {
+    let changed = add_text_field(ui, text, hint);
     match filter {
         Filter::Digits => text.retain(|c| c.is_ascii_digit()),
         Filter::Float => {
             text.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))
         }
     }
+    changed
 }
 
 /// ------------------------------------------------------------------------------
@@ -376,11 +377,13 @@ fn add_advanced_parameter_row(
     ui: &mut egui::Ui,
     label: &str,
     hover: Option<&str>,
-    add_widget: impl FnOnce(&mut egui::Ui),
-) {
+    add_widget: impl FnOnce(&mut egui::Ui) -> bool,
+) -> bool {
     add_label_with_text(ui, label, hover);
-    add_widget(ui);
+    let changed = add_widget(ui);
+
     ui.end_row();
+    changed
 }
 
 pub fn advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) -> Option<Result<(), String>> {
@@ -393,17 +396,17 @@ pub fn advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) -> Option<Result<(), S
             
             add_openfoam_environment_selector_to_advanced_panel(ui, app);
             
-            add_cores_row(ui, &mut app.advanced.form, app.advanced.max_cores);
-            add_max_cells_row(ui, &mut app.advanced.form);
-            add_min_domain_row(ui, &mut app.advanced.form);
-            add_max_domain_row(ui, &mut app.advanced.form);
-            add_high_quality_row(ui, &mut app.advanced.form);
-            add_min_cells_axis_row(ui, &mut app.advanced.form);
-            add_base_cell_size_row(ui, &mut app.advanced.form);
-            add_refined_cell_size_row(ui, &mut app.advanced.form);
-            add_tbl_coverage_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_cores_row(ui, &mut app.advanced.form, app.advanced.max_cores);
+            app.advanced.has_changes |= add_max_cells_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_min_domain_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_max_domain_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_high_quality_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_min_cells_axis_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_base_cell_size_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_refined_cell_size_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_tbl_coverage_row(ui, &mut app.advanced.form);
         });    
-    
+
     add_save_advanced_settings_button(ui, &mut app.advanced)
 }
 
@@ -462,15 +465,15 @@ fn add_save_advanced_settings_button(ui: &mut Ui, advanced_settings: &mut Advanc
             .fill(FILES_COLOR)
             .min_size(egui::vec2(100.0, 25.0));
 
-        if ui.add(btn).clicked() {
+        if ui.add_enabled(advanced_settings.has_changes, btn).clicked() {
             Some(advanced_settings.save())
         } else {
             None
-        }
+        } 
     }).inner
 }
 
-fn add_cores_row(ui: &mut egui::Ui, form: &mut AdvancedForm, max_cores: usize) {
+fn add_cores_row(ui: &mut egui::Ui, form: &mut AdvancedForm, max_cores: usize) -> bool{
     add_advanced_parameter_row(
         ui,
         "Procesadores:",
@@ -479,29 +482,32 @@ fn add_cores_row(ui: &mut egui::Ui, form: &mut AdvancedForm, max_cores: usize) {
              Con 1 se ejecuta snappyHexMesh en serie, sin decomposePar."
         )),
         |ui| {
-            ui.add(egui::Slider::new(&mut form.cores, 1..=max_cores));
+            ui.add(egui::Slider::new(&mut form.cores, 1..=max_cores)).changed()
         },
-    );
+    )
 }
 
-fn add_max_cells_row(ui: &mut egui::Ui, form: &mut AdvancedForm) {
+fn add_max_cells_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Máximo de celdas:",
         Some("Tope de celdas del refinamiento (maxGlobalCells). Vacío = valor automático."),
         |ui| add_filtered_field(ui, &mut form.max_cells, "automático", Filter::Digits),
-    );
+    )
 }
 
-fn xyz_fields(ui: &mut egui::Ui, values: &mut [String; 3]) {
+fn xyz_fields(ui: &mut egui::Ui, values: &mut [String; 3]) -> bool {
     ui.horizontal(|ui| {
+        let mut changed = false;
         for (axis, text) in ["x", "y", "z"].into_iter().zip(values.iter_mut()) {
-            add_filtered_field(ui, text, axis, Filter::Float);
+            changed |= add_filtered_field(ui, text, axis, Filter::Float);
         }
-    });
+        changed
+    })
+    .inner
 }
 
-fn add_min_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) {
+fn add_min_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Dominio, punto mínimo (m):",
@@ -510,56 +516,56 @@ fn add_min_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) {
              del dominio vacíos para usar el dominio automático.",
         ),
         |ui| xyz_fields(ui, &mut form.domain_min),
-    );
+    )
 }
 
-fn add_max_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) {
+fn add_max_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Dominio, punto máximo (m):",
         Some("Esquina máxima (x, y, z) del dominio."),
         |ui| xyz_fields(ui, &mut form.domain_max),
-    );
+    )
 }
 
-fn add_high_quality_row(ui: &mut egui::Ui, form: &mut AdvancedForm) {
+fn add_high_quality_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(ui, "Malla de alta definición:", None, |ui| {
-        ui.checkbox(&mut form.high_quality_mesh, "Activar");
-    });
+        ui.checkbox(&mut form.high_quality_mesh, "Activar").changed()
+    })
 }
 
-fn add_min_cells_axis_row(ui: &mut egui::Ui, form: &mut AdvancedForm) {
+fn add_min_cells_axis_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Mínimo celdas por eje:",
         Some("Cantidad mínima de celdas de la malla base en CADA eje de la bounding box."),
         |ui| add_filtered_field(ui, &mut form.min_cells_axis, "automático", Filter::Digits),
-    );
+    )
 }
 
-fn add_base_cell_size_row(ui: &mut egui::Ui, form: &mut AdvancedForm) {
+fn add_base_cell_size_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Tamaño de celda base (m):",
         Some("Tamaño de las celdas de la malla base."),
         |ui| add_filtered_field(ui, &mut form.base_cell_size, "automático", Filter::Float),
-    );
+    )
 }
 
-fn add_refined_cell_size_row(ui: &mut egui::Ui, form: &mut AdvancedForm) {
+fn add_refined_cell_size_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Tamaño de celda refinada (m):",
         Some("Tamaño de las celdas en la superficie, al máximo nivel de refinamiento."),
         |ui| add_filtered_field(ui, &mut form.refined_cell_size, "automático", Filter::Float),
-    );
+    )
 }
 
-fn add_tbl_coverage_row(ui: &mut egui::Ui, form: &mut AdvancedForm) {
+fn add_tbl_coverage_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Cobertura de capa turbulenta (%):",
         Some("Porcentaje a cubrir de la capa turbulenta."),
         |ui| add_filtered_field(ui, &mut form.tbl_coverage, "automático", Filter::Float),
-    );
+    )
 }

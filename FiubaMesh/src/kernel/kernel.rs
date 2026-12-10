@@ -103,8 +103,8 @@ impl Kernel {
         }
     }
 
-    pub fn suscribe(&mut self, listener: Arc<dyn KernelListener>) {
-        self.listener = Some(listener);
+    pub fn suscribe(&self, listener: Arc<dyn KernelListener>) {
+        //self.listener = Some(listener);
     }
 
 
@@ -152,12 +152,12 @@ impl Kernel {
         self.spawn_open_paraview(self.case_directory.clone());
     }
     
-    pub fn set_case_directory(&mut self, new_directory: PathBuf) {
-        self.case_directory = new_directory;
+    pub fn set_case_directory(&self, new_directory: PathBuf) {
+        //self.case_directory = new_directory;
     }
     
-    pub fn set_openfoam_environment(&mut self, new_directory: PathBuf) {
-        self.openfoam_environment = new_directory;
+    pub fn set_openfoam_environment(&self, new_directory: PathBuf) {
+        //self.openfoam_environment = new_directory;
     }
 }
 

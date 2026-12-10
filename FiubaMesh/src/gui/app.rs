@@ -7,6 +7,7 @@ use crate::kernel::kernel::KernelState;
 use crate::kernel::kernel::Message;
 use crate::kernel::kernel::Kernel;
 use std::path::Path;
+use std::thread;
 use crate::gui::app_configuration::AppConfiguration;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -45,7 +46,7 @@ pub(super) enum ViewState {
 
 // Data of the whole window. The views in vistas.rs read it and the methods below change it
 pub struct MyApp {
-    pub(super) kernel: Kernel,
+    pub(super) kernel: Arc<Kernel>,
     
     pub(super) configuration: AppConfiguration,
     pub(super) current_case_directory: PathBuf,
@@ -94,7 +95,7 @@ impl MyApp {
         
         let (sender, receiver) = mpsc::channel();
         let listener = GuiListener::new(sender);
-        let mut kernel = Kernel::new(current_case_directory.clone(), configuration.get_openfoam_environment());
+        let kernel = Arc::new(Kernel::new(current_case_directory.clone(), configuration.get_openfoam_environment()));
         kernel.suscribe(Arc::new(listener));
 
         Self {
@@ -245,6 +246,16 @@ impl MyApp {
         }
     }
 
+    fn spawn_kernel_task<F>(&self, task: F)
+    where
+        F: FnOnce(&Kernel) + Send + 'static,
+    {
+        let kernel = Arc::clone(&self.kernel);
+        thread::spawn(move || {
+            task(&kernel);
+        });
+    }
+
     // Starts generating the case files from the STL, the layer parameters and the advanced options
     // Shows an error instead if there is no STL or the domain is invalid
     pub(super) fn generate_case(&mut self) {
@@ -258,12 +269,18 @@ impl MyApp {
         match self.parameters.mode {
             ParamMode::Manual => {
                 if let Some(inputs) = self.parameters.to_kernel_manual_params().ok() {
-                    self.kernel.generate_case_manually(inputs, self.advanced.to_kernel_advanced_params());
+                    let advanced_params = self.advanced.to_kernel_advanced_params();
+                    self.spawn_kernel_task(move |kernel| {
+                        kernel.generate_case_manually(inputs, advanced_params);
+                    });
                 }
             },
             ParamMode::SemiAutomatic => {
                 if let Some(inputs) = self.parameters.to_kernel_semi_automatic_params().ok() {
-                    self.kernel.generate_case_semi_automatically(inputs, self.advanced.to_kernel_advanced_params());
+                    let advanced_params = self.advanced.to_kernel_advanced_params();
+                    self.spawn_kernel_task(move |kernel| {
+                        kernel.generate_case_semi_automatically(inputs, advanced_params);
+                    });
                 }
             },
         }
@@ -283,13 +300,18 @@ impl MyApp {
     pub(super) fn start_meshing_in_current_case_directory(&mut self) {
         self.stop_flag.store(false, Ordering::SeqCst);
 
-        self.kernel.mesh_case_openfoam();
+
+        self.spawn_kernel_task(move |kernel| {
+            kernel.mesh_case_openfoam();
+        });
     }
 
     pub(super) fn start_batch_meshing(&mut self, root: PathBuf) {
         self.stop_flag.store(false, Ordering::SeqCst);
         
-        self.kernel.mesh_queue(&root);
+        self.spawn_kernel_task(move |kernel| {
+            kernel.mesh_queue(&root);
+        });
     }
 
     pub(super) fn open_paraview(&mut self) {
@@ -316,9 +338,13 @@ impl MyApp {
     }
     
     pub fn check_stl_parsing(&mut self) {
-        if self.path_stl.len() != 0 {
-            self.kernel.load_stl_file(&self.path_stl);
+        if self.path_stl.len() == 0 {
+            return;
         }
+        let path = self.path_stl.clone();
+        self.spawn_kernel_task(move |kernel| {
+            kernel.load_stl_file(&path);
+        });
     }
     
     pub fn try_to_update_current_case_directory(&mut self, new_directory: PathBuf) {

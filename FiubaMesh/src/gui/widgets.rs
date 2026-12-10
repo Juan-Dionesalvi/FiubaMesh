@@ -1,3 +1,4 @@
+use crate::kernel::kernel::Kernel;
 use crate::gui::app::StatusMessage;
 use crate::MyApp;
 use crate::gui::advanced_settings::{AdvancedForm, AdvancedSettings};
@@ -380,7 +381,7 @@ fn add_openfoam_environment_selector_to_advanced_panel(ui: &mut egui::Ui, app: &
         if ui.button("Cambiar").clicked() {
             match FileDialog::new().pick_file() {
                 Some(directory) => {
-                    if let Err(error) = app.configuration.try_to_update_openfoam_environment(directory) {
+                    if let Err(error) = app.configuration.try_to_update_openfoam_environment(directory, &mut app.kernel) {
                         app.set_status(StatusMessage::Error(error));
                     } else {
                         app.set_status(StatusMessage::Success("Carpeta actualizada exitosamente".to_string()));

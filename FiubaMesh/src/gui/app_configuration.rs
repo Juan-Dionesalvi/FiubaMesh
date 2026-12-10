@@ -121,13 +121,15 @@ impl AppConfiguration {
         }
     }
     
-    pub fn try_to_update_openfoam_environment(&mut self, new_directory: PathBuf) -> Result<bool, String> {
-        let previous_value = std::mem::replace(&mut self.openfoam_environment, Some(new_directory));
+    pub fn try_to_update_openfoam_environment(&mut self, new_directory: PathBuf, kernel: &mut Kernel) -> Result<bool, String> {
+        let previous_value = std::mem::replace(&mut self.openfoam_environment, Some(new_directory.clone()));
         
         if let Err(error) = self.save_configuration() {
             self.openfoam_environment = previous_value;
             return Err(format!("No fue posible actualizar el entorno de OpenFOAM: {error}"));
         }
+        
+        kernel.set_openfoam_environment(new_directory);
         
         Ok(true)
     }

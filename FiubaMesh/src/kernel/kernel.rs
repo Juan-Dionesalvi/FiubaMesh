@@ -12,7 +12,7 @@ use crate::kernel::generic_error::GenericError;
 use crate::run_report::case_report_writer::CaseReportWriter;
 use crate::run_report::{CheckMeshReport, SnappyReport};
 
-use std::io;
+use std::{fs, io};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -110,6 +110,8 @@ pub enum Message {
     
     MeshingSuccess,
 
+    MeshingQueueSuccess,
+
     OpeningParaview,
 }
 
@@ -125,6 +127,7 @@ impl Kernel {
             listener: listener,
         }
     }
+
 
     fn begin(&self, new_state: KernelState) -> Result<StateGuard, GenericError> {
         {
@@ -373,12 +376,57 @@ impl Kernel {
         }
 
         self.notify(Message::MeshingSuccess);
+
         Ok(())
     }
 
     
-    pub fn mesh_queue(&self, configurations_dir: &Path) {
+    // Executes the meshing process for every case in every directory
+    // If the directory is not prepared for executing a meshing process in it, it continues to the next one
+    fn process_directories(&self, configurations_dir: &Path, openfoam_environment: &Path) -> io::Result<()> {
 
+        for entry in fs::read_dir(configurations_dir)? {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    self.notify(Message::Error(GenericError::IOError(error.to_string())));
+                    continue;
+                }
+            };
+
+            let entry_path = entry.path();
+
+            let file_type = match entry.file_type() {
+                Ok(ft) => ft,
+                Err(error) => {
+                    let error_message = format!("No se pudo obtener el tipo de {:?}: {}", entry_path, error);
+                    self.notify(Message::Error(GenericError::IOError(error_message)));
+                    continue;
+                }
+            };
+
+            if file_type.is_dir() {
+                let entry_path = entry.path();
+
+                if let Err(e) = run_case_openfoam(&entry_path, openfoam_environment) {
+                    let error_message = format!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
+                    self.notify(Message::Error(GenericError::CommandFailure(error_message)));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn mesh_queue(&self, configurations_dir: &Path) -> Result<(), GenericError> {
+        let openfoam_environment = lock(&self.openfoam_environment).clone();
+        let _guard = self.begin(KernelState::Meshing)?;
+
+        if let Err(e) = self.process_directories(configurations_dir, &openfoam_environment) {
+            self.notify(Message::Error(GenericError::IOError(e.to_string())));
+        };
+
+        self.notify(Message::MeshingQueueSuccess);
+        Ok(())
     }
 
     
@@ -404,39 +452,70 @@ impl Kernel {
     }
 }
 
-// #[cfg(test)]
-// mod tests {
-//     use super::*;
+#[cfg(test)]
+mod tests {
+    use std::{thread, time::Duration};
 
-//     use std::thread;
-//     use std::time::Duration;
+use super::*;
+
+    #[test]
+    fn test_se_puede_mallar() {
+        let kernel = Kernel::new(PathBuf::from("/home/juan-dionesalvi/Documents/FiubaMesh/case_openfoam/"), PathBuf::from("/opt/openfoam14/etc/bashrc"), None);
+        assert!(kernel.load_stl_file(PathBuf::from("/home/juan-dionesalvi/Documents/UBA/2026-2C/Taller/262C-Rusteze/FiubaMesh/helice.stl")).is_ok());
+
+        let manual_params = ManualParams { 
+            initial_layer_thickness: None, 
+            final_layer_thickness: Some(0.00005), 
+            n_layers: 5, 
+            expansion_ratio: 1.2 
+        };
+        let advanced_params = AdvancedParams { 
+            tbl_coverage: None, 
+            max_global_cells_given: Some(20000), 
+            n_cpus: 2, 
+            high_quality_mesh: false, 
+            min_cells_at_bbox_axis: None, 
+            base_cell_size: None, 
+            refined_cell_size: None, 
+            domain: None 
+        };
+        assert!(kernel.generate_case_manually(manual_params, advanced_params).is_ok());
     
-//     #[test]
-//     fn test_se_puede_mallar() {
-//         let kernel = Kernel::new(PathBuf::from("/home/juan-dionesalvi/Documents/FiubaMesh/case_openfoam/"), PathBuf::from("/opt/openfoam14/etc/bashrc"));
-//         kernel.load_stl_file(PathBuf::from("/home/juan-dionesalvi/Documents/UBA/2026-2C/Taller/262C-Rusteze/FiubaMesh/helice.stl"));
-//         thread::sleep(Duration::from_secs(30));
-        
-//         let manual_params = ManualParams { 
-//             initial_layer_thickness: None, 
-//             final_layer_thickness: Some(0.00005), 
-//             n_layers: 5, 
-//             expansion_ratio: 1.2 
-//         };
-//         let advanced_params = AdvancedParams { 
-//             tbl_coverage: None, 
-//             max_global_cells_given: Some(20000), 
-//             n_cpus: 2, 
-//             high_quality_mesh: false, 
-//             min_cells_at_bbox_axis: None, 
-//             base_cell_size: None, 
-//             refined_cell_size: None, 
-//             domain: None 
-//         };
-//         kernel.generate_case_manually(manual_params, advanced_params);
-//         thread::sleep(Duration::from_secs(5));
-    
-//         kernel.mesh_case_openfoam();
-//         thread::sleep(Duration::from_secs(40));
-//     }
-// }
+        assert!(kernel.mesh_case_openfoam().is_ok());
+    }
+
+    #[test]
+    fn test_no_se_puede_lanzar_dos_operaciones_simultaneamente() {
+        let kernel = Kernel::new(PathBuf::from("/home/juan-dionesalvi/Documents/FiubaMesh/case_openfoam/"), PathBuf::from("/opt/openfoam14/etc/bashrc"), None);
+        assert!(kernel.load_stl_file(PathBuf::from("/home/juan-dionesalvi/Documents/UBA/2026-2C/Taller/262C-Rusteze/FiubaMesh/helice.stl")).is_ok());
+
+        let manual_params = ManualParams { 
+            initial_layer_thickness: None, 
+            final_layer_thickness: Some(0.00005), 
+            n_layers: 5, 
+            expansion_ratio: 1.2 
+        };
+        let advanced_params = AdvancedParams { 
+            tbl_coverage: None, 
+            max_global_cells_given: Some(20000), 
+            n_cpus: 2, 
+            high_quality_mesh: false, 
+            min_cells_at_bbox_axis: None, 
+            base_cell_size: None, 
+            refined_cell_size: None, 
+            domain: None 
+        };
+
+        thread::scope(|s| {
+            let handle = s.spawn(|| {
+                kernel.generate_case_manually(manual_params, advanced_params)
+            });
+
+            thread::sleep(Duration::from_millis(500));
+
+            assert_eq!(kernel.mesh_case_openfoam(), Err(GenericError::Busy));
+
+            assert!(handle.join().unwrap().is_ok());
+        });
+    }
+}

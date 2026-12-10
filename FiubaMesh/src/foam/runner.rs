@@ -204,7 +204,6 @@ pub fn run_case_openfoam(
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-    use std::sync::Mutex;
     use super::execute_openfoam_command;
     use super::clean_processors_directories;
     use std::fs;

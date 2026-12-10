@@ -333,13 +333,13 @@ impl Kernel {
         let _guard = self.begin(KernelState::GeneratingCase)?;
         let case_directory = lock(&self.case_directory).clone();
         
-        if let Err(error) = Self::clean_current_case_directory(case_directory.clone()) {
-            return Err(GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}")));
-        }
-
         let result = self
             .get_mesher_params_with_semi_automatic_inputs(&semi_automatic_params, &advanced_params)
             .and_then(|params| self.write_case_from_slot(&params, advanced_params.n_cpus));
+
+        if let Err(error) = Self::clean_current_case_directory(case_directory.clone()) {
+            return Err(GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}")));
+        }
 
         match result {
             Ok(()) => {
@@ -382,6 +382,10 @@ impl Kernel {
 
         self.execute_openfoam_command("surfaceFeatures", dir_case, openfoam_environment, "surfaceFeatures.log", "surfaceFeaturesDict")?;
 
+        if self.stop_flag.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+
         let cores = runner::read_cores_from_case(dir_case)
             .map_err(|e| GenericError::IOError(e.to_string()))?;
         runner::verify_cpus_number(cores)
@@ -407,15 +411,18 @@ impl Kernel {
     }
 
     fn write_case_report(&self, case_directory: &Path) -> io::Result<()> {
-        let snappy_path = case_directory.join("snappyHexMesh.log");
-        let checkmesh_path = case_directory.join("checkMesh.log");
-        let snappy_report = SnappyReport::get_log_information(&snappy_path)?;
-        let check_mesh_report = CheckMeshReport::get_checkmesh_log_information(&checkmesh_path)?;
+        let logs_directory = case_directory.join("logs");
 
-        CaseReportWriter::write_to_case_dir(case_directory, Some(&snappy_report), Some(&check_mesh_report))?;
+        let snappy_path = logs_directory.join("snappyHexMesh.log");
+        let checkmesh_path = logs_directory.join("checkMesh.log");
+        let snappy_report = SnappyReport::get_log_information(&snappy_path);
+
+        let check_mesh_report = CheckMeshReport::get_checkmesh_log_information(&checkmesh_path);
+
+        CaseReportWriter::write_to_case_dir(logs_directory.as_path(), snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
 
         let mut buffer: Vec<u8> = Vec::new();
-        CaseReportWriter::report_content(&mut buffer, Some(&snappy_report), Some(&check_mesh_report))?;
+        CaseReportWriter::report_content(&mut buffer, snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
 
         match String::from_utf8(buffer) {
             Ok(string) => self.notify(Message::Log(string)),
@@ -443,6 +450,12 @@ impl Kernel {
         let case_directory = lock(&self.case_directory).clone();
         let openfoam_environment = lock(&self.openfoam_environment).clone();
         let _guard = self.begin(KernelState::Meshing)?;
+
+        if let Err(e ) = fs::create_dir(case_directory.join("logs")) {
+            let error = GenericError::IOError(e.to_string());
+            self.notify(Message::Error(error.clone()));
+            return Err(error);
+        }
 
         self.stop_flag.store(false, Ordering::SeqCst);
 
@@ -496,6 +509,7 @@ impl Kernel {
                     failed += 1;
                     let msg = format!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
                     self.notify(Message::Error(GenericError::CommandFailure(msg)));
+
                 }
             }
         }
@@ -549,18 +563,13 @@ impl Kernel {
     }
     
     fn clean_current_case_directory(case_directory: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
-        for entry in fs::read_dir(case_directory)? {
-            let entry = entry?;
-            let path = entry.path();
-            let file_type = entry.file_type()?;
-    
-            if file_type.is_dir() {
-                fs::remove_dir_all(&path)?;
-            } else {
-                fs::remove_file(&path)?;
+        for target in ["constant", "system", "0", "logs"] {
+            let target_path = case_directory.join(target);
+            if target_path.is_dir() {
+                fs::remove_dir_all(&target_path)?;
             }
         }
-        
+
         Ok(())
     }
     

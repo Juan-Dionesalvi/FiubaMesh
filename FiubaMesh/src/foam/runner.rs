@@ -81,7 +81,7 @@ pub fn execute_openfoam_command(
     println!("Ejecutando {}...", command);
     verify_dictionaries(dir_case, dict_name)?;
 
-    let log_path = dir_case.join(log_name);
+    let log_path = dir_case.join("logs").join(log_name);
     let log_file = File::create(log_path)?;
 
     let bash_instruction = format!("source {} && {}", openfoam_environment.display(), command);

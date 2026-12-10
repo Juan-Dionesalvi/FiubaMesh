@@ -4,7 +4,6 @@ use crate::gui::app::ViewState::SetupWorkspace;
 use crate::gui::gui_listener::GuiListener;
 use crate::kernel::generic_error::GenericError;
 use crate::kernel::kernel::KernelState;
-use crate::gui::threads::LoadedStl;
 use crate::kernel::kernel::Message;
 use crate::kernel::kernel::Kernel;
 use std::path::Path;
@@ -38,12 +37,6 @@ impl StatusMessage {
     }
 }
 
-pub(super) enum GeometryState {
-    None,
-    Loading,
-    Ready(Arc<LoadedStl>),
-    Failed(String),
-}
 
 pub(super) enum ViewState {
     Configuration,
@@ -81,7 +74,6 @@ pub struct MyApp {
 
     pub(super) show_confirmation_popup: bool,
 
-    pub(super) geometry: GeometryState,
     geometry_request: u64,
 
     pub(super) current_view: ViewState,
@@ -128,7 +120,6 @@ impl MyApp {
             show_advanced: false,
             advanced: configuration.get_advanced_settings(),
             show_confirmation_popup: false,
-            geometry: GeometryState::None,
             geometry_request: 0,
             current_view: initial_view,
             stl_loaded: false,
@@ -136,7 +127,7 @@ impl MyApp {
     }
     
     // Returns true if a case was already generated in case_directory
-    fn case_generated(case_directory: &Path) -> bool {
+    pub(super) fn case_generated(case_directory: &Path) -> bool {
         Path::new(case_directory).join("system").exists()
     }
     
@@ -364,19 +355,11 @@ impl MyApp {
     
     pub fn check_stl_parsing(&mut self) {
         if self.path_stl.len() != 0 {
-            self.load_geometry();
+            self.kernel.load_stl_file(&self.path_stl);
         }
-    }
-
-    pub(super) fn load_geometry(&mut self) {
-        self.geometry_request += 1;
-        self.geometry = GeometryState::Loading;
-        
-        self.kernel.load_stl_file(&self.path_stl);
     }
     
     pub fn load_stl_failure(&mut self, error: String) {
-        self.geometry = GeometryState::Failed(error.clone());
         self.set_status(StatusMessage::Error(error));
     }
     
@@ -427,7 +410,6 @@ impl eframe::App for MyApp {
 
         self.toast(ui.ctx());
         if matches!(self.state, KernelState::LoadingStl | KernelState::Meshing)
-            || matches!(self.geometry, GeometryState::Loading)
         {
             ui.ctx().request_repaint();
         }

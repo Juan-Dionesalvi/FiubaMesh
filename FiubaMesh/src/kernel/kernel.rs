@@ -150,6 +150,14 @@ impl Kernel {
     pub fn open_paraview(&self) {
         self.spawn_open_paraview(self.case_directory.clone());
     }
+    
+    pub fn set_case_directory(&mut self, new_directory: PathBuf) {
+        self.case_directory = new_directory;
+    }
+    
+    pub fn set_openfoam_environment(&mut self, new_directory: PathBuf) {
+        self.openfoam_environment = new_directory;
+    }
 }
 
 #[cfg(test)]

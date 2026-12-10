@@ -1,6 +1,6 @@
 use std::path::{Path};
 use std::{io, fs};
-use crate::gui::threads::Message;
+use crate::kernel::kernel::Message;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;

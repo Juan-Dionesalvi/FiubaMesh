@@ -1,6 +1,6 @@
 use std::fs::{self, File};
 use std::sync::mpsc::Sender;
-use crate::gui::threads::Message;
+use crate::kernel::kernel::Message;
 use crate::foam::runner_errors::RunnerError; 
 use std::path::Path;
 use std::process::{Command, Stdio};

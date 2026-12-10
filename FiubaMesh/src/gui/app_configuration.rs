@@ -1,3 +1,4 @@
+use crate::kernel::kernel::Kernel;
 use crate::gui::parameters::Parameters;
 use crate::gui::advanced_settings::AdvancedSettings;
 use std::path::PathBuf;
@@ -100,13 +101,15 @@ impl AppConfiguration {
         }
     }
     
-    pub fn try_to_update_current_case_directory(&mut self, new_directory: PathBuf) -> Result<bool, String> {
-        let previous_value = std::mem::replace(&mut self.current_case_directory, Some(new_directory));
+    pub fn try_to_update_current_case_directory(&mut self, new_directory: PathBuf, kernel: &mut Kernel) -> Result<bool, String> {
+        let previous_value = std::mem::replace(&mut self.current_case_directory, Some(new_directory.clone()));
         
         if let Err(error) = self.save_configuration() {
             self.current_case_directory = previous_value;
             return Err(format!("No fue posible actualizar la carpeta de caso: {error}"));
         }
+        
+        kernel.set_case_directory(new_directory);
         
         Ok(true)
     }

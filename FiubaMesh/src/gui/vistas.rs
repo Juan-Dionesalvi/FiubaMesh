@@ -1,3 +1,4 @@
+use crate::kernel::kernel::Kernel;
 use std::path::Path;
 use std::os::unix::ffi::OsStrExt;
 use std::fs;
@@ -8,7 +9,6 @@ use crate::kernel::kernel::KernelState;
 
 use super::app::{MyApp, StatusMessage};
 use super::parameters::ParamMode;
-use super::threads;
 use super::widgets::{self, Action};
 
 const COLOR_BUSY: Color32 = Color32::LIGHT_BLUE;
@@ -28,7 +28,7 @@ impl MyApp {
         
         ui.add_enabled_ui(!is_busy, |ui| {
             if widgets::stl_selector(ui, &mut self.path_stl) {
-                self.load_geometry();
+                self.kernel.load_stl_file(&self.path_stl);
                 self.stl_loaded = false;
             }
             ui.add_space(10.0);
@@ -46,7 +46,7 @@ impl MyApp {
             ui.add_space(20.0);
 
             //let can_generate = matches!(self.geometry, GeometryState::Ready(_));
-            match widgets::buttons_action(ui, is_busy, self.stl_loaded, threads::case_generated(&self.current_case_directory)) {
+            match widgets::buttons_action(ui, is_busy, self.stl_loaded, Self::case_generated(&self.current_case_directory)) {
                 Some(Action::Generate) => self.generate_case(),
                 Some(Action::Mesh) => self.start_meshing_in_current_case_directory(),
                 Some(Action::OpenParaview) => self.open_paraview(),
@@ -308,12 +308,12 @@ impl MyApp {
                 if let Err(error) = self.configuration.try_to_update_workspace_directory(self.recommended_path.clone()) {
                     self.set_status(StatusMessage::Error(error));
                 }
-                if let Err(error) = self.configuration.try_to_update_current_case_directory(self.recommended_path.join("case_openfoam")) {
+                if let Err(error) = self.configuration.try_to_update_current_case_directory(self.recommended_path.join("case_openfoam"), &mut self.kernel) {
                     self.set_status(StatusMessage::Error(error));
                 }
                 
                 self.current_case_directory = self.configuration.get_current_case_directory();
-                self.is_case_ready = threads::case_generated(&self.current_case_directory);
+                self.is_case_ready = Self::case_generated(&self.current_case_directory);
 
                 self.current_view = ViewState::Configuration;
             }

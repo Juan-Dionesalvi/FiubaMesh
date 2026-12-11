@@ -432,4 +432,10 @@ impl eframe::App for MyApp {
             ui.ctx().request_repaint();
         }
     }
+
+    fn on_exit(&mut self) {
+        if self.state == KernelState::Meshing {
+            self.kernel.stop();
+        }
+    }
 }

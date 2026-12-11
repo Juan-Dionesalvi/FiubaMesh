@@ -251,6 +251,8 @@ impl MyApp {
                     self.spawn_kernel_task(move |kernel| {
                         let _= kernel.generate_case_manually(inputs, advanced_params);
                     });
+                } else {
+                    self.set_status(StatusMessage::Error("No se completaron todos los parámetros necesarios".to_string()));
                 }
             },
             ParamMode::SemiAutomatic => {
@@ -259,6 +261,8 @@ impl MyApp {
                     self.spawn_kernel_task(move |kernel| {
                         let _= kernel.generate_case_semi_automatically(inputs, advanced_params);
                     });
+                } else {
+                    self.set_status(StatusMessage::Error("No se completaron todos los parámetros necesarios".to_string()));
                 }
             },
         }

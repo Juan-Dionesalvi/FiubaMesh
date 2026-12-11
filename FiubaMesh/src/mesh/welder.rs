@@ -6,7 +6,6 @@ type Grid = HashMap<[i64; 3], Vec<u32>>;
 pub struct Welder;
 
 impl Welder {
-    
     /// Computes the 3D spatial grid cell coordinates corresponding to 'point' given 'tolerance'
     fn cell_of(point: &Point, tolerance: f64) -> [i64; 3] {
         [
@@ -83,15 +82,16 @@ impl Welder {
         tolerance: f64,
         mesh: &mut SurfaceMesh,
         grid: &mut Grid,
-        load_report: &mut LoadReport
+        load_report: &mut LoadReport,
     ) -> u32 {
         let tolerance_squared = tolerance * tolerance;
         let cell = Self::cell_of(&point, tolerance);
 
-
         if let Some(idx) = Self::find_exact_in_cell(mesh, grid, cell, &point) {
-            idx 
-        } else if let Some(idx) = Self::find_nearest_in_27_cells(&point, cell, tolerance_squared, mesh, grid) {
+            idx
+        } else if let Some(idx) =
+            Self::find_nearest_in_27_cells(&point, cell, tolerance_squared, mesh, grid)
+        {
             load_report.record_welded_vertex();
             idx
         } else {
@@ -102,14 +102,18 @@ impl Welder {
     /// Validates the tolerance and the raw stl structure
     fn validate_inputs(raw: &RawStl, tolerance: f64) -> Result<(), MeshError> {
         if !(tolerance.is_finite() && tolerance > 0.0) {
-            return Err(MeshError::ParseError("Tolerancia de soldadura invalida".to_string()));
+            return Err(MeshError::ParseError(
+                "Tolerancia de soldadura invalida".to_string(),
+            ));
         }
 
         let declared_tris: usize = raw.regions.iter().map(|(_, n)| n).sum();
         if declared_tris * 3 != raw.points.len() {
             return Err(MeshError::ParseError(format!(
                 "Inconsistencia: los triángulos declarados ({}) no coinciden con los puntos ({})",
-                declared_tris, raw.points.len() / 3)));
+                declared_tris,
+                raw.points.len() / 3
+            )));
         }
         Ok(())
     }
@@ -123,7 +127,7 @@ impl Welder {
         raw: &RawStl,
         tolerance: f64,
         next_point: &mut usize,
-        load_report: &mut LoadReport
+        load_report: &mut LoadReport,
     ) -> Option<[u32; 3]> {
         let mut idx = [0; 3];
         for slot in idx.iter_mut() {
@@ -148,11 +152,13 @@ impl Welder {
         number_of_tris: &usize,
         name: &str,
         next_point: &mut usize,
-        load_report: &mut LoadReport
+        load_report: &mut LoadReport,
     ) -> Result<(), MeshError> {
         let region_start = mesh.num_triangles();
         for _ in 0..*number_of_tris {
-            if let Some(triangle) = Self::weld_triangle(mesh, grid, raw, tolerance, next_point, load_report) {
+            if let Some(triangle) =
+                Self::weld_triangle(mesh, grid, raw, tolerance, next_point, load_report)
+            {
                 mesh.add_triangle(triangle)?;
             }
         }
@@ -160,7 +166,11 @@ impl Welder {
         Ok(())
     }
 
-    pub fn weld(raw: &RawStl, tolerance: f64, load_report: &mut LoadReport) -> Result<SurfaceMesh, MeshError> {
+    pub fn weld(
+        raw: &RawStl,
+        tolerance: f64,
+        load_report: &mut LoadReport,
+    ) -> Result<SurfaceMesh, MeshError> {
         Self::validate_inputs(raw, tolerance)?;
 
         let mut mesh = SurfaceMesh::new();
@@ -176,7 +186,7 @@ impl Welder {
                 number_of_tris,
                 name,
                 &mut next_point,
-                load_report
+                load_report,
             )?;
         }
 
@@ -222,7 +232,7 @@ mod tests {
                 Point::new(0.0, 0.0, 1.0),
             ],
         );
-        let mut load_report = LoadReport::new(); 
+        let mut load_report = LoadReport::new();
         match Welder::weld(&raw, 1e-6, &mut load_report) {
             Err(MeshError::ParseError(msg)) => assert!(msg.contains("Inconsistencia")),
             _ => assert!(false),
@@ -267,7 +277,7 @@ mod tests {
 
         let mut load_report = LoadReport::new();
         let raw = create_raw_stl(vec![("main".to_string(), 2)], points);
-        let mesh = Welder::weld(&raw, tol,&mut load_report)?;
+        let mesh = Welder::weld(&raw, tol, &mut load_report)?;
 
         assert_eq!(mesh.vertices.len(), 5);
         Ok(())
@@ -294,38 +304,37 @@ mod tests {
         assert_eq!(mesh.regions[0].tris.len(), 1);
     }
 
-
     fn two_triangles_sharing_an_edge(shared_x: f64) -> RawStl {
         let points = vec![
-                Point::new(0.0, 0.0, 0.0),
-                Point::new(1.0, 0.0, 0.0),
-                Point::new(0.0, 1.0, 0.0),
-                Point::new(shared_x, 0.0, 0.0),
-                Point::new(1.0, 1.0, 0.0),
-                Point::new(0.0, 1.0, 0.0),
-            ];
+            Point::new(0.0, 0.0, 0.0),
+            Point::new(1.0, 0.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+            Point::new(shared_x, 0.0, 0.0),
+            Point::new(1.0, 1.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+        ];
         let regions = vec![("region0".to_string(), 2)];
         create_raw_stl(regions, points)
     }
 
-        #[test]
+    #[test]
     fn test_exact_matches_are_not_counted_as_tolerance_welds() -> Result<(), MeshError> {
         let raw = two_triangles_sharing_an_edge(1.0);
         let mut report = LoadReport::new();
         let mesh = Welder::weld(&raw, 1e-6, &mut report)?;
- 
+
         assert_eq!(mesh.vertices.len(), 4);
         assert_eq!(report.welded_with_tolerance(), 0);
         assert_eq!(report.degenerate_removed(), 0);
         Ok(())
     }
 
-        #[test]
+    #[test]
     fn test_point_within_tolerance_is_counted_once() -> Result<(), MeshError> {
         let raw = two_triangles_sharing_an_edge(1.0 + 1e-9);
         let mut report = LoadReport::new();
         let mesh = Welder::weld(&raw, 1e-6, &mut report)?;
- 
+
         assert_eq!(mesh.vertices.len(), 4);
         assert_eq!(report.welded_with_tolerance(), 1);
         Ok(())
@@ -336,13 +345,13 @@ mod tests {
         let raw = two_triangles_sharing_an_edge(1.0 + 1e-3);
         let mut report = LoadReport::new();
         let mesh = Welder::weld(&raw, 1e-6, &mut report)?;
- 
+
         assert_eq!(mesh.vertices.len(), 5);
         assert_eq!(report.welded_with_tolerance(), 0);
         Ok(())
     }
 
-        #[test]
+    #[test]
     fn test_degenerate_triangle_with_identical_points_is_counted() -> Result<(), MeshError> {
         let raw = create_raw_stl(
             vec![("region0".to_string(), 1)],
@@ -354,7 +363,7 @@ mod tests {
         );
         let mut report = LoadReport::new();
         let mesh = Welder::weld(&raw, 1e-6, &mut report)?;
- 
+
         assert_eq!(mesh.num_triangles(), 0);
         assert_eq!(report.degenerate_removed(), 1);
         assert_eq!(report.welded_with_tolerance(), 0);
@@ -374,7 +383,7 @@ mod tests {
         );
         let mut report = LoadReport::new();
         let mesh = Welder::weld(&raw, 1e-6, &mut report)?;
- 
+
         assert_eq!(mesh.num_triangles(), 0);
         assert_eq!(report.degenerate_removed(), 1);
         assert_eq!(report.welded_with_tolerance(), 1);
@@ -385,7 +394,7 @@ mod tests {
     fn test_report_is_untouched_when_validation_fails() {
         let raw = two_triangles_sharing_an_edge(1.0);
         let mut report = LoadReport::new();
- 
+
         assert!(Welder::weld(&raw, 0.0, &mut report).is_err());
         assert_eq!(report, LoadReport::new());
     }

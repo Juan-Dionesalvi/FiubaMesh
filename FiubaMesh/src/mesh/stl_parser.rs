@@ -1,5 +1,7 @@
-use crate::mesh::{LoadReport, MeshError, OrientationCorrector, Point, RawStl, SurfaceMesh, Topology, Welder};
-use std::fs::{File};
+use crate::mesh::{
+    LoadReport, MeshError, OrientationCorrector, Point, RawStl, SurfaceMesh, Topology, Welder,
+};
+use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
@@ -8,7 +10,6 @@ use std::path::Path;
 pub struct StlParser;
 
 impl StlParser {
-    
     /// Strips the leading keyword from the line if present, returning the remainder.
     fn strip_keyword<'a>(line: &'a str, key_word: &str) -> Option<&'a str> {
         let head = line.get(..key_word.len())?;
@@ -20,7 +21,6 @@ impl StlParser {
             } else {
                 None
             }
-
         } else {
             None
         }
@@ -51,7 +51,7 @@ impl StlParser {
         *start_triangle = raw.points.len() / 3;
     }
 
-    /// Handles the end of an STL region 
+    /// Handles the end of an STL region
     /// stores the region in 'RawStl'
     fn read_region_end(
         raw: &mut RawStl,
@@ -162,7 +162,7 @@ impl StlParser {
             let p1 = Self::parse_point_from_slice(&tri_buffer, 12)?;
             let p2 = Self::parse_point_from_slice(&tri_buffer, 24)?;
             let p3 = Self::parse_point_from_slice(&tri_buffer, 36)?;
-        
+
             raw.points.push(p1);
             raw.points.push(p2);
             raw.points.push(p3);
@@ -176,13 +176,13 @@ impl StlParser {
     /// and parses it into a 'RawStl'.
     fn read_raw_from_reader<R: Read + Seek>(reader: &mut R) -> Result<RawStl, MeshError> {
         let total_file_len = reader.seek(SeekFrom::End(0))?;
-        
+
         if total_file_len >= 84 {
             reader.seek(SeekFrom::Start(0))?;
 
-            let mut header:[u8; 80] = [0; 80];
+            let mut header: [u8; 80] = [0; 80];
             reader.read_exact(&mut header)?;
-        
+
             let mut tri_count: [u8; 4] = [0; 4];
             reader.read_exact(&mut tri_count)?;
 
@@ -206,20 +206,22 @@ impl StlParser {
         Self::read_raw_from_reader(&mut file)
     }
 
-    pub fn load_stl(path: &Path, tolerance: Option<f64>) -> Result<(SurfaceMesh, Topology, LoadReport), MeshError> {
-        let raw = Self::read_raw(path)?; 
+    pub fn load_stl(
+        path: &Path,
+        tolerance: Option<f64>,
+    ) -> Result<(SurfaceMesh, Topology, LoadReport), MeshError> {
+        let raw = Self::read_raw(path)?;
         let mut load_report = LoadReport::new();
         let mut mesh;
         match tolerance {
-            Some(val) =>  { mesh = Welder::weld(&raw, val, &mut load_report)? },
-            None => { mesh = Welder::weld(&raw, raw.default_tolerance(), &mut load_report)? },
+            Some(val) => mesh = Welder::weld(&raw, val, &mut load_report)?,
+            None => mesh = Welder::weld(&raw, raw.default_tolerance(), &mut load_report)?,
         };
         let topology = Topology::new(&mesh);
         OrientationCorrector::correct_orientation(&mut mesh, &topology, &mut load_report);
         Ok((mesh, topology, load_report))
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -228,8 +230,14 @@ mod tests {
 
     #[test]
     fn test_strip_keyword_ignores_case_and_returns_the_rest() {
-        assert_eq!(StlParser::strip_keyword("vertex 1 2 3", "vertex"), Some(" 1 2 3"));
-        assert_eq!(StlParser::strip_keyword("VERTEX 1 2 3", "vertex"), Some(" 1 2 3"));
+        assert_eq!(
+            StlParser::strip_keyword("vertex 1 2 3", "vertex"),
+            Some(" 1 2 3")
+        );
+        assert_eq!(
+            StlParser::strip_keyword("VERTEX 1 2 3", "vertex"),
+            Some(" 1 2 3")
+        );
         assert_eq!(StlParser::strip_keyword("solid", "solid"), Some(""));
     }
 
@@ -392,8 +400,8 @@ mod tests {
     fn create_binary_stl_bytes(triangles: &[[Point; 3]]) -> Vec<u8> {
         let mut bytes = vec![0u8; 80];
         let num_tris = triangles.len() as u32;
-        bytes.extend_from_slice(&num_tris.to_le_bytes()); 
-        
+        bytes.extend_from_slice(&num_tris.to_le_bytes());
+
         for tri in triangles {
             bytes.extend_from_slice(&0.0f32.to_le_bytes());
             bytes.extend_from_slice(&0.0f32.to_le_bytes());
@@ -408,7 +416,7 @@ mod tests {
             bytes.extend_from_slice(&0u16.to_le_bytes());
         }
 
-        bytes 
+        bytes
     }
 
     #[test]
@@ -451,7 +459,7 @@ mod tests {
         ];
 
         let binary_bytes = create_binary_stl_bytes(&tris);
-        let mut reader= Cursor::new(binary_bytes);
+        let mut reader = Cursor::new(binary_bytes);
 
         let raw = StlParser::read_raw_from_reader(&mut reader)?;
 

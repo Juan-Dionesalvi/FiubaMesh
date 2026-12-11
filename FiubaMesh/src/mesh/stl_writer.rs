@@ -1,13 +1,12 @@
-use crate::mesh::{MeshError, Region, SurfaceMesh, Point};
+use crate::mesh::{MeshError, Point, Region, SurfaceMesh};
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 pub struct StlWriter;
 
 impl StlWriter {
-
-     /// retuns the normal of the triangle calculated following the right-hand rule
-    fn get_triangle_normal_vector(v0: Point, v1: Point, v2: Point,) -> Point {
+    /// retuns the normal of the triangle calculated following the right-hand rule
+    fn get_triangle_normal_vector(v0: Point, v1: Point, v2: Point) -> Point {
         let v_01 = v1 - v0;
         let v_02 = v2 - v0;
 
@@ -15,15 +14,23 @@ impl StlWriter {
     }
 
     /// Formats and writes a single triangle
-    fn write_stl_triangle<W: Write>(mesh: &SurfaceMesh, triangle_idx: u32, writer: &mut W) -> Result<(), MeshError> {
+    fn write_stl_triangle<W: Write>(
+        mesh: &SurfaceMesh,
+        triangle_idx: u32,
+        writer: &mut W,
+    ) -> Result<(), MeshError> {
         let triangle = mesh.triangles[triangle_idx as usize];
         let v0 = mesh.vertices[triangle[0] as usize];
         let v1 = mesh.vertices[triangle[1] as usize];
         let v2 = mesh.vertices[triangle[2] as usize];
 
-        let triangle_normal = Self::get_triangle_normal_vector(v0, v1, v2);  
+        let triangle_normal = Self::get_triangle_normal_vector(v0, v1, v2);
 
-        writeln!(writer, " facet normal {} {} {}", triangle_normal.x, triangle_normal.y, triangle_normal.z)?;
+        writeln!(
+            writer,
+            " facet normal {} {} {}",
+            triangle_normal.x, triangle_normal.y, triangle_normal.z
+        )?;
         writeln!(writer, "  outer loop")?;
         writeln!(writer, "   vertex {} {} {}", v0.x, v0.y, v0.z)?;
         writeln!(writer, "   vertex {} {} {}", v1.x, v1.y, v1.z)?;
@@ -35,7 +42,11 @@ impl StlWriter {
     }
 
     /// Writes a mesh region
-    fn write_stl_region<W: Write>(mesh: &SurfaceMesh, region: &Region, writer: &mut W) -> Result<(), MeshError> {
+    fn write_stl_region<W: Write>(
+        mesh: &SurfaceMesh,
+        region: &Region,
+        writer: &mut W,
+    ) -> Result<(), MeshError> {
         writeln!(writer, "solid {}", region.name)?;
 
         for triangle_idx in region.tris.clone() {
@@ -66,7 +77,7 @@ impl StlWriter {
 #[cfg(test)]
 mod test {
     use super::*;
-    
+
     fn unit_cube_data() -> SurfaceMesh {
         let vertices = vec![
             Point::new(0.0, 0.0, 0.0), // 0
@@ -80,12 +91,18 @@ mod test {
         ];
 
         let triangles = vec![
-            [0, 2, 1], [0, 3, 2], // (z = 0)
-            [4, 5, 6], [4, 6, 7], // (z = 1)
-            [0, 1, 5], [0, 5, 4], // (y = 0)
-            [3, 7, 6], [3, 6, 2], // (y = 1)
-            [0, 4, 7], [0, 7, 3], // (x = 0)
-            [1, 2, 6], [1, 6, 5], // (x = 1)
+            [0, 2, 1],
+            [0, 3, 2], // (z = 0)
+            [4, 5, 6],
+            [4, 6, 7], // (z = 1)
+            [0, 1, 5],
+            [0, 5, 4], // (y = 0)
+            [3, 7, 6],
+            [3, 6, 2], // (y = 1)
+            [0, 4, 7],
+            [0, 7, 3], // (x = 0)
+            [1, 2, 6],
+            [1, 6, 5], // (x = 1)
         ];
         let mut mesh = SurfaceMesh::new();
 
@@ -102,25 +119,28 @@ mod test {
 
     fn single_triangle_surface() -> SurfaceMesh {
         let mut mesh = SurfaceMesh::new();
-        mesh.add_vertex(Point::new(0.0,0.0,0.0));
-        mesh.add_vertex(Point::new(1.0,0.0,0.0));
-        mesh.add_vertex(Point::new(0.0,1.0,0.0));
-        mesh.add_triangle([0,1,2]).expect("Error producido agregando un triangulo");
+        mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
+        mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
+        mesh.add_triangle([0, 1, 2])
+            .expect("Error producido agregando un triangulo");
         mesh
     }
 
     fn two_triangles_surface() -> SurfaceMesh {
         let mut mesh = SurfaceMesh::new();
-        mesh.add_vertex(Point::new(0.0,0.0,0.0));
-        mesh.add_vertex(Point::new(1.0,0.0,0.0));
-        mesh.add_vertex(Point::new(0.0,1.0,0.0));
-        mesh.add_vertex(Point::new(1.0,1.0,0.0));
-        mesh.add_triangle([0,1,2]).expect("Error producido agregando un triangulo");
-        mesh.add_triangle([1,2,3]).expect("Error producido agregando un triangulo");
+        mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
+        mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
+        mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
+        mesh.add_vertex(Point::new(1.0, 1.0, 0.0));
+        mesh.add_triangle([0, 1, 2])
+            .expect("Error producido agregando un triangulo");
+        mesh.add_triangle([1, 2, 3])
+            .expect("Error producido agregando un triangulo");
         mesh
     }
 
-    #[test] 
+    #[test]
     fn test_write_single_triangle_region_correctly() {
         let mut mesh = single_triangle_surface();
         let region = Region::new(&String::from("region1"), 0, 1);
@@ -145,7 +165,7 @@ mod test {
     }
 
     #[test]
-    fn test_write_multiple_triangles_region_correctly(){
+    fn test_write_multiple_triangles_region_correctly() {
         let mut mesh = two_triangles_surface();
         let region = Region::new(&String::from("region1"), 0, 2);
         mesh.add_region(region);
@@ -178,10 +198,23 @@ mod test {
     #[test]
     fn test_write_triangle_with_precise_vertices_correctly() {
         let mut mesh = SurfaceMesh::new();
-        mesh.add_vertex(Point::new(0.028444446623325348, 0.021498428657650948, -0.0002600154257379472));
-        mesh.add_vertex(Point::new(0.028444446623325348, 0.02149960771203041, -0.00012984866043552756));
-        mesh.add_vertex(Point::new(0.029222222045063972, 0.02149960771203041, -0.00012984866043552756));
-        mesh.add_triangle([0,1,2]).expect("Error producido agregando un triangulo");
+        mesh.add_vertex(Point::new(
+            0.028444446623325348,
+            0.021498428657650948,
+            -0.0002600154257379472,
+        ));
+        mesh.add_vertex(Point::new(
+            0.028444446623325348,
+            0.02149960771203041,
+            -0.00012984866043552756,
+        ));
+        mesh.add_vertex(Point::new(
+            0.029222222045063972,
+            0.02149960771203041,
+            -0.00012984866043552756,
+        ));
+        mesh.add_triangle([0, 1, 2])
+            .expect("Error producido agregando un triangulo");
         let region = Region::new(&String::from("region1"), 0, 1);
         mesh.add_region(region);
 
@@ -191,10 +224,19 @@ mod test {
 
         let text = String::from_utf8(buffer).expect("El texto escrito debe ser UTF-8");
         let lines: Vec<&str> = text.lines().collect();
-        
-        assert_eq!(lines[3], "   vertex 0.028444446623325348 0.021498428657650948 -0.0002600154257379472");
-        assert_eq!(lines[4], "   vertex 0.028444446623325348 0.02149960771203041 -0.00012984866043552756");
-        assert_eq!(lines[5], "   vertex 0.029222222045063972 0.02149960771203041 -0.00012984866043552756");
+
+        assert_eq!(
+            lines[3],
+            "   vertex 0.028444446623325348 0.021498428657650948 -0.0002600154257379472"
+        );
+        assert_eq!(
+            lines[4],
+            "   vertex 0.028444446623325348 0.02149960771203041 -0.00012984866043552756"
+        );
+        assert_eq!(
+            lines[5],
+            "   vertex 0.029222222045063972 0.02149960771203041 -0.00012984866043552756"
+        );
     }
 
     #[test]
@@ -212,37 +254,35 @@ mod test {
         let text = String::from_utf8(buffer).expect("El texto escrito debe ser UTF-8");
         let lines: Vec<&str> = text.lines().collect();
 
-        assert_eq!(lines[0],"solid region1");
-        assert_eq!(lines[8],"endsolid region1");
-        assert_eq!(lines[9],"solid region2");
-        assert_eq!(lines[17],"endsolid region2");
+        assert_eq!(lines[0], "solid region1");
+        assert_eq!(lines[8], "endsolid region1");
+        assert_eq!(lines[9], "solid region2");
+        assert_eq!(lines[17], "endsolid region2");
     }
 
     #[test]
     fn test_write_unit_cube_correctly() {
         let mesh = unit_cube_data();
-        
+
         let mut buffer: Vec<u8> = Vec::new();
         let result = StlWriter::write_stl_ascii(&mesh, &mut buffer);
         assert!(result.is_ok());
 
         let text = String::from_utf8(buffer).expect("El texto escrito debe ser UTF-8");
         let lines: Vec<&str> = text.lines().collect();
-        
+
         assert_eq!(lines.len(), 44);
         assert_eq!(lines[0], "solid cubo");
         assert_eq!(lines[43], "endsolid cubo");
 
         for i in (1..43).step_by(7) {
             assert!(lines[i].starts_with(" facet normal"));
-            assert!(lines[i+1].starts_with("  outer loop"));
-            assert!(lines[i+2].starts_with("   vertex"));
-            assert!(lines[i+3].starts_with("   vertex"));
-            assert!(lines[i+4].starts_with("   vertex"));
-            assert!(lines[i+5].starts_with("  endloop"));
-            assert!(lines[i+6].starts_with(" endfacet"));
+            assert!(lines[i + 1].starts_with("  outer loop"));
+            assert!(lines[i + 2].starts_with("   vertex"));
+            assert!(lines[i + 3].starts_with("   vertex"));
+            assert!(lines[i + 4].starts_with("   vertex"));
+            assert!(lines[i + 5].starts_with("  endloop"));
+            assert!(lines[i + 6].starts_with(" endfacet"));
         }
     }
-
-
 }

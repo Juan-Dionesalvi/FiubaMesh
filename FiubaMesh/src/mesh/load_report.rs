@@ -33,23 +33,22 @@ impl LoadReport {
     pub fn welded_with_tolerance(&self) -> usize {
         self.welded_with_tolerance
     }
-
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
- 
+
     #[test]
     fn test_new_report_is_empty() {
         let report = LoadReport::new();
- 
+
         assert_eq!(report.degenerate_removed(), 0);
         assert!(!report.orientation_fixed());
         assert_eq!(report.welded_with_tolerance(), 0);
     }
 
-        #[test]
+    #[test]
     fn test_new_is_the_same_as_default() {
         assert_eq!(LoadReport::new(), LoadReport::default());
     }
@@ -60,7 +59,7 @@ mod tests {
         report.record_welded_vertex();
         report.record_welded_vertex();
         report.record_welded_vertex();
- 
+
         assert_eq!(report.welded_with_tolerance(), 3);
     }
 
@@ -69,7 +68,7 @@ mod tests {
         let mut report = LoadReport::new();
         report.record_degenerate_triangle();
         report.record_degenerate_triangle();
- 
+
         assert_eq!(report.degenerate_removed(), 2);
     }
 
@@ -78,7 +77,7 @@ mod tests {
         let mut report = LoadReport::new();
         report.record_orientation_fix();
         assert!(report.orientation_fixed());
- 
+
         report.record_orientation_fix();
         assert!(report.orientation_fixed());
     }
@@ -87,7 +86,7 @@ mod tests {
     fn test_counters_are_independent() {
         let mut report = LoadReport::new();
         report.record_degenerate_triangle();
- 
+
         assert_eq!(report.degenerate_removed(), 1);
         assert_eq!(report.welded_with_tolerance(), 0);
         assert!(!report.orientation_fixed());

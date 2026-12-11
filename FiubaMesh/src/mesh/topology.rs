@@ -46,11 +46,9 @@ impl Topology {
         let mut tria2 = mesh.triangles[*tri2];
         tria1.sort();
         tria2.sort();
-        if tria1[0] == tria2[0]
-            && tria1[1] == tria2[1]
-                && tria1[2] == tria2[2] {
-                    return false;
-                }
+        if tria1[0] == tria2[0] && tria1[1] == tria2[1] && tria1[2] == tria2[2] {
+            return false;
+        }
         true
     }
 
@@ -65,7 +63,7 @@ impl Topology {
         for (_, tri_refs) in edge_map {
             for tri in tri_refs.iter() {
                 for another_tri in tri_refs.iter() {
-                    if tri != another_tri && Self::tris_are_diferent(tri, another_tri, mesh){
+                    if tri != another_tri && Self::tris_are_diferent(tri, another_tri, mesh) {
                         neighbors[*tri].push(*another_tri as u32);
                     }
                 }

@@ -1,5 +1,3 @@
-use crate::gui::app::ViewState::Configuration;
-use crate::gui::app::ViewState::SetupWorkspace;
 use crate::gui::gui_listener::GuiListener;
 use crate::kernel::generic_error::GenericError;
 use crate::kernel::kernel::KernelState;
@@ -16,7 +14,6 @@ use eframe::egui;
 use super::advanced_settings::AdvancedSettings;
 use super::parameters::{ParamMode, Parameters};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 pub enum StatusMessage {
     None,
@@ -34,12 +31,6 @@ impl StatusMessage {
     }
 }
 
-
-pub(super) enum ViewState {
-    Configuration,
-    SetupWorkspace,
-    FinishedMeshing,
-}
 
 // Data of the whole window. The views in vistas.rs read it and the methods below change it
 pub struct MyApp {
@@ -68,7 +59,7 @@ pub struct MyApp {
 
     pub(super) show_confirmation_popup: bool,
 
-    pub(super) current_view: ViewState,
+    pub(super) is_in_setup: bool,
     
     pub(super) stl_loaded: bool,
 }
@@ -82,10 +73,10 @@ impl MyApp {
         
         let is_case_ready = Self::case_generated(&current_case_directory);
         
-        let mut initial_view = Configuration;
+        let mut is_in_setup = true;
 
-        if !configuration.workspace_directory.is_some() {
-            initial_view = SetupWorkspace;
+        if configuration.workspace_directory.is_some() {
+            is_in_setup = false;
         }
         
         let (sender, receiver) = mpsc::channel();
@@ -113,7 +104,7 @@ impl MyApp {
             show_advanced: false,
             advanced: configuration.get_advanced_settings(),
             show_confirmation_popup: false,
-            current_view: initial_view,
+            is_in_setup,
             stl_loaded: false,
         }
     }
@@ -121,6 +112,8 @@ impl MyApp {
     // Returns true if a case was already generated in case_directory
     pub(super) fn case_generated(case_directory: &Path) -> bool {
         Path::new(case_directory).join("system").exists()
+        && Path::new(case_directory).join("constant").exists()
+        
     }
     
     
@@ -197,7 +190,7 @@ impl MyApp {
                 self.stl_loaded = true;    
             }
             Message::MeshingSuccess => {
-                self.current_view = ViewState::FinishedMeshing;
+                self.set_status(StatusMessage::Success("El mallado finalizó con éxito".to_string()));
             }
             Message::MeshingQueueSuccess => {
                 self.set_status(StatusMessage::Success("Mallado en cola finalizado con éxito".to_string()));
@@ -404,10 +397,12 @@ impl eframe::App for MyApp {
             ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .show(ui, |ui| match self.current_view {
-                    ViewState::Configuration => self.configuration_view(ui),
-                    ViewState::SetupWorkspace => self.setup_workspace_view(ui),
-                    ViewState::FinishedMeshing => self.save_view(ui),
+                .show(ui, |ui| {
+                    if self.is_in_setup {
+                        self.setup_workspace_view(ui)
+                    } else {
+                        self.configuration_view(ui)
+                    }
                 });
         });
 

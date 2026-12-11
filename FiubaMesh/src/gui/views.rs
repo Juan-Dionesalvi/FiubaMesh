@@ -1,4 +1,4 @@
-use crate::gui::app::ViewState;
+use std::path::PathBuf;
 use std::path::{Path};
 use std::os::unix::ffi::OsStrExt;
 use std::fs;
@@ -8,7 +8,7 @@ use crate::kernel::kernel::KernelState;
 
 use super::app::{MyApp, StatusMessage};
 use super::parameters::ParamMode;
-use super::widgets::{self, Action};
+use super::widgets::{self};
 
 const COLOR_BUSY: Color32 = Color32::LIGHT_BLUE;
 const TOAST_INFO: Color32 = Color32::from_rgb(70, 80, 95);
@@ -21,6 +21,7 @@ impl MyApp {
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {
         let is_meshing = self.is_meshing();
         let is_processing = self.is_processing();
+        let is_case_ready = Self::case_generated(&self.current_case_directory);
 
         widgets::title(ui, &mut self.show_debug, &mut self.show_advanced);
         
@@ -45,29 +46,43 @@ impl MyApp {
             widgets::case_directory_selector(ui, self);
             ui.add_space(20.0);
 
-            match widgets::buttons_action(
-                ui, 
-                self.stl_loaded, 
-                Self::case_generated(&self.current_case_directory),
-                is_processing) 
-            {
-                Some(Action::Generate) => {
-                    if self.has_case_files() {
+            ui.horizontal(|ui| {
+                if widgets::is_case_generation_button_pressed(ui, is_processing, self.stl_loaded) {
+                    if self.has_to_show_confirmation_popup() {
                         return;
                     }
+                    
                     self.generate_case();
-                },
-                Some(Action::Mesh) => self.start_meshing_in_current_case_directory(),
-                Some(Action::OpenParaview) => self.open_paraview(),
-                None => {}
-            }
-
-            ui.horizontal(|ui| {
-                if let Some(folder) = widgets::batch_button(ui, !self.is_processing()) {
-                    self.start_batch_meshing(folder);
                 }
                 
-                widgets::go_to_base_directory(ui, self);
+                if widgets::is_mesh_button_pressed(ui, is_processing, is_case_ready) {
+                    self.start_meshing_in_current_case_directory();
+                }
+                
+                if let Some(folder) = widgets::is_batch_button_pressed(ui, !self.is_processing()) {
+                    self.start_batch_meshing(folder);
+                }
+            });
+
+            ui.horizontal(|ui| {
+                
+                if widgets::is_base_directory_button_pressed(ui, self.is_in_base_directory()) {
+                    self.try_to_update_current_case_directory(self.configuration.get_workspace_directory().join("case_openfoam"));
+                }
+                
+                if let Some(folder) = widgets::is_save_as_button_pressed(
+                                        ui, 
+                                        self.configuration.get_workspace_directory(), 
+                                        self.get_current_case_directory_name(),
+                                        is_processing,
+                                        is_case_ready) 
+                {
+                    self.save_case_as(folder);
+                }
+                
+                if widgets::is_paraview_button_pressed(ui) {
+                    self.open_paraview();
+                }
             });
             
         });
@@ -75,7 +90,25 @@ impl MyApp {
         self.status_bar(ui);   
     }
 
-    fn has_case_files(&mut self) -> bool {
+    fn get_current_case_directory_name(&mut self) -> String {
+        match self.current_case_directory.file_name().and_then(|name| name.to_str()) {
+            Some(name) => name.to_string(),
+            None => "case_openfoam".to_string(),
+        }
+    }
+
+    fn save_case_as(&mut self, new_path: PathBuf) {
+        match fs::rename(&self.current_case_directory, &new_path) {
+            Ok(_) => {
+                self.set_status(StatusMessage::Success("Caso guardado con éxito.".to_string()));
+            }
+            Err(error) => {
+                self.set_status(StatusMessage::Error(format!("Error: No fue posible guardar el caso: {error}")));
+            }
+        }
+    }
+
+    fn has_to_show_confirmation_popup(&mut self) -> bool {
         if self.current_case_directory.join("system").is_dir() ||
             self.current_case_directory.join("constant").is_dir() 
         {
@@ -134,41 +167,6 @@ impl MyApp {
                     
                 },
             );
-        });
-    }
-
-    pub(super) fn save_view(&mut self, ui: &mut egui::Ui) {
-        ui.vertical_centered(|ui| {
-            ui.heading("El Mallado Finalizó Exitosamente");
-            ui.add_space(10.0);
-            ui.label("¿Deseas renombrar y/o mover la carpeta de caso?");
-            let button_width = 260.0;
-            ui.horizontal(|ui| {
-                let space = (ui.available_width() - button_width).max(0.0) / 2.0;
-                ui.add_space(space);
-
-                if ui.button("📂 Reonombrar y/o Mover").clicked() {
-                    if let Some(new_path) = rfd::FileDialog::new()
-                        .set_title("Renombrar y/o Mover Carpeta de Caso")
-                        .set_file_name("case_openfoam")
-                        .save_file()
-                    {
-                        match fs::rename(&self.current_case_directory, &new_path) {
-                            Ok(_) => {
-                                self.set_status(StatusMessage::Success("Caso guardado con éxito.".to_string()));
-                            }
-                            Err(error) => {
-                                self.set_status(StatusMessage::Error(format!("Error: No fue posible guardar el caso: {error}")));
-                            }
-                        }
-                        self.current_view = ViewState::Configuration;
-                    }
-                }
-
-                if ui.button("No, volver").clicked() {
-                    self.current_view = ViewState::Configuration;
-                }
-            }); 
         });
     }
 
@@ -319,8 +317,6 @@ impl MyApp {
             
             widgets::continue_button(ui, self);
         });
-        
-        self.status_bar(ui);
     }
 
     fn is_meshing(&self) -> bool {

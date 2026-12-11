@@ -458,7 +458,7 @@ impl Kernel {
         CaseReportWriter::write_to_case_dir(logs_directory.as_path(), snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
 
         let mut buffer: Vec<u8> = Vec::new();
-        CaseReportWriter::report_content(&mut buffer, snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
+        CaseReportWriter::report_content(case_directory, &mut buffer, snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
 
         match String::from_utf8(buffer) {
             Ok(string) => self.notify(Message::Log(string)),
@@ -535,6 +535,7 @@ impl Kernel {
                 Err(error) => {
                     let msg = format!("No se pudo obtener el tipo de {:?}: {}", entry_path, error);
                     self.notify(Message::Error(GenericError::IOError(msg)));
+                    self.notify(Message::Log(format!("No se pudo mallar el caso: {:?}", entry_path)));
                     continue;
                 }
             };
@@ -550,6 +551,7 @@ impl Kernel {
                     failed += 1;
                     let msg = format!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
                     self.notify(Message::Error(GenericError::CommandFailure(msg)));
+                    self.notify(Message::Log(format!("No se pudo mallar el caso: {:?}", entry_path)));
                 }
             }
         }

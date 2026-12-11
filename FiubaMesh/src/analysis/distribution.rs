@@ -8,14 +8,14 @@ pub struct Distribution {
 impl Distribution {
     // Creates a distribution out of the given data
     // Fails if all data is corrupted
-    pub fn new(raw_data: Vec<f64>) -> Result<Distribution, AnalysisError> { 
+    pub fn new(raw_data: Vec<f64>) -> Result<Distribution, AnalysisError> {
         let mut data: Vec<f64> = Vec::new();
         for x in raw_data {
             if x.is_finite() {
                 data.push(x);
             }
         }
-        
+
         if data.is_empty() {
             return Err(AnalysisError::NoFiniteData);
         }
@@ -23,8 +23,8 @@ impl Distribution {
         data.sort_by(|a, b| a.total_cmp(b));
 
         let metrics = Distribution::get_metrics(data);
-        
-        Ok(Distribution { metrics }) 
+
+        Ok(Distribution { metrics })
     }
 
     // data must be sorted in ascending order and must not contain `NaN`
@@ -50,7 +50,7 @@ impl Distribution {
         if q > 100 {
             return Err(AnalysisError::InvalidQuantile { q });
         }
-        
+
         Ok(self.metrics[q * (self.metrics.len() - 1) / 100])
     }
 }
@@ -60,28 +60,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_distribution_calculates_quantile_q_properly () {
+    fn test_distribution_calculates_quantile_q_properly() {
         match Distribution::new(vec![2.0, -1.0, -1.0, 4.0, 3.0]) {
             Ok(dist) => assert!(dist.quantile(80) == Ok(3.0)),
-            Err(_) => panic!("Error while instancing the distribution")
+            Err(_) => panic!("Error while instancing the distribution"),
         };
     }
 
     #[test]
     fn test_cannot_create_a_distribution_out_of_a_vec_without_data() {
-        assert_eq!(Distribution::new(Vec::new()), Err(AnalysisError::NoFiniteData));
+        assert_eq!(
+            Distribution::new(Vec::new()),
+            Err(AnalysisError::NoFiniteData)
+        );
     }
 
     #[test]
     fn test_cannot_create_a_distribution_out_of_a_vec_with_no_finite_data() {
-        assert_eq!(Distribution::new(vec![f64::NAN]), Err(AnalysisError::NoFiniteData));
+        assert_eq!(
+            Distribution::new(vec![f64::NAN]),
+            Err(AnalysisError::NoFiniteData)
+        );
     }
 
     #[test]
     fn test_invalid_quantile_q_fails() {
         match Distribution::new(vec![0.0]) {
-            Ok(dist) => assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantile { q: 101 })),
-            Err(_) => panic!("Error while instancing the distribution")
+            Ok(dist) => assert_eq!(
+                dist.quantile(101),
+                Err(AnalysisError::InvalidQuantile { q: 101 })
+            ),
+            Err(_) => panic!("Error while instancing the distribution"),
         };
     }
 
@@ -91,14 +100,14 @@ mod tests {
         for i in 0..10000 {
             v.push(i as f64);
         }
-        
+
         match Distribution::new(v) {
             Ok(dist) => {
                 assert!(dist.quantile(10) == Ok(999.0));
                 assert!(dist.quantile(25) == Ok(2499.0));
                 assert!(dist.quantile(70) == Ok(6999.0));
-            },
-            Err(_) => panic!("Error while instancing the distribution")
+            }
+            Err(_) => panic!("Error while instancing the distribution"),
         };
     }
 }

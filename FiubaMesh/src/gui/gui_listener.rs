@@ -1,5 +1,5 @@
+use crate::core::{kernel::Message, kernel_listener::KernelListener};
 use std::sync::mpsc;
-use crate::core::{kernel::{Message}, kernel_listener::KernelListener};
 
 pub(super) struct GuiListener {
     sender: mpsc::Sender<Message>,

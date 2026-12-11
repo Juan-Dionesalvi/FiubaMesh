@@ -1,15 +1,14 @@
-use crate::foam_executor::runner::{self, open_paraview};
-use crate::core::kernel_listener::KernelListener;
 use crate::core::generic_error::GenericError;
+use crate::core::kernel_listener::KernelListener;
+use crate::foam_executor::runner::{self, open_paraview};
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[path = "kernel_internals.rs"]
 mod internals;
-use internals::{lock, LoadedStl};
-
+use internals::{LoadedStl, lock};
 
 pub struct Kernel {
     case_directory: Mutex<PathBuf>,
@@ -19,7 +18,7 @@ pub struct Kernel {
     loaded: Mutex<Option<Arc<LoadedStl>>>,
 
     listener: Option<Arc<dyn KernelListener>>,
-    
+
     stop_flag: Arc<AtomicBool>,
     running_pid: Arc<Mutex<Option<u32>>>,
 }
@@ -33,37 +32,37 @@ pub enum KernelState {
 }
 
 pub struct ManualParams {
-    pub initial_layer_thickness: Option<f64>, 
-    pub final_layer_thickness: Option<f64>, 
-    pub n_layers: usize, 
+    pub initial_layer_thickness: Option<f64>,
+    pub final_layer_thickness: Option<f64>,
+    pub n_layers: usize,
     pub expansion_ratio: f64,
 }
 pub struct SemiAutomaticParams {
-    pub initial_layer_thickness: f64, 
+    pub initial_layer_thickness: f64,
     pub reynolds_number: f64,
     pub characteristic_length: f64,
 }
 pub struct AdvancedParams {
     pub tbl_coverage: Option<f64>,
-    pub max_global_cells_given: Option<usize>, 
-    pub n_cpus: usize, 
-    pub high_quality_mesh: bool, 
-    pub min_cells_at_bbox_axis: Option<usize>, 
-    pub base_cell_size: Option<f64>, 
-    pub refined_cell_size: Option<f64>, 
-    pub domain: Option<[[f64; 3]; 2]>    
+    pub max_global_cells_given: Option<usize>,
+    pub n_cpus: usize,
+    pub high_quality_mesh: bool,
+    pub min_cells_at_bbox_axis: Option<usize>,
+    pub base_cell_size: Option<f64>,
+    pub refined_cell_size: Option<f64>,
+    pub domain: Option<[[f64; 3]; 2]>,
 }
 
 // Messages sent from the worker threads to the GUI (handled in MyApp::process_messages)
 #[derive(Debug)]
 pub enum Message {
-    // STL got loaded into the Kernel 
+    // STL got loaded into the Kernel
     // Vec<String> contains a load report turned into strings
     StlLoaded(Vec<String>),
-    
+
     // The case generation ended successfully
     CaseGenerationSuccess,
-     
+
     // OpenFOAM command being run
     Command(String),
 
@@ -72,27 +71,30 @@ pub enum Message {
 
     // Log of the snappyHexMesh result or checkMesh result
     Log(String),
-    
+
     // The meshing in queue process ended successfully
     MeshingQueueSuccess,
-    
+
     // ParaView was found and is being opened
     OpeningParaview,
-    
+
     // The Kernel had a state change
     StateUpdated(KernelState),
 
     // The meshing process got interrupted by user
     Stopped,
-    
+
     // Something failed, with the reason
     Error(GenericError),
 }
 
-
 impl Kernel {
     // return an initialized Kernel
-    pub fn new(case_directory: PathBuf, openfoam_environment: PathBuf, listener: Option<Arc<dyn KernelListener>>) -> Kernel {
+    pub fn new(
+        case_directory: PathBuf,
+        openfoam_environment: PathBuf,
+        listener: Option<Arc<dyn KernelListener>>,
+    ) -> Kernel {
         Kernel {
             case_directory: Mutex::new(case_directory),
             openfoam_environment: Mutex::new(openfoam_environment),
@@ -105,14 +107,18 @@ impl Kernel {
     }
 
     // loads an stl into the Kernel
-    // returns a load report turned into strings 
+    // returns a load report turned into strings
     // fails if the Kernel is busy or the stl could not be loaded
     pub fn load_stl_file(&self, stl_path: PathBuf) -> Result<Vec<String>, GenericError> {
         let _guard = self.begin(KernelState::LoadingStl)?;
 
         match self.load_stl_blocking(&stl_path) {
             Ok((surface_mesh, report, load_report)) => {
-                *lock(&self.loaded) = Some(Arc::new(LoadedStl { stl_path, surface_mesh, report }));
+                *lock(&self.loaded) = Some(Arc::new(LoadedStl {
+                    stl_path,
+                    surface_mesh,
+                    report,
+                }));
 
                 let report_lines = self.load_report_lines(load_report);
                 self.notify(Message::StlLoaded(report_lines.clone()));
@@ -127,7 +133,7 @@ impl Kernel {
     }
 
     // generates the OpenFOAM case in the case directory out of the manual params
-    // fails if the Kernel is busy, if there is no loaded stl, 
+    // fails if the Kernel is busy, if there is no loaded stl,
     // if the current case could not be cleaned, or if the case could not be writen
     pub fn generate_case_manually(
         &self,
@@ -136,10 +142,14 @@ impl Kernel {
     ) -> Result<(), GenericError> {
         let _guard = self.begin(KernelState::GeneratingCase)?;
         let case_directory = lock(&self.case_directory).clone();
-        
+
         let loaded = self.get_loaded_stl()?;
 
-        let params = match self.get_mesher_params_with_manual_inputs(&manual_params, &advanced_params, &loaded) {
+        let params = match self.get_mesher_params_with_manual_inputs(
+            &manual_params,
+            &advanced_params,
+            &loaded,
+        ) {
             Ok(p) => p,
             Err(error) => {
                 self.notify(Message::Error(error.clone()));
@@ -148,7 +158,9 @@ impl Kernel {
         };
 
         if let Err(error) = Self::clean_current_case_directory(case_directory.clone()) {
-            let error = GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}"));
+            let error = GenericError::IOError(format!(
+                "No fue posible limpiar la carpeta de caso: {error}"
+            ));
             self.notify(Message::Error(error.clone()));
             return Err(error);
         }
@@ -168,7 +180,7 @@ impl Kernel {
     }
 
     // generates the OpenFOAM case in the case directory out of the semi automatic params
-    // fails if the Kernel is busy, if there is no loaded stl, 
+    // fails if the Kernel is busy, if there is no loaded stl,
     // if the current case could not be cleaned, or if the case could not be writen
     pub fn generate_case_semi_automatically(
         &self,
@@ -180,7 +192,11 @@ impl Kernel {
 
         let loaded = self.get_loaded_stl()?;
 
-        let params = match self.get_mesher_params_with_semi_automatic_inputs(&semi_automatic_params, &advanced_params, &loaded) {
+        let params = match self.get_mesher_params_with_semi_automatic_inputs(
+            &semi_automatic_params,
+            &advanced_params,
+            &loaded,
+        ) {
             Ok(p) => p,
             Err(error) => {
                 self.notify(Message::Error(error.clone()));
@@ -189,7 +205,9 @@ impl Kernel {
         };
 
         if let Err(error) = Self::clean_current_case_directory(case_directory) {
-            let error = GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}"));
+            let error = GenericError::IOError(format!(
+                "No fue posible limpiar la carpeta de caso: {error}"
+            ));
             self.notify(Message::Error(error.clone()));
             return Err(error);
         }
@@ -236,17 +254,18 @@ impl Kernel {
     pub fn mesh_queue(&self, configurations_dir: &Path) -> Result<(), GenericError> {
         let openfoam_environment = lock(&self.openfoam_environment).clone();
         let _guard = self.begin(KernelState::Meshing)?;
-        
+
         self.stop_flag.store(false, Ordering::SeqCst);
 
-        let (succeeded, failed) = match self.process_directories(configurations_dir, &openfoam_environment) {
-            Ok(counts) => counts,
-            Err(e) => {
-                let error = GenericError::IOError(e.to_string());
-                self.notify(Message::Error(error.clone()));
-                return Err(error);
-            }
-        };
+        let (succeeded, failed) =
+            match self.process_directories(configurations_dir, &openfoam_environment) {
+                Ok(counts) => counts,
+                Err(e) => {
+                    let error = GenericError::IOError(e.to_string());
+                    self.notify(Message::Error(error.clone()));
+                    return Err(error);
+                }
+            };
 
         if self.stop_flag.load(Ordering::SeqCst) {
             self.notify(Message::Stopped);
@@ -279,7 +298,7 @@ impl Kernel {
     // interrupts a launched meshing process
     pub fn stop(&self) {
         self.stop_flag.store(true, Ordering::SeqCst);
-        
+
         if let Some(pid) = *lock(&self.running_pid) {
             let running_pid = Arc::clone(&self.running_pid);
             std::thread::spawn(move || {
@@ -302,7 +321,6 @@ impl Kernel {
         *lock(&self.openfoam_environment) = new_directory;
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -347,7 +365,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn test_kernel_initial_state_is_waiting() {
         let kernel = make_kernel(None);
@@ -378,7 +395,6 @@ mod tests {
         assert!(kernel.stop_flag.load(Ordering::SeqCst));
     }
 
-
     #[test]
     fn test_load_unexistent_stl_returns_error_and_cleans_loaded() {
         let kernel = make_kernel(None);
@@ -392,10 +408,8 @@ mod tests {
     #[test]
     fn test_generate_case_manually_without_loaded_stl_fails() {
         let kernel = make_kernel(None);
-        let result = kernel.generate_case_manually(
-            default_manual_params(),
-            default_advanced_params(),
-        );
+        let result =
+            kernel.generate_case_manually(default_manual_params(), default_advanced_params());
 
         assert!(result.is_err());
         assert_eq!(*lock(&kernel.state), KernelState::Waiting);
@@ -421,7 +435,6 @@ mod tests {
         assert!(matches!(result, Err(GenericError::IOError(_))));
         assert_eq!(*lock(&kernel.state), KernelState::Waiting);
     }
-
 
     #[test]
     fn test_operations_get_rejected_while_kernel_is_busy() {
@@ -453,7 +466,6 @@ mod tests {
         assert_eq!(*lock(&kernel.state), KernelState::Meshing);
     }
 
-
     #[test]
     #[ignore = "Requires OpenFOAM installed and helice.stl file"]
     fn test_integracion_flujo_completo_mallado() {
@@ -466,9 +478,11 @@ mod tests {
 
         let kernel = Kernel::new(case_dir, openfoam_env, None);
         assert!(kernel.load_stl_file(stl_path).is_ok());
-        assert!(kernel
-            .generate_case_manually(default_manual_params(), default_advanced_params())
-            .is_ok());
+        assert!(
+            kernel
+                .generate_case_manually(default_manual_params(), default_advanced_params())
+                .is_ok()
+        );
         assert!(kernel.mesh_case_openfoam().is_ok());
     }
 }

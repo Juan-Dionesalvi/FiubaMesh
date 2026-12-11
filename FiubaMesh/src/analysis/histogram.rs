@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap};
+use std::collections::BTreeMap;
 
 use crate::analysis::analysis_errors::AnalysisError::{self, DifferentSizeParameters, InvalidBin};
 
@@ -16,7 +16,11 @@ impl Histogram {
     // - keys and frequencies have different lengths
     // - bin size is 0
     // - all data is Nan
-    pub fn new(keys: &[usize], frequencies: &[f64], bin: usize) -> Result<Histogram, AnalysisError> {
+    pub fn new(
+        keys: &[usize],
+        frequencies: &[f64],
+        bin: usize,
+    ) -> Result<Histogram, AnalysisError> {
         if keys.len() != frequencies.len() {
             return Err(DifferentSizeParameters);
         } else if bin == 0 {
@@ -37,7 +41,11 @@ impl Histogram {
             return Err(AnalysisError::NoFiniteData);
         }
 
-        Ok(Histogram {metrics, bin, n_nonfinite})
+        Ok(Histogram {
+            metrics,
+            bin,
+            n_nonfinite,
+        })
     }
 
     // Returns the histogram's bin size
@@ -49,18 +57,14 @@ impl Histogram {
     // or 0.0 if no data fell into that bin.
     pub fn get_frequency(&self, key: usize) -> f64 {
         let frequency = self.metrics.get(&(key - key % self.bin));
-        if let Some(v) = frequency {
-            *v
-        } else {
-            0.0
-        }
+        if let Some(v) = frequency { *v } else { 0.0 }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_valid_parameters_result_in_an_initialized_histogram() {
         let res = Histogram::new(&[0, 10, 20], &[1.0, 2.0, 3.0], 10);
@@ -73,26 +77,26 @@ mod tests {
         let res = Histogram::new(&[0, 10, 20], &[1.0, 2.0, 3.0], bin);
         match res {
             Ok(hist) => assert_eq!(hist.get_bin(), bin),
-            Err(_) => panic!("Error while instancing the histrogram")
+            Err(_) => panic!("Error while instancing the histrogram"),
         }
     }
 
     #[test]
-    fn test_repeated_keys_get_stacked(){
+    fn test_repeated_keys_get_stacked() {
         match Histogram::new(&[1, 1, 1], &[0.5, 0.25, 0.25], 1) {
             Ok(hist) => assert_eq!(hist.get_frequency(1), 1.0),
-            Err(_) => panic!("Error while instancing the histrogram")
+            Err(_) => panic!("Error while instancing the histrogram"),
         };
     }
 
     #[test]
-    fn test_frequencies_get_stacked_under_the_same_bin(){
+    fn test_frequencies_get_stacked_under_the_same_bin() {
         match Histogram::new(&[0, 5, 9, 10, 19], &[1.0, 2.0, 3.0, 4.0, 5.0], 10) {
             Ok(hist) => {
                 assert_eq!(hist.get_frequency(0), 6.0);
                 assert_eq!(hist.get_frequency(10), 9.0);
-            },
-            Err(_) => panic!("Error while instancing the histrogram")
+            }
+            Err(_) => panic!("Error while instancing the histrogram"),
         }
     }
 
@@ -101,7 +105,7 @@ mod tests {
         let res = Histogram::new(&[1, 2, 3], &[1.0, 2.0], 1);
         assert_eq!(res, Err(AnalysisError::DifferentSizeParameters));
     }
- 
+
     #[test]
     fn test_bin_width_equal_to_zero_returns_error() {
         let res = Histogram::new(&[1, 2], &[1.0, 2.0], 0);

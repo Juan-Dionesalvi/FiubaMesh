@@ -1,23 +1,22 @@
 use crate::analysis::geometry_report::GeometryReport;
+use crate::core::generic_error::GenericError::{self, SystemFailureError};
+use crate::core::kernel_listener::KernelListener;
 use crate::engine::mesher_params::MesherParams;
 use crate::engine::program_inputs::ProgramInputs;
 use crate::engine::user_inputs::UserInputs;
+use crate::foam_executor::case_report_writer::CaseReportWriter;
 use crate::foam_executor::runner;
 use crate::foam_executor::runner_errors::RunnerError;
 use crate::foam_executor::writer::write_case;
-use crate::surface_parser::{LoadReport, StlParser, SurfaceMesh};
-use crate::core::kernel_listener::KernelListener;
-use crate::core::generic_error::GenericError::{self, SystemFailureError};
-use crate::foam_executor::case_report_writer::CaseReportWriter;
 use crate::foam_executor::{CheckMeshReport, SnappyReport};
+use crate::surface_parser::{LoadReport, StlParser, SurfaceMesh};
 
-use super::{Kernel, KernelState, Message, ManualParams, SemiAutomaticParams, AdvancedParams};
+use super::{AdvancedParams, Kernel, KernelState, ManualParams, Message, SemiAutomaticParams};
 
-use std::sync::atomic::Ordering;
-use std::{fs, io};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
-
+use std::{fs, io};
 
 // Locks `mutex`, recovering the guard even if the mutex is poisoned.
 //
@@ -25,7 +24,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 // that panic, the inner guard is returned so the kernel state stays reachable (this also
 // keeps `Drop` implementations such as `StateGuard`'s from panicking while unwinding).
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 pub(super) struct StateGuard {
@@ -50,20 +51,19 @@ pub(super) struct LoadedStl {
 
 type Listener = Option<Arc<dyn KernelListener>>;
 
-
 impl Kernel {
     // verifies that the kernel is waiting and fails if it is not
     // returns a StateGuard to guarantee the validity of the state if the process gets interrupted
     pub(super) fn begin(&self, new_state: KernelState) -> Result<StateGuard, GenericError> {
         let mut state = lock(&self.state);
-        
+
         if *state != KernelState::Waiting {
             let error = GenericError::Busy;
             drop(state);
             self.notify(Message::Error(error.clone()));
             return Err(error);
         }
-        
+
         *state = new_state;
 
         self.notify(Message::StateUpdated(new_state));
@@ -83,7 +83,10 @@ impl Kernel {
 
     // loads the stl into the kernel
     // fails if the loading process fails
-    pub(super) fn load_stl_blocking(&self, stl_path: &Path) -> Result<(SurfaceMesh, GeometryReport, LoadReport), GenericError> {
+    pub(super) fn load_stl_blocking(
+        &self,
+        stl_path: &Path,
+    ) -> Result<(SurfaceMesh, GeometryReport, LoadReport), GenericError> {
         let (surface_mesh, topology, load_report) = StlParser::load_stl(stl_path, None)
             .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 
@@ -98,13 +101,13 @@ impl Kernel {
         let triangles_removed = load_report.degenerate_removed();
         let orientation_corrected = load_report.orientation_fixed();
         let vertex_welded = load_report.welded_with_tolerance();
-    
+
         let orientation_text = if orientation_corrected {
             "Se corrigió la orientación de algunos triángulos"
         } else {
             "No se corrigió la orientación de ningún triángulo"
         };
-    
+
         vec![
             format!("Se soldaron {} vértices", vertex_welded),
             format!(
@@ -117,7 +120,10 @@ impl Kernel {
 
     // creates the program inputs out of the advanced params
     // fails if the configuration is not valid
-    fn program_inputs(&self, advanced_params: &AdvancedParams) -> Result<ProgramInputs, GenericError> {
+    fn program_inputs(
+        &self,
+        advanced_params: &AdvancedParams,
+    ) -> Result<ProgramInputs, GenericError> {
         ProgramInputs::new(
             advanced_params.max_global_cells_given,
             advanced_params.n_cpus,
@@ -125,8 +131,9 @@ impl Kernel {
             advanced_params.min_cells_at_bbox_axis,
             advanced_params.base_cell_size,
             advanced_params.refined_cell_size,
-            advanced_params.domain)
-            .map_err(|e| GenericError::InvalidConfiguration(e.to_string()))
+            advanced_params.domain,
+        )
+        .map_err(|e| GenericError::InvalidConfiguration(e.to_string()))
     }
 
     // returns a reference to the loaded stl
@@ -135,11 +142,11 @@ impl Kernel {
         if let Some(loaded) = lock(&self.loaded).as_ref() {
             return Ok(Arc::clone(loaded));
         }
-        
+
         let error = GenericError::InvalidStl(
             "Es necesario cargar un stl antes de realizar un mallado.".to_string(),
         );
-    
+
         self.notify(Message::Error(error.clone()));
         Err(error)
     }
@@ -171,8 +178,7 @@ impl Kernel {
         manual_params: &ManualParams,
         advanced_params: &AdvancedParams,
         loaded: &LoadedStl,
-    ) -> Result<MesherParams, GenericError> 
-    {
+    ) -> Result<MesherParams, GenericError> {
         let user_inputs = UserInputs::new(
             manual_params.initial_layer_thickness,
             manual_params.final_layer_thickness,
@@ -193,7 +199,7 @@ impl Kernel {
         &self,
         semi_automatic_params: &SemiAutomaticParams,
         advanced_params: &AdvancedParams,
-        loaded: &LoadedStl
+        loaded: &LoadedStl,
     ) -> Result<MesherParams, GenericError> {
         let program_inputs = self.program_inputs(advanced_params)?;
 
@@ -214,53 +220,57 @@ impl Kernel {
 
         for entry in entries {
             let entry = entry?;
-            
-            if !entry.file_type()?.is_dir(){
+
+            if !entry.file_type()?.is_dir() {
                 continue;
             }
 
-            if entry.file_name().to_string_lossy().starts_with("processor"){
+            if entry.file_name().to_string_lossy().starts_with("processor") {
                 fs::remove_dir_all(entry.path())?;
             }
         }
 
         Ok(())
-    } 
+    }
 
     // executes the openfoam command and writes its information on the corresponding log
     // fails if the command fails or the instruction gets interrupted
     fn execute_openfoam_command(
-        &self, 
-        command: &str, 
-        dir_case: &Path, 
-        openfoam_environment: &Path, 
-        log_name: &str, 
+        &self,
+        command: &str,
+        dir_case: &Path,
+        openfoam_environment: &Path,
+        log_name: &str,
         dict_name: &str,
-    ) -> Result<(), GenericError> 
-    {
+    ) -> Result<(), GenericError> {
         if self.stop_flag.load(Ordering::SeqCst) {
             return Err(GenericError::Stopped);
         }
 
         self.notify(Message::Command(command.to_string()));
-        
+
         let result = runner::execute_openfoam_command(
-            command, dir_case, openfoam_environment, log_name, dict_name, 
-            &self.stop_flag, &self.running_pid
+            command,
+            dir_case,
+            openfoam_environment,
+            log_name,
+            dict_name,
+            &self.stop_flag,
+            &self.running_pid,
         );
-        
+
         *lock(&self.running_pid) = None;
-        
+
         result.map_err(|err| match err {
-                RunnerError::StoppedByUser =>  {
-                    let _ = Self::delete_proccesor_directories(dir_case);
-                    GenericError::Stopped      
-                },
-                _ => {
-                    let _ = Self::delete_proccesor_directories(dir_case);
-                    GenericError::CommandFailure(command.to_string())
-                },
-            })
+            RunnerError::StoppedByUser => {
+                let _ = Self::delete_proccesor_directories(dir_case);
+                GenericError::Stopped
+            }
+            _ => {
+                let _ = Self::delete_proccesor_directories(dir_case);
+                GenericError::CommandFailure(command.to_string())
+            }
+        })
     }
 
     // launches the meshing process in the given directory with the given OpenFOAM environment
@@ -270,23 +280,33 @@ impl Kernel {
         &self,
         dir_case: &Path,
         openfoam_environment: &Path,
-    ) -> Result<(), GenericError> 
-    {
+    ) -> Result<(), GenericError> {
         runner::verify_openfoam_environment(openfoam_environment)
             .map_err(|e| GenericError::InvalidOpenFoamEnviroment(e.to_string()))?;
 
         fs::create_dir_all(dir_case.join("logs"))
             .map_err(|e| GenericError::IOError(e.to_string()))?;
 
-        runner::clean_polymesh(dir_case)
-            .map_err(|e| GenericError::IOError(e.to_string()))?;
+        runner::clean_polymesh(dir_case).map_err(|e| GenericError::IOError(e.to_string()))?;
 
         runner::clean_processors_directories(dir_case)
             .map_err(|e| GenericError::IOError(e.to_string()))?;
 
-        self.execute_openfoam_command("blockMesh", dir_case, openfoam_environment, "blockMesh.log", "blockMeshDict")?;
+        self.execute_openfoam_command(
+            "blockMesh",
+            dir_case,
+            openfoam_environment,
+            "blockMesh.log",
+            "blockMeshDict",
+        )?;
 
-        self.execute_openfoam_command("surfaceFeatures", dir_case, openfoam_environment, "surfaceFeatures.log", "surfaceFeaturesDict")?;
+        self.execute_openfoam_command(
+            "surfaceFeatures",
+            dir_case,
+            openfoam_environment,
+            "surfaceFeatures.log",
+            "surfaceFeaturesDict",
+        )?;
 
         if self.stop_flag.load(Ordering::SeqCst) {
             return Ok(());
@@ -298,20 +318,53 @@ impl Kernel {
             .map_err(|e| GenericError::InvalidConfiguration(e.to_string()))?;
 
         if cores == 1 {
-            self.execute_openfoam_command("snappyHexMesh -overwrite", dir_case, openfoam_environment, "snappyHexMesh.log", "snappyHexMeshDict")?;
+            self.execute_openfoam_command(
+                "snappyHexMesh -overwrite",
+                dir_case,
+                openfoam_environment,
+                "snappyHexMesh.log",
+                "snappyHexMeshDict",
+            )?;
         } else {
-            self.execute_openfoam_command("decomposePar -force", dir_case, openfoam_environment, "decomposePar.log", "decomposeParDict")?;
+            self.execute_openfoam_command(
+                "decomposePar -force",
+                dir_case,
+                openfoam_environment,
+                "decomposePar.log",
+                "decomposeParDict",
+            )?;
 
-            let snappy_command = format!("mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel", cores);
-            self.execute_openfoam_command(&snappy_command, dir_case, openfoam_environment, "snappyHexMesh.log", "snappyHexMeshDict")?;
-                
-            self.execute_openfoam_command("reconstructPar -withZero", dir_case, openfoam_environment, "reconstructPar.log", "decomposeParDict")?;
+            let snappy_command = format!(
+                "mpirun -np {} --bind-to core --map-by core --report-bindings -mca orte_base_help_aggregate 0 snappyHexMesh -overwrite -parallel",
+                cores
+            );
+            self.execute_openfoam_command(
+                &snappy_command,
+                dir_case,
+                openfoam_environment,
+                "snappyHexMesh.log",
+                "snappyHexMeshDict",
+            )?;
+
+            self.execute_openfoam_command(
+                "reconstructPar -withZero",
+                dir_case,
+                openfoam_environment,
+                "reconstructPar.log",
+                "decomposeParDict",
+            )?;
 
             runner::clean_processors_directories(dir_case)
                 .map_err(|e| GenericError::IOError(e.to_string()))?;
         }
 
-        self.execute_openfoam_command("checkMesh", dir_case, openfoam_environment, "checkMesh.log", "meshQualityDict")?;
+        self.execute_openfoam_command(
+            "checkMesh",
+            dir_case,
+            openfoam_environment,
+            "checkMesh.log",
+            "meshQualityDict",
+        )?;
 
         Ok(())
     }
@@ -327,14 +380,25 @@ impl Kernel {
 
         let check_mesh_report = CheckMeshReport::get_checkmesh_log_information(&checkmesh_path);
 
-        CaseReportWriter::write_to_case_dir(logs_directory.as_path(), snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
+        CaseReportWriter::write_to_case_dir(
+            logs_directory.as_path(),
+            snappy_report.as_ref().ok(),
+            check_mesh_report.as_ref().ok(),
+        )?;
 
         let mut buffer: Vec<u8> = Vec::new();
-        CaseReportWriter::report_content(case_directory, &mut buffer, snappy_report.as_ref().ok(), check_mesh_report.as_ref().ok())?;
+        CaseReportWriter::report_content(
+            case_directory,
+            &mut buffer,
+            snappy_report.as_ref().ok(),
+            check_mesh_report.as_ref().ok(),
+        )?;
 
         match String::from_utf8(buffer) {
             Ok(string) => self.notify(Message::Log(string)),
-            Err(_) => self.notify(Message::Error(SystemFailureError("No se pudo generar el log".to_string()))),
+            Err(_) => self.notify(Message::Error(SystemFailureError(
+                "No se pudo generar el log".to_string(),
+            ))),
         }
 
         Ok(())
@@ -342,7 +406,11 @@ impl Kernel {
 
     // meshes and writes the case report of the case in the case directory
     // fails if the meshing or the writing of the case report fails, or if it gets interrupted
-    pub(super) fn mesh_single_case(&self, case_dir: &Path, openfoam_environment: &Path) -> Result<(), GenericError> {
+    pub(super) fn mesh_single_case(
+        &self,
+        case_dir: &Path,
+        openfoam_environment: &Path,
+    ) -> Result<(), GenericError> {
         self.run_case_openfoam(case_dir, openfoam_environment)?;
 
         *lock(&self.running_pid) = None;
@@ -384,7 +452,10 @@ impl Kernel {
                 Err(error) => {
                     let msg = format!("No se pudo obtener el tipo de {:?}: {}", entry_path, error);
                     self.notify(Message::Error(GenericError::IOError(msg)));
-                    self.notify(Message::Log(format!("No se pudo mallar el caso: {:?}", entry_path)));
+                    self.notify(Message::Log(format!(
+                        "No se pudo mallar el caso: {:?}",
+                        entry_path
+                    )));
                     continue;
                 }
             };
@@ -398,9 +469,15 @@ impl Kernel {
                 Err(GenericError::Stopped) => break,
                 Err(e) => {
                     failed += 1;
-                    let msg = format!("La ejecución en la carpeta {:?} falló por el motivo: {}", entry_path, e);
+                    let msg = format!(
+                        "La ejecución en la carpeta {:?} falló por el motivo: {}",
+                        entry_path, e
+                    );
                     self.notify(Message::Error(GenericError::CommandFailure(msg)));
-                    self.notify(Message::Log(format!("No se pudo mallar el caso: {:?}", entry_path)));
+                    self.notify(Message::Log(format!(
+                        "No se pudo mallar el caso: {:?}",
+                        entry_path
+                    )));
                 }
             }
         }
@@ -409,7 +486,9 @@ impl Kernel {
     }
 
     // cleans the case directory
-    pub(super) fn clean_current_case_directory(case_directory: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+    pub(super) fn clean_current_case_directory(
+        case_directory: PathBuf,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         for target in ["constant", "system", "0", "logs"] {
             let target_path = case_directory.join(target);
             if target_path.is_dir() {

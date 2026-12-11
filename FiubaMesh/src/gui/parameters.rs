@@ -50,19 +50,22 @@ impl Parameters {
             Thickness::Final => (None, Some(thickness)),
         };
 
-        Ok(ManualParams { 
-            initial_layer_thickness: initial_thickness, 
-            final_layer_thickness: final_thickness, 
-            n_layers:  parse("Número de capas", &self.n_layers_str)?, 
-            expansion_ratio: parse("Expansion ratio", &self.expansion_ratio_str)?, 
+        Ok(ManualParams {
+            initial_layer_thickness: initial_thickness,
+            final_layer_thickness: final_thickness,
+            n_layers: parse("Número de capas", &self.n_layers_str)?,
+            expansion_ratio: parse("Expansion ratio", &self.expansion_ratio_str)?,
         })
-    } 
+    }
 
     pub fn to_kernel_semi_automatic_params(&self) -> Result<SemiAutomaticParams, String> {
-        Ok(SemiAutomaticParams { 
-            initial_layer_thickness: parse("Espesor de primera capa", &self.first_layer_str)?, 
-            reynolds_number: parse("Número de Reynolds", &self.reynolds_str)?, 
-            characteristic_length: parse("Longitud característica", &self.characteristic_length_str)?, 
+        Ok(SemiAutomaticParams {
+            initial_layer_thickness: parse("Espesor de primera capa", &self.first_layer_str)?,
+            reynolds_number: parse("Número de Reynolds", &self.reynolds_str)?,
+            characteristic_length: parse(
+                "Longitud característica",
+                &self.characteristic_length_str,
+            )?,
         })
     }
 }
@@ -75,4 +78,3 @@ fn parse<T: FromStr>(label: &str, text: &str) -> Result<T, String> {
     text.parse()
         .map_err(|_| format!("{label}: \"{text}\" no es un valor válido"))
 }
-

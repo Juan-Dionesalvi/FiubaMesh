@@ -1,20 +1,31 @@
-use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
+use super::distribution::Distribution;
 use crate::surface_parser::Point;
 use std::ops::Range;
 
-use parry3d_f64::{math::Point as Parry3dPoint, query::{Ray, RayCast}, shape::TriMesh,};
-
+use parry3d_f64::{
+    math::Point as Parry3dPoint,
+    query::{Ray, RayCast},
+    shape::TriMesh,
+};
 
 // Returns a distribution with the region's thickness
 // Returns None if the geometry has no thickness
-pub fn calculate_thickness(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Option<Distribution> {
+pub fn calculate_thickness(
+    vertices: &[Point],
+    triangles: &[[u32; 3]],
+    range: &Range<u32>,
+) -> Option<Distribution> {
     distance_to_nearest_surface_along_normal(vertices, triangles, range, -1.0).ok()
 }
 
 // Returns a distribution with the region's gap
 // Returns None if the geometry has no gap
-pub fn calculate_gap(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> Option<Distribution>{
+pub fn calculate_gap(
+    vertices: &[Point],
+    triangles: &[[u32; 3]],
+    range: &Range<u32>,
+) -> Option<Distribution> {
     distance_to_nearest_surface_along_normal(vertices, triangles, range, 1.0).ok()
 }
 
@@ -24,12 +35,17 @@ pub fn calculate_gap(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u
 // sign selects the direction: `1.0` follows the normal (outwards, assuming
 // outward-facing triangles) and `-1.0` goes against it (inwards).
 // Fails if the distribution cannot be built from the results.
-pub fn distance_to_nearest_surface_along_normal(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>, sign: f64) -> Result<Distribution, AnalysisError> {
+pub fn distance_to_nearest_surface_along_normal(
+    vertices: &[Point],
+    triangles: &[[u32; 3]],
+    range: &Range<u32>,
+    sign: f64,
+) -> Result<Distribution, AnalysisError> {
     let start = range.start as usize;
     let end = range.end as usize;
-    
+
     let pv = get_parry3d_vertices(vertices);
-    
+
     let mesh = TriMesh::new(pv, triangles.to_vec());
     let pv = mesh.vertices();
 
@@ -61,10 +77,13 @@ pub fn distance_to_nearest_surface_along_normal(vertices: &[Point], triangles: &
     Distribution::new(result)
 }
 
-// Converts the points in vertices into the Parry3dPoint type 
+// Converts the points in vertices into the Parry3dPoint type
 // Returns the vector casted into a Parry3dPoint vector
 fn get_parry3d_vertices(vertices: &[Point]) -> Vec<Parry3dPoint<f64>> {
-    vertices.iter().map(|p| Parry3dPoint::new(p.x, p.y, p.z)).collect()
+    vertices
+        .iter()
+        .map(|p| Parry3dPoint::new(p.x, p.y, p.z))
+        .collect()
 }
 
 /// Returns a displacement scaled to the size and position of the mesh:
@@ -81,22 +100,25 @@ fn get_epsilon(pv: &[Parry3dPoint<f64>]) -> f64 {
         }
     }
 
-    let diag = (0..3).map(|k| (max[k] - min[k]).powi(2)).sum::<f64>().sqrt();
-    let max_abs = (0..3).map(|k| min[k].abs().max(max[k].abs())).fold(0.0, f64::max);
+    let diag = (0..3)
+        .map(|k| (max[k] - min[k]).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    let max_abs = (0..3)
+        .map(|k| min[k].abs().max(max[k].abs()))
+        .fold(0.0, f64::max);
 
     1e-9 * diag.max(max_abs)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::surface_parser::{SurfaceMesh, Topology, Region};
     use crate::analysis::region_geometry::RegionGeometry;
+    use crate::surface_parser::{Region, SurfaceMesh, Topology};
 
     const TOLERANCE: f64 = 1e-9;
 
-    
     //box with diferent length axis, x=1, y=2, z=3
     fn box_data() -> (Vec<Point>, Vec<[u32; 3]>) {
         let vertices = vec![
@@ -111,26 +133,32 @@ mod tests {
         ];
 
         let triangles = vec![
-            [0, 2, 1], [0, 3, 2], // (z = 0)
-            [4, 5, 6], [4, 6, 7], // (z = 1)
-            [0, 1, 5], [0, 5, 4], // (y = 0)
-            [3, 7, 6], [3, 6, 2], // (y = 1)
-            [0, 4, 7], [0, 7, 3], // (x = 0)
-            [1, 2, 6], [1, 6, 5], // (x = 1)
+            [0, 2, 1],
+            [0, 3, 2], // (z = 0)
+            [4, 5, 6],
+            [4, 6, 7], // (z = 1)
+            [0, 1, 5],
+            [0, 5, 4], // (y = 0)
+            [3, 7, 6],
+            [3, 6, 2], // (y = 1)
+            [0, 4, 7],
+            [0, 7, 3], // (x = 0)
+            [1, 2, 6],
+            [1, 6, 5], // (x = 1)
         ];
 
         (vertices, triangles)
     }
 
     fn geometry(vertices: Vec<Point>, triangles: Vec<[u32; 3]>) -> RegionGeometry {
-
         // La topología se construye desde un SurfaceMesh real
         let mut mesh = SurfaceMesh::new();
         for v in &vertices {
             mesh.add_vertex(*v);
         }
         for t in &triangles {
-            mesh.add_triangle(*t).expect("Error produced adding a triangle");
+            mesh.add_triangle(*t)
+                .expect("Error produced adding a triangle");
         }
         let topology = Topology::new(&mesh);
 
@@ -146,18 +174,18 @@ mod tests {
     }
 
     #[test]
-    fn test_quantile_thickness_returns_quantiles_properly() -> Result<(), AnalysisError>{
+    fn test_quantile_thickness_returns_quantiles_properly() -> Result<(), AnalysisError> {
         let geom = box_geometry();
         let thickness = match geom.get_thickness() {
             Some(dist) => dist,
-            None => panic!("The geometry has no thickness"), 
+            None => panic!("The geometry has no thickness"),
         };
 
         // lower 33% of thicknesss length is 1
         assert!((thickness.quantile(0)? - 1.0).abs() < TOLERANCE);
         assert!((thickness.quantile(10)? - 1.0).abs() < TOLERANCE);
         assert!((thickness.quantile(30)? - 1.0).abs() < TOLERANCE);
-    
+
         // middle 33% of thicknesss length is 2
         assert!((thickness.quantile(37)? - 2.0).abs() < TOLERANCE);
         assert!((thickness.quantile(50)? - 2.0).abs() < TOLERANCE);
@@ -167,7 +195,7 @@ mod tests {
         assert!((thickness.quantile(73)? - 3.0).abs() < TOLERANCE);
         assert!((thickness.quantile(85)? - 3.0).abs() < TOLERANCE);
         assert!((thickness.quantile(95)? - 3.0).abs() < TOLERANCE);
-        
+
         Ok(())
     }
 
@@ -176,7 +204,7 @@ mod tests {
         let geom = box_geometry();
         let thickness = match geom.get_thickness() {
             Some(dist) => dist,
-            None => panic!("The geometry has no thickness"), 
+            None => panic!("The geometry has no thickness"),
         };
         assert!(thickness.quantile(101).is_err());
     }
@@ -190,7 +218,8 @@ mod tests {
         ];
 
         let triangles = vec![
-            [0, 2, 1], [0, 3, 2], // (z = 0)
+            [0, 2, 1],
+            [0, 3, 2], // (z = 0)
         ];
 
         (vertices, triangles)
@@ -207,9 +236,9 @@ mod tests {
         assert!(geom.get_thickness().is_none());
     }
 
-    /// two boxes like the ones from the function box_data() 
+    /// two boxes like the ones from the function box_data()
     /// moved in x so they are separated by a distnace d
-    /// all triangles belong to the same region 
+    /// all triangles belong to the same region
     fn two_boxes_data(d: f64) -> (Vec<Point>, Vec<[u32; 3]>) {
         let (vertices, triangles) = box_data();
         let dx = 1.0 + d; // the box has length 1 in x
@@ -223,10 +252,10 @@ mod tests {
         (v, t)
     }
 
-    fn two_boxes_geometry(d: f64) -> RegionGeometry{
+    fn two_boxes_geometry(d: f64) -> RegionGeometry {
         let (vertices, triangles) = two_boxes_data(d);
         geometry(vertices, triangles)
-    } 
+    }
 
     #[test]
     fn test_gap_single_box_has_no_gap() -> Result<(), AnalysisError> {
@@ -258,7 +287,11 @@ mod tests {
         for (i, dx) in offsets.iter().enumerate() {
             let base = (i * 8) as u32;
             v.extend(vertices.iter().map(|p| Point::new(p.x + dx, p.y, p.z)));
-            t.extend(triangles.iter().map(|&[a, b, c]| [a + base, b + base, c + base]));
+            t.extend(
+                triangles
+                    .iter()
+                    .map(|&[a, b, c]| [a + base, b + base, c + base]),
+            );
         }
 
         (v, t)
@@ -270,7 +303,7 @@ mod tests {
         geometry(vertices, triangles)
     }
 
-     #[test]
+    #[test]
     fn test_four_boxes_quantile() -> Result<(), AnalysisError> {
         let geom = four_boxes_geometry();
         let gap = geom.get_gap().expect("Four boxes should have a gap");

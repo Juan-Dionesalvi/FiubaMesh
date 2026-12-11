@@ -1,11 +1,11 @@
-use std::io;
-use std::fs::{self, File};
 use crate::surface_parser::{StlWriter, SurfaceMesh};
+use std::fs::{self, File};
+use std::io;
 use std::path::{Path, PathBuf};
 
 // Stores SurfaceMesh content in a stl in the case_stl_path
-// It stores the info in a directory called stl_store 
-// It creates a hard link to the file in the case_stl directory 
+// It stores the info in a directory called stl_store
+// It creates a hard link to the file in the case_stl directory
 pub fn store_stl(mesh: &SurfaceMesh, case_stl: &Path) -> io::Result<()> {
     store_stl_in(mesh, &store_dir()?, case_stl)
 }
@@ -40,11 +40,11 @@ fn link_or_copy_file(stored: &Path, destination: &Path) -> io::Result<()> {
     if fs::hard_link(stored, destination).is_err() {
         fs::copy(stored, destination)?;
     }
-    
+
     Ok(())
 }
 
-fn set_readonly_permission(stored: &PathBuf) -> io::Result<()>{
+fn set_readonly_permission(stored: &PathBuf) -> io::Result<()> {
     let mut permissions = fs::metadata(stored)?.permissions();
 
     permissions.set_readonly(true);
@@ -56,9 +56,12 @@ fn set_readonly_permission(stored: &PathBuf) -> io::Result<()>{
 
 fn write_temporary_file(mesh: &SurfaceMesh, store_dir: &Path) -> io::Result<PathBuf> {
     let temporary_file = store_dir.join(format!(".tmp-{}.stl", std::process::id()));
-    let temporary_file_str = temporary_file.to_str().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Ruta no válida para UTF-8"))?;
-    StlWriter::create_stl_ascii(mesh, temporary_file_str).map_err(|e| io::Error::other(e.to_string()))?;
-    
+    let temporary_file_str = temporary_file
+        .to_str()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Ruta no válida para UTF-8"))?;
+    StlWriter::create_stl_ascii(mesh, temporary_file_str)
+        .map_err(|e| io::Error::other(e.to_string()))?;
+
     Ok(temporary_file)
 }
 
@@ -72,7 +75,10 @@ fn hash_file(path: &Path) -> io::Result<String> {
 fn store_dir() -> io::Result<PathBuf> {
     let exe = std::env::current_exe()?;
     let dir = exe.parent().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::NotFound, "No se pudo determinar la carpeta del ejecutable")
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "No se pudo determinar la carpeta del ejecutable",
+        )
     })?;
     Ok(dir.join("stl_store"))
 }

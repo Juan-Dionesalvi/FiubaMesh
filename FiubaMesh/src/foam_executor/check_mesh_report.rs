@@ -190,7 +190,7 @@ impl CheckMeshReport {
 
         missing
     }
-    
+
     // Returns true if the report has missing metricss
     pub fn has_missing_metrics(&self) -> bool {
         !self.get_missing_metrics().is_empty()

@@ -1,12 +1,9 @@
 use crate::engine::mesher_params::MesherParams;
 
-
-
-pub fn generar_surface_features_dict(params: &MesherParams,stl_file: &str) -> String {
-
+pub fn generar_surface_features_dict(params: &MesherParams, stl_file: &str) -> String {
     let angle = params.included_angle;
     format!(
-r#"/*--------------------------------*- C++ -*----------------------------------*\
+        r#"/*--------------------------------*- C++ -*----------------------------------*\
 | =========                 |                                                 |
 | \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
 |  \\    /   O peration     | Version:  14                                    |
@@ -43,8 +40,6 @@ writeFeatureEdgeMesh yes;
 
 // ************************************************************************* //
 "#,
-        stl_file,
-        angle
+        stl_file, angle
     )
-
 }

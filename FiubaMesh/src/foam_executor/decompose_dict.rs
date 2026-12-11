@@ -1,9 +1,7 @@
-
-pub fn generar_decompose_par_dict(cores:usize) -> String {
-    
+pub fn generar_decompose_par_dict(cores: usize) -> String {
     let cores = cores.max(1);
     format!(
-r#"/*--------------------------------*- C++ -*----------------------------------*\
+        r#"/*--------------------------------*- C++ -*----------------------------------*\
 | =========                 |                                                 |
 | \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
 |  \\    /   O peration     | Version:  14                                    |

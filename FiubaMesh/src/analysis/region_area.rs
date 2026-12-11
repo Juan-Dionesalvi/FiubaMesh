@@ -1,7 +1,6 @@
 use crate::surface_parser::Point;
 use std::ops::Range;
 
-
 // Returns the area of the given region
 pub fn calculate_area(vertices: &[Point], triangles: &[[u32; 3]], range: &Range<u32>) -> f64 {
     let mut total_area = 0.0;

@@ -1,4 +1,3 @@
-
 // Contains the information form the layers of a region
 #[derive(Debug, Default)]
 pub struct PatchLayers {

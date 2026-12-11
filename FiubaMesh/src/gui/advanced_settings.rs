@@ -73,19 +73,18 @@ impl AdvancedSettings {
     }
 
     pub fn to_kernel_advanced_params(&self) -> AdvancedParams {
-        AdvancedParams { 
+        AdvancedParams {
             tbl_coverage: self.applied.tbl_coverage,
             max_global_cells_given: self.applied.max_cells,
-            n_cpus: self.applied.cores, 
-            high_quality_mesh: self.applied.high_quality_mesh, 
-            min_cells_at_bbox_axis: self.applied.min_cells_at_bbox_axis, 
-            base_cell_size: self.applied.base_cell_size, 
-            refined_cell_size: self.applied.refined_cell_size, 
-            domain: self.applied.domain, 
+            n_cpus: self.applied.cores,
+            high_quality_mesh: self.applied.high_quality_mesh,
+            min_cells_at_bbox_axis: self.applied.min_cells_at_bbox_axis,
+            base_cell_size: self.applied.base_cell_size,
+            refined_cell_size: self.applied.refined_cell_size,
+            domain: self.applied.domain,
         }
     }
 }
-
 
 impl AdvancedForm {
     fn parse(&self) -> Result<MeshOptions, String> {
@@ -93,15 +92,29 @@ impl AdvancedForm {
             max_cells: parse_optional_usize("Máximo de celdas", &self.max_cells)?,
             cores: self.cores,
             domain: parse_domain(&self.domain_min, &self.domain_max)?,
-            min_cells_at_bbox_axis: parse_optional_usize("Mínimo celdas por eje", &self.min_cells_axis)?,
-            base_cell_size: parse_optional_positive_f64("Tamaño de celda base", &self.base_cell_size, None)?,
-            refined_cell_size: parse_optional_positive_f64("Tamaño de celda refinada", &self.refined_cell_size, None)?,
+            min_cells_at_bbox_axis: parse_optional_usize(
+                "Mínimo celdas por eje",
+                &self.min_cells_axis,
+            )?,
+            base_cell_size: parse_optional_positive_f64(
+                "Tamaño de celda base",
+                &self.base_cell_size,
+                None,
+            )?,
+            refined_cell_size: parse_optional_positive_f64(
+                "Tamaño de celda refinada",
+                &self.refined_cell_size,
+                None,
+            )?,
             high_quality_mesh: self.high_quality_mesh,
-            tbl_coverage: parse_optional_positive_f64("Cobertura de capa turbulenta", &self.tbl_coverage, Some(100.0))?,
+            tbl_coverage: parse_optional_positive_f64(
+                "Cobertura de capa turbulenta",
+                &self.tbl_coverage,
+                Some(100.0),
+            )?,
         })
     }
 }
-
 
 fn parse_optional_usize(label: &str, input: &str) -> Result<Option<usize>, String> {
     let text = input.trim();
@@ -114,7 +127,11 @@ fn parse_optional_usize(label: &str, input: &str) -> Result<Option<usize>, Strin
     }
 }
 
-fn parse_optional_positive_f64(label: &str, input: &str, max: Option<f64>) -> Result<Option<f64>, String> {
+fn parse_optional_positive_f64(
+    label: &str,
+    input: &str,
+    max: Option<f64>,
+) -> Result<Option<f64>, String> {
     let text = input.trim();
     if text.is_empty() {
         return Ok(None);
@@ -130,7 +147,9 @@ fn parse_optional_positive_f64(label: &str, input: &str, max: Option<f64>) -> Re
         return Err(format!("{label}: debe ser mayor a 0"));
     }
 
-    if let Some(max) = max && value > max {
+    if let Some(max) = max
+        && value > max
+    {
         return Err(format!("{label}: no puede ser mayor que {max}."));
     }
 
@@ -146,7 +165,9 @@ fn parse_domain(min: &[String; 3], max: &[String; 3]) -> Result<Option<[[f64; 3]
     let max = parse_corner(max)?;
 
     if (0..3).any(|i| min[i] >= max[i]) {
-        return Err("Cada coordenada del punto mínimo debe ser menor que la del máximo".to_string());
+        return Err(
+            "Cada coordenada del punto mínimo debe ser menor que la del máximo".to_string(),
+        );
     }
     Ok(Some([min, max]))
 }

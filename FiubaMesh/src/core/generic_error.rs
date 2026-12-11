@@ -35,7 +35,10 @@ impl fmt::Display for GenericError {
                 write!(f, "Stl inválido/ausente: {}", detail)
             }
             GenericError::Busy => {
-                write!(f, "El kernel está ocupado. Espere a que termine la operación actual")
+                write!(
+                    f,
+                    "El kernel está ocupado. Espere a que termine la operación actual"
+                )
             }
             GenericError::Stopped => {
                 write!(f, "El mallado fue detenido por el usuario")

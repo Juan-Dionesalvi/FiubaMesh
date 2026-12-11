@@ -11,7 +11,7 @@ pub struct BBox {
 
 impl BBox {
     // Vertices must contain at least one vertex
-    // Creates a minimal bounding box axis-aligned that contains every vertex in vertices 
+    // Creates a minimal bounding box axis-aligned that contains every vertex in vertices
     pub fn new(vertices: &[Point]) -> BBox {
         let mut x_min: f64 = vertices[0].x;
         let mut x_max: f64 = vertices[0].x;
@@ -40,7 +40,14 @@ impl BBox {
             }
         }
 
-        BBox {x_min, x_max, y_min, y_max, z_min, z_max}
+        BBox {
+            x_min,
+            x_max,
+            y_min,
+            y_max,
+            z_min,
+            z_max,
+        }
     }
 
     // Returns two specific points from the bbox, the one with the minimal x, y, z and the one with maximal x, y, z
@@ -58,12 +65,14 @@ mod tests {
 
     #[test]
     fn test_bbox_is_initialized_properly() {
-        let vertices = vec![Point::new(1.0, 0.0, 0.0),
-                                        Point::new(-1.0, 0.0, 0.0),
-                                        Point::new(0.0, 2.0, 0.0),
-                                        Point::new(0.0, -2.0, 0.0),
-                                        Point::new(0.0, 0.0, 3.0),
-                                        Point::new(0.0, 0.0, -3.0)];
+        let vertices = vec![
+            Point::new(1.0, 0.0, 0.0),
+            Point::new(-1.0, 0.0, 0.0),
+            Point::new(0.0, 2.0, 0.0),
+            Point::new(0.0, -2.0, 0.0),
+            Point::new(0.0, 0.0, 3.0),
+            Point::new(0.0, 0.0, -3.0),
+        ];
         let bbox = BBox::new(&vertices);
 
         assert!(bbox.x_min == -1.0);
@@ -76,12 +85,14 @@ mod tests {
 
     #[test]
     fn test_bbox_returns_extrema_properly() {
-        let vertices = vec![Point::new(1.0, 0.0, 0.0),
-                                        Point::new(-1.0, 0.0, 0.0),
-                                        Point::new(0.0, 2.0, 0.0),
-                                        Point::new(0.0, -2.0, 0.0),
-                                        Point::new(0.0, 0.0, 3.0),
-                                        Point::new(0.0, 0.0, -3.0)];
+        let vertices = vec![
+            Point::new(1.0, 0.0, 0.0),
+            Point::new(-1.0, 0.0, 0.0),
+            Point::new(0.0, 2.0, 0.0),
+            Point::new(0.0, -2.0, 0.0),
+            Point::new(0.0, 0.0, 3.0),
+            Point::new(0.0, 0.0, -3.0),
+        ];
         let bbox = BBox::new(&vertices);
 
         let [min, max] = bbox.get_extrema();

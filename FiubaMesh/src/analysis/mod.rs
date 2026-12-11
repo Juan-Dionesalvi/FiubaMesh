@@ -1,12 +1,12 @@
-pub mod geometry_report;
-mod region_geometry;
+pub mod analysis_errors;
 mod bbox;
 pub mod distribution;
+pub mod geometry_report;
 mod histogram;
-pub mod analysis_errors;
+mod region_geometry;
 
-mod region_area;
-mod edge_length;
 mod dihedral_deg;
-mod surface_curvature;
+mod edge_length;
 mod ray_tracing;
+mod region_area;
+mod surface_curvature;

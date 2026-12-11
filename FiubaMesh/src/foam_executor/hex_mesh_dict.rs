@@ -1,13 +1,9 @@
 use crate::engine::mesher_params::MesherParams;
 
-
-
-
 pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -> String {
     let stl_name = stl_filename.trim_end_matches(".stl");
     let emesh_filename = format!("{}.eMesh", stl_name);
 
-    
     let mut regiones = String::new();
     let mut regiones_capas = String::new();
     let mut regiones_geometry = String::new();
@@ -18,17 +14,14 @@ pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -
         let max_level = region.get_max_level();
         let n_layers = region.get_n_layers();
 
-        regiones_geometry.push_str(&format!(
-            "            {} {{ name {}; }}\n",
-            name, name
-        ));
+        regiones_geometry.push_str(&format!("            {} {{ name {}; }}\n", name, name));
 
         //Regiones
         regiones.push_str(&format!(
             "            {} {{ level ({} {}); }}\n",
             name, max_level, min_level
         ));
-        
+
         // Cantidad de capas por región
         regiones_capas.push_str(&format!(
             "        \"{}\" {{ nSurfaceLayers {}; }}\n",
@@ -44,18 +37,15 @@ pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -
     let features_level = params.castellated.get_features_level();
     let refinement_surfaces_min_level = params.castellated.get_refinement_surfaces_min_level();
     let refinement_surfaces_max_level = params.castellated.get_refinement_surfaces_max_level();
-    
-    
+
     let exp_ratio = params.layers.get_expansion_ratio();
     let final_thick = params.layers.get_final_layer_thickness();
     let min_thick = params.layers.get_min_thickness();
     let layer_angle = params.layers.get_feature_angle();
     let slip_feature_angle = params.layers.get_slip_feature_angle();
-    
 
-    
     format!(
-r#"/*--------------------------------*- C++ -*----------------------------------*\
+        r#"/*--------------------------------*- C++ -*----------------------------------*\
 | =========                 |                                                 |
 | \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
 |  \\    /   O peration     | Version:  14                                    |
@@ -194,12 +184,30 @@ writeFlags
 // ************************************************************************* //
 "#,
         // geometry
-        stl_filename,stl_filename, stl_name,regiones_geometry,
+        stl_filename,
+        stl_filename,
+        stl_name,
+        regiones_geometry,
         // castellatedMeshControls
-        max_local, max_global, n_cells_between_levels, 
-        emesh_filename, features_level, stl_name, refinement_surfaces_max_level, refinement_surfaces_min_level, regiones, resolve_angle,
-        loc[0], loc[1], loc[2],
+        max_local,
+        max_global,
+        n_cells_between_levels,
+        emesh_filename,
+        features_level,
+        stl_name,
+        refinement_surfaces_max_level,
+        refinement_surfaces_min_level,
+        regiones,
+        resolve_angle,
+        loc[0],
+        loc[1],
+        loc[2],
         // addLayersControls
-        regiones_capas, exp_ratio, final_thick, min_thick, layer_angle, slip_feature_angle
+        regiones_capas,
+        exp_ratio,
+        final_thick,
+        min_thick,
+        layer_angle,
+        slip_feature_angle
     )
 }

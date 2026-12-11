@@ -237,7 +237,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn test_ejecutar_comando_crea_el_log() {
         let stop_flag = std::sync::atomic::AtomicBool::new(false);
@@ -272,7 +271,7 @@ mod tests {
     fn test_limpiar_carpetas_procesadores_borra_solo_lo_correcto() {
         let temp = DirTemporal::new("./test_limpieza_procesadores");
         let dir_prueba = temp.path();
-        
+
         fs::create_dir_all(&dir_prueba)
             .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 

@@ -382,11 +382,22 @@ impl eframe::App for MyApp {
         }
 
         let rect = ui.max_rect();
-        egui::Image::new(egui::include_image!("../../assets/BackgroundGui.jpeg"))
-            .fit_to_exact_size(rect.size())
-            .maintain_aspect_ratio(false)
-            .tint(egui::Color32::from_gray(140))
-            .paint_at(ui, rect);
+        ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
+        
+        let bg_image = egui::Image::new(egui::include_image!("../../assets/BackgroundGui.jpeg"));
+        
+        if let Some(original_size) = bg_image.load_and_calc_size(ui, rect.size()) {
+            let aspect_ratio = original_size.x / original_size.y;
+            let target_height = rect.height();
+            let target_width = target_height * aspect_ratio;
+        
+            let image_rect = egui::Rect::from_min_size(
+                egui::pos2(rect.right() - target_width, rect.top()),
+                egui::vec2(target_width, target_height),
+            );
+        
+            bg_image.paint_at(ui, image_rect);
+        }
 
         let main_frame = egui::Frame::NONE
             .inner_margin(25.0)

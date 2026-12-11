@@ -18,6 +18,7 @@ const FILES_COLOR: Color32 = egui::Color32::from_rgb(10, 70, 170);
 const CHANGE_COLOR: Color32 = egui::Color32::from_rgb(60, 60, 60);
 
 
+
 /// ------------------------------------------------------------------------------
 ///                                 Helpers
 /// ------------------------------------------------------------------------------
@@ -69,21 +70,78 @@ fn get_disabled_reason_for_generation_button(is_processing: bool, can_generate: 
 }
 
 /// ------------------------------------------------------------------------------
+fn toggle_button(ui: &mut Ui, selected: &mut bool, label: &str) {
+    let button = egui::Button::new(label)
+        .selected(*selected);
+
+    if ui.add(button).clicked() {
+        *selected = !*selected;
+    }
+}
 
 pub fn title(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) {
     ui.horizontal(|ui| {
-        ui.add_space(8.0);
         ui.label(
             RichText::new("Configuración del Mallado OpenFOAM")
                 .heading()
                 .color(Color32::from_rgb(255, 255, 255)),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.toggle_value(show_debug, "🛠Debug");
-            ui.toggle_value(show_advanced, "⚙ Avanzada");
+            ui.scope(|ui| {
+ui.spacing_mut().button_padding = egui::vec2(10.0, 6.0);
+
+                let subtle_border = egui::Stroke::new(0.7, Color32::GRAY);
+                let active_border = egui::Stroke::new(1.0, Color32::WHITE);
+                let visuals = ui.visuals_mut();
+
+                // Estado normal
+                visuals.widgets.inactive.weak_bg_fill = Color32::BLACK;
+                visuals.widgets.inactive.bg_fill = Color32::BLACK;
+                visuals.widgets.inactive.bg_stroke = subtle_border;
+
+                // Hover
+                visuals.widgets.hovered.weak_bg_fill = Color32::from_gray(45);
+                visuals.widgets.hovered.bg_fill = Color32::from_gray(45);
+                visuals.widgets.hovered.bg_stroke = active_border;
+
+                visuals.widgets.active.bg_stroke = active_border;
+
+                // Desplegable de Zoom abierto
+                visuals.widgets.open.weak_bg_fill = FILES_COLOR;
+                visuals.widgets.open.bg_fill = FILES_COLOR;
+                visuals.widgets.open.bg_stroke = active_border;
+                visuals.widgets.open.fg_stroke = active_border;
+
+                // Botones Avanzada / Debug activos
+                visuals.selection.bg_fill = FILES_COLOR;
+                visuals.selection.stroke = active_border;
+
+                let mut zoom = ui.ctx().zoom_factor();
+                let prev_zoom = zoom;
+
+                toggle_button(ui, show_advanced, "⚙ Avanzada");
+                toggle_button(ui, show_debug, "🛠 Debug");
+                
+                
+                egui::ComboBox::from_id_salt("zoom_selector")
+                    .selected_text(format!("🔍 {:.0}%", zoom * 100.0))
+                    .width(80.0)
+                    .show_ui(ui, |ui| {
+                        for percent in [60, 70, 80, 90, 100, 110, 125, 150] {
+                            let factor = percent as f32 / 100.0;
+                            ui.selectable_value(&mut zoom, factor, format!("{percent}%"));
+                        }
+                    });
+
+                if (zoom - prev_zoom).abs() > f32::EPSILON {
+                    ui.ctx().set_zoom_factor(zoom);
+                }
+
+            });
         });
     });
 }
+
 
 /// ------------------------------------------------------------------------------
 ///                         Selectors
@@ -294,7 +352,7 @@ pub fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
 pub fn is_case_generation_button_pressed(ui: &mut Ui, is_processing: bool, can_generate: bool) -> bool {
     let disabled_reason = get_disabled_reason_for_generation_button(is_processing, can_generate);
     
-    let generate_button = Button::new("▶ Generar Archivos de Caso")
+    let generate_button = Button::new("📝  Generar Caso")
         .fill(FILES_COLOR);
 
     let mut response = ui.add_enabled(disabled_reason.is_none(), generate_button);
@@ -309,7 +367,7 @@ pub fn is_case_generation_button_pressed(ui: &mut Ui, is_processing: bool, can_g
 pub fn is_mesh_button_pressed(ui: &mut Ui, is_processing: bool, is_case_ready: bool) -> bool {
     let disabled_reason = get_disabled_reason_for_mesh_and_save_as_button(is_processing, is_case_ready);
 
-    let mesh_button = Button::new("▶ Ejecutar Mallado")
+    let mesh_button = Button::new("▶  Ejecutar Mallado")
         .fill(EXECUTE_COLOR);
     
     let mut response = ui.add_enabled(disabled_reason.is_none(), mesh_button);
@@ -322,13 +380,13 @@ pub fn is_mesh_button_pressed(ui: &mut Ui, is_processing: bool, is_case_ready: b
 }
 
 pub fn is_paraview_button_pressed(ui: &mut Ui) -> bool {
-    let paraview_button = Button::new("👁 Abrir ParaView").fill(CHANGE_COLOR);
+    let paraview_button = Button::new("👁  Abrir ParaView").fill(CHANGE_COLOR);
     
     ui.add(paraview_button).clicked()
 }
 
 pub fn is_batch_button_pressed(ui: &mut egui::Ui, is_enabled: bool) -> Option<PathBuf> {
-    let queue_mesh_button = egui::Button::new("📂 Mallar en Cola").fill(EXECUTE_COLOR);
+    let queue_mesh_button = egui::Button::new("▶  Mallar en Cola").fill(EXECUTE_COLOR);
     
     let response = ui.add_enabled(is_enabled, queue_mesh_button)
         .on_hover_text(
@@ -346,7 +404,7 @@ pub fn is_batch_button_pressed(ui: &mut egui::Ui, is_enabled: bool) -> Option<Pa
 }
 
 pub fn is_base_directory_button_pressed(ui: &mut egui::Ui, is_in_base_directory: bool) -> bool {
-    let base_directory_button = egui::Button::new("🏠 Ir al directorio base").fill(FILES_COLOR);
+    let base_directory_button = egui::Button::new("🏠  Directorio Base").fill(FILES_COLOR);
 
     let response = ui
         .add_enabled(!is_in_base_directory, base_directory_button)
@@ -363,7 +421,7 @@ pub fn is_base_directory_button_pressed(ui: &mut egui::Ui, is_in_base_directory:
 pub fn is_save_as_button_pressed(ui: &mut egui::Ui, workspace_directory: PathBuf, case_name: String, is_processing: bool, is_case_ready: bool) -> Option<PathBuf> {
     let disabled_reason = get_disabled_reason_for_mesh_and_save_as_button(is_processing, is_case_ready);
     
-    let save_as_button = egui::Button::new("📂 Guardar Como").fill(CHANGE_COLOR);
+    let save_as_button = egui::Button::new("📂  Guardar Como").fill(CHANGE_COLOR);
     
     let mut response = ui.add_enabled(disabled_reason.is_none(), save_as_button);
 
@@ -418,13 +476,11 @@ fn add_advanced_parameter_row(
 }
 
 pub fn advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) -> Option<Result<(), String>> {
-    egui::Grid::new("advanced_grid")
+    let grid_width = egui::Grid::new("advanced_grid")
         .num_columns(2)
         .spacing([25.0, 8.0])
-        .show(ui, |ui| {
-            
+        .show(ui, |ui| {            
             add_workspace_selector_to_advanced_panel(ui, app);
-            
             add_openfoam_environment_selector_to_advanced_panel(ui, app);
             
             app.advanced.has_changes |= add_cores_row(ui, &mut app.advanced.form, app.advanced.max_cores);
@@ -436,9 +492,12 @@ pub fn advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) -> Option<Result<(), S
             app.advanced.has_changes |= add_base_cell_size_row(ui, &mut app.advanced.form);
             app.advanced.has_changes |= add_refined_cell_size_row(ui, &mut app.advanced.form);
             app.advanced.has_changes |= add_tbl_coverage_row(ui, &mut app.advanced.form);
-        });    
+        })
+        .response
+        .rect
+        .width();    
 
-    add_save_advanced_settings_button(ui, &mut app.advanced)
+    add_save_advanced_settings_button(ui, &mut app.advanced, grid_width)
 }
 
 fn add_openfoam_environment_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) {
@@ -486,22 +545,34 @@ fn add_workspace_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) 
     ui.end_row();
 }
 
-fn add_save_advanced_settings_button(ui: &mut Ui, advanced_settings: &mut AdvancedSettings) -> Option<Result<(), String>> {
+fn add_save_advanced_settings_button(
+    ui: &mut Ui, 
+    advanced_settings: &mut AdvancedSettings,
+    grid_width: f32
+) -> Option<Result<(), String>> {
     ui.add_space(20.0);
 
-    ui.vertical_centered(|ui| {
-        let text = RichText::new("Guardar cambios").size(13.0).color(Color32::WHITE).strong();
+    ui.scope(|ui| {
+        ui.set_max_width(grid_width);
+        ui.vertical_centered(|ui| {
+            let text = RichText::new("Guardar cambios")
+                .size(13.0)
+                .color(Color32::WHITE)
+                .strong();
 
-        let btn = egui::Button::new(text)
-            .fill(FILES_COLOR)
-            .min_size(egui::vec2(100.0, 25.0));
+            let save_button = egui::Button::new(text)
+                .fill(FILES_COLOR)
+                .min_size(egui::vec2(100.0, 25.0));
 
-        if ui.add_enabled(advanced_settings.has_changes, btn).clicked() {
-            Some(advanced_settings.save())
-        } else {
-            None
-        } 
-    }).inner
+            if ui.add_enabled(advanced_settings.has_changes, save_button).clicked() {
+                Some(advanced_settings.save())
+            } else {
+                None
+            }
+        })
+        .inner
+    })
+    .inner
 }
 
 fn add_cores_row(ui: &mut egui::Ui, form: &mut AdvancedForm, max_cores: usize) -> bool{

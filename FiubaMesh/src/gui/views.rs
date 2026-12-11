@@ -46,45 +46,60 @@ impl MyApp {
             widgets::case_directory_selector(ui, self);
             ui.add_space(20.0);
 
-            ui.horizontal(|ui| {
-                if widgets::is_case_generation_button_pressed(ui, is_processing, self.stl_loaded) {
-                    if self.has_to_show_confirmation_popup() {
-                        return;
-                    }
-                    
-                    self.generate_case();
-                }
-                
-                if widgets::is_mesh_button_pressed(ui, is_processing, is_case_ready) {
-                    self.start_meshing_in_current_case_directory();
-                }
-                
-                if let Some(folder) = widgets::is_batch_button_pressed(ui, !self.is_processing()) {
-                    self.start_batch_meshing(folder);
-                }
-            });
-
-            ui.horizontal(|ui| {
-                
-                if widgets::is_base_directory_button_pressed(ui, self.is_in_base_directory()) {
-                    self.try_to_update_current_case_directory(self.configuration.get_workspace_directory().join("case_openfoam"));
-                }
-                
-                if let Some(folder) = widgets::is_save_as_button_pressed(
-                                        ui, 
-                                        self.configuration.get_workspace_directory(), 
-                                        self.get_current_case_directory_name(),
-                                        is_processing,
-                                        is_case_ready) 
-                {
-                    self.save_case_as(folder);
-                }
-                
-                if widgets::is_paraview_button_pressed(ui) {
-                    self.open_paraview();
-                }
-            });
+            ui.scope(|ui| {
+                ui.set_max_width(480.0); 
+                let button_layout = egui::Layout::top_down_justified(egui::Align::Center);
             
+                ui.columns(3, |cols| {
+                    cols[0].with_layout(button_layout, |ui| {
+                        if widgets::is_case_generation_button_pressed(ui, is_processing, self.stl_loaded)
+                            && !self.has_to_show_confirmation_popup()
+                        {
+                            self.generate_case();
+                        }
+                    });
+            
+                    cols[1].with_layout(button_layout, |ui| {
+                        if widgets::is_mesh_button_pressed(ui, is_processing, is_case_ready) {
+                            self.start_meshing_in_current_case_directory();
+                        }
+                    });
+            
+                    cols[2].with_layout(button_layout, |ui| {
+                        if let Some(folder) = widgets::is_batch_button_pressed(ui, !self.is_processing()) {
+                            self.start_batch_meshing(folder);
+                        }
+                    });
+                });
+            
+                ui.columns(3, |cols| {
+                    cols[0].with_layout(button_layout, |ui| {
+                        if widgets::is_base_directory_button_pressed(ui, self.is_in_base_directory()) {
+                            self.try_to_update_current_case_directory(
+                                self.configuration.get_workspace_directory().join("case_openfoam"),
+                            );
+                        }
+                    });
+            
+                    cols[1].with_layout(button_layout, |ui| {
+                        if let Some(folder) = widgets::is_save_as_button_pressed(
+                            ui,
+                            self.configuration.get_workspace_directory(),
+                            self.get_current_case_directory_name(),
+                            is_processing,
+                            is_case_ready,
+                        ) {
+                            self.save_case_as(folder);
+                        }
+                    });
+            
+                    cols[2].with_layout(button_layout, |ui| {
+                        if widgets::is_paraview_button_pressed(ui) {
+                            self.open_paraview();
+                        }
+                    });
+                });
+            });
         });
         
         self.status_bar(ui);   
@@ -201,6 +216,12 @@ impl MyApp {
             });
     }
 
+    fn set_save_error_status(&mut self, error: String) {
+        self.set_status(StatusMessage::Error(format!(
+        "No fue posible guardar los cambios: {error}"
+        )))
+    }
+
     pub(super) fn advanced_window(&mut self, context: &egui::Context) {
         let is_meshing = self.is_meshing();
         let mut is_open = self.show_advanced;
@@ -220,13 +241,12 @@ impl MyApp {
             Some(Ok(())) => {
                 self.configuration.advanced_settings = Some(self.advanced.clone());
                 
-                let _ = self.configuration.save_configuration();
-                
-                self.set_status(StatusMessage::Success("Cambios guardados.".to_string()))
+                match self.configuration.save_configuration() {
+                    Ok(_) => self.set_status(StatusMessage::Success("Cambios guardados.".to_string())),
+                    Err(error) => self.set_save_error_status(error),
+                }
             }
-            Some(Err(e)) => self.set_status(StatusMessage::Error(format!(
-                "No se guardaron los cambios: {e}"
-            ))),
+            Some(Err(error)) => self.set_save_error_status(error),
             None => {}
         }
         

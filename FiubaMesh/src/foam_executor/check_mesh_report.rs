@@ -17,8 +17,7 @@ pub enum CheckMeshStatus {
     IncompleteLog,
 }
 
-#[derive(Debug, Clone)]
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub struct CheckMeshReport {
     pub max_non_orthogonality: Option<f64>,
     pub max_skewness: Option<f64>,
@@ -26,7 +25,6 @@ pub struct CheckMeshReport {
     pub failed_checks: Option<usize>,
     pub openfoam_result_is_ok: Option<bool>,
 }
-
 
 impl CheckMeshReport {
     // Extracts the first numeric token appearing right after `marker`
@@ -134,6 +132,7 @@ impl CheckMeshReport {
         }
     }
 
+    // Reads the checkmesh log from a reader and returns a CheckMeshReport
     pub fn read_checkmesh_log<R: BufRead>(reader: R) -> io::Result<CheckMeshReport> {
         let mut report = CheckMeshReport::default();
 
@@ -145,6 +144,7 @@ impl CheckMeshReport {
         Ok(report)
     }
 
+    // Reads the checkmesh log from the path and returns a CheckMeshReport
     pub fn get_checkmesh_log_information(path: &Path) -> io::Result<CheckMeshReport> {
         let file = File::open(path)?;
         let reader = BufReader::new(file);
@@ -168,6 +168,7 @@ impl CheckMeshReport {
         }
     }
 
+    // Returns a vec with the missing metrics in the log
     pub fn get_missing_metrics(&self) -> Vec<MissingMetric> {
         let mut missing = Vec::new();
 
@@ -186,23 +187,28 @@ impl CheckMeshReport {
 
         missing
     }
-
+    
+    // Returns true if the report has missing metricss
     pub fn has_missing_metrics(&self) -> bool {
         !self.get_missing_metrics().is_empty()
     }
 
+    // Returns the max non orthogonality in the report
     pub fn get_max_non_orthogonality(&self) -> Option<f64> {
         self.max_non_orthogonality
     }
 
+    // Returns the max skewness in the report
     pub fn get_max_skewness(&self) -> Option<f64> {
         self.max_skewness
     }
 
+    // Returns the negative volume cells in the report
     pub fn get_negative_volume_cells(&self) -> Option<usize> {
         self.negative_volume_cells
     }
 
+    // Returns the number of failed checks
     pub fn get_failed_checks(&self) -> Option<usize> {
         self.failed_checks
     }

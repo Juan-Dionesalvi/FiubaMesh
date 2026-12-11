@@ -45,11 +45,6 @@ impl Histogram {
         self.bin
     }
 
-    // Returns the number of non-finite frequencies (`NaN` or ±infinity) that were discarded
-    pub fn get_nonfinite_count(&self) -> usize {
-        self.n_nonfinite
-    }
-
     // Returns the accumulated frequency of the bin that contains `key`,
     // or 0.0 if no data fell into that bin.
     pub fn get_frequency(&self, key: usize) -> f64 {
@@ -81,16 +76,6 @@ mod tests {
             Err(_) => panic!("Error while instancing the histrogram")
         }
     }
-
-    #[test]
-    fn test_non_finite_count_getter_returns_the_amount_of_non_finite_elements_introduced() {
-        let res = Histogram::new(&[0, 10, 20], &[f64::NAN, f64::NAN, 3.0], 5);
-        match res {
-            Ok(hist) => assert_eq!(hist.get_nonfinite_count(), 2),
-            Err(_) => panic!("Error while instancing the histrogram")
-        } 
-    }
-
 
     #[test]
     fn test_repeated_keys_get_stacked(){

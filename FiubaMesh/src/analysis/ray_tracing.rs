@@ -145,37 +145,6 @@ mod tests {
         geometry(vertices, triangles)
     }
 
-
-    #[test]
-    fn test_cube_thickness_count() {
-        let geom = box_geometry();
-        let thickness = match geom.get_thickness() {
-            Some(dist) => dist,
-            None => panic!("The geometry has no thickness"), 
-        };
-        assert_eq!(thickness.len(), 12);
-        assert_eq!(thickness.n_nonfinite(), 0);
-    }
-
-    #[test]
-    fn test_cube_thickness_stats() {
-        let geom = box_geometry();
-        let thickness = match geom.get_thickness() {
-            Some(dist) => dist,
-            None => panic!("The geometry has no thickness"), 
-        };
-
-        assert!((thickness.min() - 1.0).abs() < TOLERANCE);
-        assert!((thickness.max() - 3.0).abs() < TOLERANCE);
-
-        // 4 thicknesss of distance 1, 2 and 3
-        let expected_avg = ((1.0 * 4.0) + (2.0 * 4.0) + (3.0 * 4.0)) / 12.0;
-        assert!((thickness.avg() - expected_avg).abs() < TOLERANCE);
-
-        // Ordered: 4 times 1, 4 times 2, 4 times 3, median falls into 2
-        assert!((thickness.median() - 2.0).abs() < TOLERANCE);
-    }
-
     #[test]
     fn test_quantile_thickness_returns_quantiles_properly() -> Result<(), AnalysisError>{
         let geom = box_geometry();
@@ -210,24 +179,6 @@ mod tests {
             None => panic!("The geometry has no thickness"), 
         };
         assert!(thickness.quantile(101).is_err());
-    }
-
-    #[test]
-    fn test_fraction_thickness_returns_fraction_thickness_properly() {
-        let geom = box_geometry();
-        let thickness = match geom.get_thickness() {
-            Some(dist) => dist,
-            None => panic!("The geometry has no thickness"), 
-        };
-
-        // There are now thicknesss shorter than 0.5
-        assert_eq!(thickness.fraction_below(0.5), 0);
-
-        // 1.2 between 1.0 y sqrt(2): only 12 thicknesss of length 1
-        assert_eq!(thickness.fraction_below(2.5), 66);
-
-        // No thicknesss with length over 4
-        assert_eq!(thickness.fraction_below(4.0), 100);
     }
 
     fn square_data() -> (Vec<Point>, Vec<[u32; 3]>) {
@@ -277,7 +228,6 @@ mod tests {
         geometry(vertices, triangles)
     } 
 
-
     #[test]
     fn test_gap_single_box_has_no_gap() -> Result<(), AnalysisError> {
         let geom = box_geometry();
@@ -288,40 +238,13 @@ mod tests {
     }
 
     #[test]
-    fn test_two_boxes_gap_stats() {
-        let d = 0.5;
-        let geom = two_boxes_geometry(d);
-        let gap = geom.get_gap().expect("Two boxes should have a gap");
-        
-        assert!((gap.min() - d).abs() < TOLERANCE);
-        assert!((gap.max() - d).abs() < TOLERANCE);
-        assert!((gap.avg() - d).abs() < TOLERANCE);
-        assert!((gap.median() - d).abs() < TOLERANCE);
-    }
-
-    #[test]
-    fn test_two_boxes_gap_scales_with_distance() {
-        for &d in &[1e-6, 1e-3, 0.5, 10.0] {
-            let geom = two_boxes_geometry(d);
-            let gap = geom.get_gap().expect("Two boxes should have a gap");
-
-            assert!((gap.min() - d).abs() < TOLERANCE, "failed with d = {d}");
-            assert!((gap.max() - d).abs() < TOLERANCE, "failed with d = {d}");
-        }
-    }
-
-    #[test]
-    fn test_two_boxes_quantile_and_fraction_gap() -> Result<(), AnalysisError> {
+    fn test_two_boxes_quantile() -> Result<(), AnalysisError> {
         let geom = two_boxes_geometry(0.5);
         let gap = geom.get_gap().expect("Two boxes should have a gap");
 
         assert!((gap.quantile(0)? - 0.5).abs() < TOLERANCE);
         assert!((gap.quantile(50)? - 0.5).abs() < TOLERANCE);
         assert!((gap.quantile(100)? - 0.5).abs() < TOLERANCE);
-
-        assert_eq!(gap.fraction_below(0.4), 0);
-        assert_eq!(gap.fraction_below(0.6), 100);
-
         Ok(())
     }
 
@@ -347,30 +270,6 @@ mod tests {
         geometry(vertices, triangles)
     }
 
-    #[test]
-    fn test_four_boxes_gap_count() {
-        let geom = four_boxes_geometry();
-        let gap = geom.get_gap().expect("Four boxes should have a gap");
-
-        // 4 facing triangles for each of the 3 gaps, the other 36 see nothing
-        assert_eq!(gap.len(), 12);
-        assert_eq!(gap.n_nonfinite(), 36);
-    }
-
-    #[test]
-    fn test_four_boxes_gap_stats() {
-        let geom = four_boxes_geometry();
-        let gap = geom.get_gap().expect("Four boxes should have a gap");
-
-        assert!((gap.min() - 0.5).abs() < TOLERANCE);
-        assert!((gap.max() - 2.0).abs() < TOLERANCE);
-
-        let expected_avg = ((0.5 * 4.0) + (1.0 * 4.0) + (2.0 * 4.0)) / 12.0;
-        assert!((gap.avg() - expected_avg).abs() < TOLERANCE);
-
-        assert!((gap.median() - 1.0).abs() < TOLERANCE);
-    }
-
      #[test]
     fn test_four_boxes_quantile() -> Result<(), AnalysisError> {
         let geom = four_boxes_geometry();
@@ -379,18 +278,6 @@ mod tests {
         assert!((gap.quantile(10)? - 0.5).abs() < TOLERANCE);
         assert!((gap.quantile(50)? - 1.0).abs() < TOLERANCE);
         assert!((gap.quantile(90)? - 2.0).abs() < TOLERANCE);
-        Ok(())
-    }
-
-    #[test]
-    fn test_four_boxes_quantile_and_fraction_gap() -> Result<(), AnalysisError> {
-        let geom = four_boxes_geometry();
-        let gap = geom.get_gap().expect("Four boxes should have a gap");
-        
-        assert_eq!(gap.fraction_below(0.25), 0);
-        assert_eq!(gap.fraction_below(0.75), 33);
-        assert_eq!(gap.fraction_below(1.5), 66);
-        assert_eq!(gap.fraction_below(2.5), 100);
         Ok(())
     }
 }

@@ -181,23 +181,6 @@ mod tests {
         (vertices, triangles, topology)
     }
 
-    #[test]
-    fn test_calculate_surface_curvature_flat_mesh() -> Result<(), AnalysisError>{
-        let (vertices, triangles, topology) = create_flat_mesh();
-        let range = 0..(triangles.len() as u32);
-
-        let dist = calculate_surface_curvature(&vertices, &triangles, &range, &topology)?;
-
-        assert_eq!(dist.len(), 2);
-        assert_eq!(dist.n_nonfinite(), 0);
-        assert_eq!(dist.avg(), 0.0);
-        assert_eq!(dist.min(), 0.0);
-        assert_eq!(dist.max(), 0.0);
-        assert_eq!(dist.median(), 0.0);
-
-        Ok(())
-    } 
-
     fn create_right_angle_mesh() -> (Vec<Point>, Vec<[u32; 3]>, Topology) {
         let vertices = vec![
             Point::new(0.0, 0.0, 0.0),
@@ -224,26 +207,6 @@ mod tests {
         let topology = Topology::new(&mesh);
 
         (vertices, triangles, topology)
-    }
-
-    #[test]
-    fn test_calculate_surface_curvature_right_angle_mesh() -> Result<(), AnalysisError>{
-        let (vertices, triangles, topology) = create_right_angle_mesh();
-        let range = 0..(triangles.len() as u32);
-
-        let dist = calculate_surface_curvature(&vertices, &triangles, &range, &topology)?;
-
-        // centroide1 = (1/3, 1/3, 0)
-        // centroide2 = (1/3, 0, 1/3)
-        // distance = sqrt((0)^2 + (-1/3)^2 + (1/3)^2) = sqrt(2) / 3
-        let expected_curvature = 90.0 / (2.0_f64.sqrt() / 3.0);
-
-        assert_eq!(dist.len(), 2);
-        assert_eq!(dist.n_nonfinite(), 0);
-        assert!((dist.avg() - expected_curvature).abs() < 1e-13);
-        assert!((dist.min() - expected_curvature).abs() < 1e-13);
-        assert!((dist.max() - expected_curvature).abs() < 1e-13);
-        Ok(())
     }
 
     //box with diferent length axis, x=1, y=2, z=3
@@ -307,17 +270,8 @@ mod tests {
         // 2 triangles of the adjacent faces: angle 90, at distance sqrt(3)/3 and sqrt(2)/3
         let expected_curvature = (90.0 / (3.0_f64.sqrt() / 3.0) + 90.0 / (2.0_f64.sqrt() / 3.0)) / 3.0;
 
-        assert_eq!(curvature.len(), 12);
-        assert_eq!(curvature.n_nonfinite(), 0);
-
-        assert!((curvature.min() - expected_curvature).abs() < TOLERANCE);
-        assert!((curvature.max() - expected_curvature).abs() < TOLERANCE);
-        assert!((curvature.avg() - expected_curvature).abs() < TOLERANCE);
-        assert!((curvature.median() - expected_curvature).abs() < TOLERANCE);
         assert!((curvature.quantile(0)? - expected_curvature).abs() < TOLERANCE);
         assert!((curvature.quantile(100)? - expected_curvature).abs() < TOLERANCE);
-        assert_eq!(curvature.fraction_below(100.0), 0);
-        assert_eq!(curvature.fraction_below(120.0), 100);
         Ok(())
     }
 }

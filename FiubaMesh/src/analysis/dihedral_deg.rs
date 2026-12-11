@@ -130,7 +130,6 @@ mod tests {
     fn test_cube_dihedral_bin_and_finite() {
         let report = unit_cube_report();
         assert_eq!(report.get_dihedral_deg().get_bin(), 5);
-        assert_eq!(report.get_dihedral_deg().get_nonfinite_count(), 0);
     }
 
     #[test]

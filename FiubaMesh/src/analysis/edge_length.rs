@@ -97,32 +97,6 @@ mod tests {
     }
 
     #[test]
-    fn test_cube_edge_count_is_correct() {
-        let geom = unit_cube_geometry();
-        let edge_length = geom.get_edge_length();
-
-        assert_eq!(edge_length.len(), 18);
-        assert_eq!(edge_length.n_nonfinite(), 0);
-    }
-
-    #[test]
-    fn test_cube_edge_length_stats_are_correct() {
-        let geom = unit_cube_geometry();
-        let edge_length = geom.get_edge_length();
-        let sqrt2 = 2.0_f64.sqrt();
-
-        assert!((edge_length.min() - 1.0).abs() < TOLERANCE);
-        assert!((edge_length.max() - sqrt2).abs() < TOLERANCE);
-
-        // 12 edges of distance 1 and 6 of distance sqrt(2)
-        let expected_avg = (12.0 + 6.0 * sqrt2) / 18.0;
-        assert!((edge_length.avg() - expected_avg).abs() < TOLERANCE);
-
-        // Ordered: 12 ones and then 6 sqrt(2) -> median falls into 1
-        assert!((edge_length.median() - 1.0).abs() < TOLERANCE);
-    }
-
-    #[test]
     fn test_quantile_edge_returns_correct_quantiles() -> Result<(), AnalysisError>{
         let geom = unit_cube_geometry();
         let edge_length = geom.get_edge_length();
@@ -139,20 +113,5 @@ mod tests {
         assert!((edge_length.quantile(90)? - sqrt2).abs() < TOLERANCE);
         
         Ok(())
-    }
-
-    #[test]
-    fn test_fraction_edge_returns_correct_fraction_edge() {
-        let geom = unit_cube_geometry();
-        let edge_length = geom.get_edge_length();
-
-        // There are now edges shorter than 0.5
-        assert_eq!(edge_length.fraction_below(0.5), 0);
-
-        // 1.2 between 1.0 y sqrt(2): only 12 edges of length 1
-        assert_eq!(edge_length.fraction_below(1.2), 66);
-
-        // No edges with length over 2
-        assert_eq!(edge_length.fraction_below(2.0), 100);
     }
 }

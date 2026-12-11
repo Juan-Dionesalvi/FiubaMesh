@@ -279,7 +279,7 @@ impl MyApp {
         self.stop_flag.store(false, Ordering::SeqCst);
 
         self.spawn_kernel_task(move |kernel| {
-            kernel.mesh_case_openfoam();
+            let _ =  kernel.mesh_case_openfoam();
         });
     }
 
@@ -287,13 +287,13 @@ impl MyApp {
         self.stop_flag.store(false, Ordering::SeqCst);
         
         self.spawn_kernel_task(move |kernel| {
-            kernel.mesh_queue(&root);
+            let _ = kernel.mesh_queue(&root);
         });
     }
 
     pub(super) fn open_paraview(&mut self) {        
         self.spawn_kernel_task(move |kernel| {
-            kernel.open_paraview();
+            let _=  kernel.open_paraview();
         });
     }
 

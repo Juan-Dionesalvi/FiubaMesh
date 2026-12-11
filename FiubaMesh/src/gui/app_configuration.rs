@@ -1,6 +1,6 @@
 use crate::gui::parameters::Parameters;
 use crate::gui::advanced_settings::AdvancedSettings;
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf};
 use std::fs;
 use serde::{Deserialize, Serialize};
 use directories::ProjectDirs;   

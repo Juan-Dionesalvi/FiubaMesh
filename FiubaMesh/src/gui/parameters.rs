@@ -3,11 +3,6 @@ use std::str::FromStr;
 
 use crate::kernel::kernel::{ManualParams, SemiAutomaticParams};
 
-enum KernelParam {
-    ManualParams(ManualParams),
-    SemiAutomaticParams(SemiAutomaticParams)
-}
-
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub enum Thickness {
     Inicial,

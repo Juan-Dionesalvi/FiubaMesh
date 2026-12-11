@@ -11,8 +11,8 @@ impl OrientationCorrector {
 
         for &tri_idx in component_tris {
             let triangle = mesh.triangles[tri_idx as usize];
-            for i in 0..3 {
-                let vertex = &mesh.vertices[triangle[i] as usize];
+            for i in &triangle {
+                let vertex = &mesh.vertices[*i as usize];
                 if vertex.x > max_x {
                     max_x = vertex.x;
                     extreme_tri_idx = tri_idx;

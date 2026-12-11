@@ -11,8 +11,6 @@ use super::hex_mesh_dict::generar_snappy_hex_mesh_dict;
 use super::mesh_qual_dict::generar_mesh_quality_dict;
 use super::decompose_dict::generar_decompose_par_dict;
 
-use crate::mesh::StlWriter;
-
 pub struct CaseDirs {
     pub system: PathBuf,
     pub tri_surface: PathBuf,

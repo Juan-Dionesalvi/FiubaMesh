@@ -11,7 +11,6 @@ use crate::kernel::generic_error::GenericError::{self, SystemFailureError};
 use crate::run_report::case_report_writer::CaseReportWriter;
 use crate::run_report::{CheckMeshReport, SnappyReport};
 
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fs, io};
 use std::path::{Path, PathBuf};
@@ -125,7 +124,7 @@ impl Kernel {
             openfoam_environment: Mutex::new(openfoam_environment),
             state: Arc::new(Mutex::new(KernelState::Waiting)),
             loaded: Mutex::new(None),
-            listener: listener,
+            listener,
             stop_flag: Arc::new(AtomicBool::new(false)),
             running_pid: Arc::new(Mutex::new(None)),
         }

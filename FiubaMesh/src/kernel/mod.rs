@@ -1,5 +1,3 @@
 pub mod kernel;
-mod threads;
-mod generic_error;
-
-use generic_error::GenericError;
+pub mod generic_error;
+pub mod kernel_listener;

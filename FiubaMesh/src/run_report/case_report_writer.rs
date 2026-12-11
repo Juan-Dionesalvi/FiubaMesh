@@ -228,17 +228,24 @@ impl CaseReportWriter {
         Ok(())
     }
 
+    fn write_directory_path<W: Write>(writer: &mut W, case_dir: &Path,) -> io::Result<()> {
+        writeln!(writer, "La malla se encuentra en la carpeta: {:?}", case_dir)?;
+        Ok(())
+    }
+
     fn write_footer<W: Write>(writer: &mut W) -> io::Result<()> {
         writeln!(writer, "==================================================")?;
         Ok(())
     }
 
-    fn report_content<W: Write>(
+    pub fn report_content<W: Write>(
+        case_dir: &Path,
         writer: &mut W,
         snappy: Option<&SnappyReport>,
         checkmesh: Option<&CheckMeshReport>,
     ) -> io::Result<()> {
         Self::write_header(writer)?;
+        Self::write_directory_path(writer, case_dir)?;
         Self::write_snappy_section(writer, snappy)?;
         Self::write_checkmesh_section(writer, checkmesh)?;
         Self::write_footer(writer)?;
@@ -253,7 +260,7 @@ impl CaseReportWriter {
         let report_path = case_dir.join("reporte_malla.txt");
         let file = File::create(&report_path)?;
         let mut writer = BufWriter::new(file);
-        Self::report_content(&mut writer, snappy, checkmesh)?;
+        Self::report_content(case_dir, &mut writer, snappy, checkmesh)?;
         writer.flush()?;
         Ok(())
     }
@@ -269,7 +276,8 @@ mod tests {
         checkmesh: Option<&CheckMeshReport>,
     ) -> io::Result<String> {
         let mut buffer = Vec::new();
-        CaseReportWriter::report_content(&mut buffer, snappy, checkmesh)?;
+        let case_dir = "carpeta_de_prueba";
+        CaseReportWriter::report_content(Path::new(case_dir), &mut buffer, snappy, checkmesh)?;
         Ok(String::from_utf8(buffer).expect("El reporte debe ser UTF-8 válido"))
     }
 
@@ -313,6 +321,7 @@ mod tests {
 
         let output = render_to_string(Some(&snappy), Some(&checkmesh))?;
 
+        assert!(output.contains("La malla se encuentra en la carpeta: carpeta_de_prueba"));
         assert!(output.contains("Finalizó sin errores: Sí"));
         assert!(output.contains("Caras ilegales detectadas: 0"));
         assert!(output.contains("Tiempo total de mallado: 45.2 s"));

@@ -11,8 +11,6 @@ use super::hex_mesh_dict::generar_snappy_hex_mesh_dict;
 use super::mesh_qual_dict::generar_mesh_quality_dict;
 use super::decompose_dict::generar_decompose_par_dict;
 
-use crate::mesh::StlWriter;
-
 pub struct CaseDirs {
     pub system: PathBuf,
     pub tri_surface: PathBuf,
@@ -53,7 +51,6 @@ pub fn write_case(
     mesh: &SurfaceMesh,
     cores: usize
 ) -> Result<(), io::Error> {
-
     let stl_os_str = stl_file.file_name().ok_or_else(|| {
         io::Error::new(io::ErrorKind::InvalidInput, "La ruta del STL no contiene un archivo válido")
     })?;
@@ -65,7 +62,7 @@ pub fn write_case(
     
     stl_store::store_stl(mesh,  &archivo_destino)?;
 
-    write_dicts(params, &stl_filename, &dirs.system,cores)?;
+    write_dicts(params, &stl_filename, &dirs.system, cores)?;
 
     Ok(())
 }

@@ -216,10 +216,6 @@ impl CheckMeshReport {
     pub fn get_failed_checks(&self) -> Option<usize> {
         self.failed_checks
     }
-
-    pub fn openfoam_result_is_ok(&self) -> Option<bool> {
-        self.openfoam_result_is_ok
-    }
 }
 
 #[cfg(test)]
@@ -238,7 +234,6 @@ mod tests {
         assert!(report.get_max_skewness().is_none());
         assert!(report.get_negative_volume_cells().is_none());
         assert!(report.get_failed_checks().is_none());
-        assert!(report.openfoam_result_is_ok().is_none());
         Ok(())
     }
 

@@ -4,6 +4,14 @@ use std::fmt;
 pub enum GenericError {
     /// Generic error for the user
     SystemFailureError(String),
+    InvalidConfiguration(String),
+    IOError(String),
+    InvalidOpenFoamEnviroment(String),
+    CommandFailure(String),
+    InvalidLog(String),
+    InvalidStl(String),
+    Busy,
+    Stopped,
 }
 
 impl fmt::Display for GenericError {
@@ -11,6 +19,30 @@ impl fmt::Display for GenericError {
         match self {
             GenericError::SystemFailureError(detail) => {
                 write!(f, "Error interno del sistema: {}", detail)
+            }
+            GenericError::InvalidConfiguration(detail) => {
+                write!(f, "Configuración inválida: {}", detail)
+            }
+            GenericError::IOError(detail) => {
+                write!(f, "Error de entrada/salida: {}", detail)
+            }
+            GenericError::InvalidOpenFoamEnviroment(detail) => {
+                write!(f, "Entorno de openFoam inválido: {}", detail)
+            }
+            GenericError::CommandFailure(detail) => {
+                write!(f, "Comando fallido: {}", detail)
+            }
+            GenericError::InvalidLog(detail) => {
+                write!(f, "Log inválido: {}", detail)
+            }
+            GenericError::InvalidStl(detail) => {
+                write!(f, "Stl inválido/ausente: {}", detail)
+            }
+            GenericError::Busy => {
+                write!(f, "El kernel está ocupado. Espere a que termine la operación actual")
+            }
+            GenericError::Stopped => {
+                write!(f, "El mallado fue detenido por el usuario")
             }
         }
     }

@@ -1,6 +1,7 @@
+use crate::gui::app::ViewState;
 use crate::gui::app::StatusMessage;
 use crate::MyApp;
-use crate::gui::advanced_settings::AdvancedSettings;
+use crate::gui::advanced_settings::{AdvancedForm, AdvancedSettings};
 use crate::gui::parameters::{ParamMode, Parameters, Thickness};
 use eframe::egui;
 use egui::{Button, Color32, RichText, TextEdit, Ui};
@@ -13,6 +14,17 @@ pub enum Action {
     OpenParaview,
 }
 
+#[derive(Clone, Copy)]
+enum Filter {
+    Digits,
+    Float,
+}
+
+const EXECUTE_COLOR: Color32 = egui::Color32::from_rgb(10, 120, 90);
+const FILES_COLOR: Color32 = egui::Color32::from_rgb(10, 70, 170);
+const CHANGE_COLOR: Color32 = egui::Color32::from_rgb(60, 60, 60);
+
+
 /// ------------------------------------------------------------------------------
 ///                                 Helpers
 /// ------------------------------------------------------------------------------
@@ -24,12 +36,23 @@ fn add_label_with_text(ui: &mut Ui, text: &str, hover: Option<&str>) {
     }
 }
 
-fn add_text_field(ui: &mut Ui, text_to_edit: &mut String, hint: &str) {
+fn add_text_field(ui: &mut Ui, text_to_edit: &mut String, hint: &str) -> bool {
     ui.add(
         TextEdit::singleline(text_to_edit)
             .hint_text(hint)
             .desired_width(100.0),
-    );
+    ).changed()    
+}
+
+fn add_filtered_field(ui: &mut Ui, text: &mut String, hint: &str, filter: Filter) -> bool {
+    let changed = add_text_field(ui, text, hint);
+    match filter {
+        Filter::Digits => text.retain(|c| c.is_ascii_digit()),
+        Filter::Float => {
+            text.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))
+        }
+    }
+    changed
 }
 
 /// ------------------------------------------------------------------------------
@@ -79,7 +102,7 @@ pub fn case_directory_selector(ui: &mut Ui, app: &mut MyApp) {
                 .set_directory(&app.current_case_directory)
                 .pick_folder() {
                     if MyApp::path_does_not_contain_spaces(&folder) {
-                        app.current_case_directory = folder;
+                        app.try_to_update_current_case_directory(folder);
                     } else {
                         app.set_status(StatusMessage::Error("La ruta de la carpeta de caso no puede contener espacios en blanco".to_string()));
                     }
@@ -89,7 +112,7 @@ pub fn case_directory_selector(ui: &mut Ui, app: &mut MyApp) {
 }
 
 
-pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) -> bool{
+pub fn stl_selector(ui: &mut Ui, path_stl: &mut String, is_enabled: bool) -> bool {
     let mut changed = false;
     let stl_text = RichText::new("Seleccionar STL")
         .size(16.0)
@@ -97,9 +120,9 @@ pub fn stl_selector(ui: &mut Ui, path_stl: &mut String) -> bool{
         .strong();
     
     ui.horizontal(|ui| {
-        let stl_button = Button::new(stl_text).fill(Color32::from_rgb(43, 111, 185));
-
-        if ui.add(stl_button).clicked()
+        let stl_button = Button::new(stl_text).fill(FILES_COLOR);
+        
+        if ui.add_enabled(is_enabled, stl_button).clicked() 
             && let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file()
         {
             *path_stl = ruta.display().to_string();
@@ -181,9 +204,9 @@ fn semiautomatic_labels(ui: &mut Ui) {
 }
 
 fn semiautomatic_inputs(ui: &mut Ui, parameters: &mut Parameters) {
-    add_text_field(ui, &mut parameters.first_layer_str, "0.00001");
-    add_text_field(ui, &mut parameters.reynolds_str, "1e6");
-    add_text_field(ui, &mut parameters.characteristic_length_str, "1.0");
+    add_filtered_field(ui, &mut parameters.first_layer_str, "0.00001", Filter::Float);
+    add_filtered_field(ui, &mut parameters.reynolds_str, "1e6", Filter::Float);
+    add_filtered_field(ui, &mut parameters.characteristic_length_str, "1.0", Filter::Float);
 
     ui.end_row();
 }
@@ -203,7 +226,6 @@ fn panel_semiautomatic(ui: &mut Ui, parameters: &mut Parameters) {
                     semiautomatic_inputs(ui, parameters);
                 });
 
-            parameters.sync_semi_automatic();
         });
 }
 
@@ -225,9 +247,9 @@ fn manual_labels(ui: &mut Ui) {
 }
 
 fn manual_inputs(ui: &mut Ui, parameters: &mut Parameters) {
-    add_text_field(ui, &mut parameters.thickness_value_str, "0.00005");
-    add_text_field(ui, &mut parameters.expansion_ratio_str, "1.2");
-    add_text_field(ui, &mut parameters.n_layers_str, "8");
+    add_filtered_field(ui, &mut parameters.thickness_value_str, "0.00005", Filter::Float);
+    add_filtered_field(ui, &mut parameters.expansion_ratio_str, "1.2", Filter::Float);
+    add_filtered_field(ui, &mut parameters.n_layers_str, "8", Filter::Digits);
     ui.end_row();
 }
 
@@ -247,7 +269,6 @@ pub fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
                     manual_inputs(ui, parameters);
                 });
 
-            parameters.sync_manual();
         });
 }
 
@@ -257,65 +278,130 @@ pub fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
 ///                         Buttons
 /// ------------------------------------------------------------------------------ 
 
-fn add_file_generation_button(ui: &mut Ui, action: &mut Option<Action>, is_busy: bool) {
+fn add_case_generation_button(ui: &mut Ui, action: &mut Option<Action>, disabled_reason: Option<String>) {
     let button_generate = Button::new("▶ Generar Archivos de Caso")
-        .fill(Color32::from_rgb(43, 111, 185));
+        .fill(FILES_COLOR);
 
-    if ui.add_enabled(!is_busy, button_generate)
-        .on_disabled_hover_text(
-            "⚠️ Es necesario seleccionar un archivo STL.",
-        )
-        .clicked() 
-    {
+    let mut response = ui.add_enabled(disabled_reason.is_none(), button_generate);
+    
+    if let Some(reason) = disabled_reason {
+        response = response.on_disabled_hover_text(reason);
+    }
+
+    if response.clicked() {
         *action = Some(Action::Generate);
     }
+    
 }
 
-fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, case_ready: bool) {
-    let button_mesh = Button::new("▶ Ejecutar Mallado").fill(Color32::from_rgb(43, 151, 115));
-    if ui
-        .add_enabled(case_ready, button_mesh)
-        .on_disabled_hover_text(
-            "⚠️ No se encontró la configuración. Primero generá los archivos de configuración.",
-        )
-        .clicked()
-    {
+fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, disabled_reason: Option<String>) {
+    let button_mesh = Button::new("▶ Ejecutar Mallado")
+        .fill(EXECUTE_COLOR);
+    
+    let mut response = ui.add_enabled(disabled_reason.is_none(), button_mesh);
+
+    if let Some(reason) = disabled_reason {
+        response = response.on_disabled_hover_text(reason);
+    }
+
+    if response.clicked() {
         *action = Some(Action::Mesh);
     }
 }
 
-fn add_paraview_button(ui: &mut Ui, action: &mut Option<Action>, is_busy: bool) {
-    let button_paraview = Button::new("👁 Abrir ParaView").fill(Color32::from_rgb(60, 60, 60));
-    if ui.add_enabled(!is_busy, button_paraview).clicked() {
+fn add_paraview_button(ui: &mut Ui, action: &mut Option<Action>) {
+    let button_paraview = Button::new("👁 Abrir ParaView").fill(CHANGE_COLOR);
+    if ui.add(button_paraview).clicked() {
         *action = Some(Action::OpenParaview);
     }
 }
 
-pub fn buttons_action(ui: &mut Ui, is_busy: bool, can_generate: bool, case_ready: bool) -> Option<Action> {
+fn get_disabled_reason_for_mesh_button(case_ready: bool, processing: bool) -> Option<String> {
+    if processing {
+        return Some("El programa se encuentra procesando, aguarde un momento.".to_string());
+    } else if !case_ready {
+        return Some("No se encontró la configuración. Primero generá los archivos de configuración.".to_string());
+    }
+    
+    None
+}
+
+fn get_disabled_reason_for_generation_button(processing: bool, can_generate: bool) -> Option<String> {
+    if processing {
+        return Some("El programa se encuentra procesando, aguarde un momento.".to_string());
+    } else if !can_generate {
+        return Some("Es necesario seleccionar un STL válido y esperar a que finalice de analizarse.".to_string());
+    }
+    
+    None
+}
+
+pub fn buttons_action(ui: &mut Ui, can_generate: bool, case_ready: bool, processing: bool) -> Option<Action> {
     let mut action = None;
 
     ui.horizontal(|ui| {
-        add_file_generation_button(ui, &mut action, is_busy || !can_generate);
+        add_case_generation_button(ui, &mut action, get_disabled_reason_for_generation_button(processing, can_generate));
 
-        add_mesh_button(ui, &mut action, case_ready);
+        add_mesh_button(ui, &mut action, get_disabled_reason_for_mesh_button(case_ready, processing));
 
-        add_paraview_button(ui, &mut action, is_busy);
+        add_paraview_button(ui, &mut action);
     });
 
     action
 }
-pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
-    let button = egui::Button::new("📂 Mallar en Cola").fill(egui::Color32::from_rgb(43, 151, 115));
-    let response = ui.add(button).on_hover_text(
+
+pub fn batch_button(ui: &mut egui::Ui, is_enabled: bool) -> Option<PathBuf> {
+    let button = egui::Button::new("📂 Mallar en Cola").fill(EXECUTE_COLOR);
+    
+    let response = ui.add_enabled(is_enabled, button)
+        .on_hover_text(
         "Selecciona una carpeta cuyas subcarpetas sean casos de OpenFOAM ya configurados. \
-         Se mallará cada una.",
-    );
+         Se mallará cada una.")
+        .on_disabled_hover_text(
+        "El programa se encuentra procesando, aguarde un momento."
+        );
 
     if response.clicked() {
         return rfd::FileDialog::new().pick_folder();
     }
     None
 }
+
+pub fn go_to_base_directory(ui: &mut egui::Ui, app: &mut MyApp) {
+    let button = egui::Button::new("🏠 Ir al directorio base").fill(FILES_COLOR);
+
+    let response = ui
+        .add_enabled(!app.is_in_base_directory(), button)
+        .on_hover_text(
+        "Ir al directorio de trabajo especificado, en el caso por defecto (case_openfoam)",
+        )
+        .on_disabled_hover_text(
+        "Ya se encuentra en el directorio base."
+        );
+
+    if response.clicked() {
+        app.try_to_update_current_case_directory(app.configuration.get_workspace_directory().join("case_openfoam"));
+    
+    }
+}
+
+pub fn continue_button(ui: &mut egui::Ui, app: &mut MyApp) {
+        let continue_button = egui::Button::new("Continuar con esta carpeta")
+            .min_size(egui::vec2(230.0, 36.0))
+            .fill(FILES_COLOR);
+    
+        if ui.add(continue_button).clicked() {
+            if std::fs::create_dir_all(&app.recommended_path).is_ok() 
+            {
+                app.try_to_update_workspace_directory(app.recommended_path.clone());
+                app.try_to_update_current_case_directory(app.recommended_path.join("case_openfoam"));
+                
+                app.is_case_ready = MyApp::case_generated(&app.current_case_directory);
+
+                app.current_view = ViewState::Configuration;
+            }
+        }
+    }
 
 /// ------------------------------------------------------------------------------
 ///                           Advanced parameters
@@ -325,11 +411,13 @@ fn add_advanced_parameter_row(
     ui: &mut egui::Ui,
     label: &str,
     hover: Option<&str>,
-    add_widget: impl FnOnce(&mut egui::Ui),
-) {
+    add_widget: impl FnOnce(&mut egui::Ui) -> bool,
+) -> bool {
     add_label_with_text(ui, label, hover);
-    add_widget(ui);
+    let changed = add_widget(ui);
+
     ui.end_row();
+    changed
 }
 
 pub fn advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) -> Option<Result<(), String>> {
@@ -342,27 +430,17 @@ pub fn advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) -> Option<Result<(), S
             
             add_openfoam_environment_selector_to_advanced_panel(ui, app);
             
-            add_cores_number_to_advanced_panel(ui, &mut app.advanced);
+            app.advanced.has_changes |= add_cores_row(ui, &mut app.advanced.form, app.advanced.max_cores);
+            app.advanced.has_changes |= add_max_cells_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_min_domain_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_max_domain_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_high_quality_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_min_cells_axis_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_base_cell_size_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_refined_cell_size_row(ui, &mut app.advanced.form);
+            app.advanced.has_changes |= add_tbl_coverage_row(ui, &mut app.advanced.form);
+        });    
 
-            add_max_cells_to_advanced_panel(ui, &mut app.advanced);
-
-            add_min_domain_to_advanced_panel(ui, &mut app.advanced);
-
-            add_max_domain_to_advanced_panel(ui, &mut app.advanced);
-
-            add_high_definition_config_to_advanced_panel(ui, &mut app.advanced);
-
-            add_min_cells_in_axis_to_advanced_panel(ui, &mut app.advanced);
-
-            add_base_cell_size_to_advanced_panel(ui, &mut app.advanced);
-
-            add_refined_cell_size_to_advanced_panel(ui, &mut app.advanced);
-
-            add_tbl_coverage_to_advanced_panel(ui, &mut app.advanced);
-        });
-
-    app.advanced.sanitize();    
-    
     add_save_advanced_settings_button(ui, &mut app.advanced)
 }
 
@@ -376,11 +454,7 @@ fn add_openfoam_environment_selector_to_advanced_panel(ui: &mut egui::Ui, app: &
         if ui.button("Cambiar").clicked() {
             match FileDialog::new().pick_file() {
                 Some(directory) => {
-                    if let Err(error) = app.configuration.try_to_update_openfoam_environment(directory) {
-                        app.set_status(StatusMessage::Error(error));
-                    } else {
-                        app.set_status(StatusMessage::Success("Carpeta actualizada exitosamente".to_string()));
-                    }
+                    app.try_to_update_openfoam_environment(directory);
                 },
                 None => {},
             }
@@ -401,11 +475,7 @@ fn add_workspace_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) 
             match FileDialog::new().pick_folder() {
                 Some(directory) => {
                     if MyApp::path_does_not_contain_spaces(&directory) {
-                        if let Err(error) = app.configuration.try_to_update_workspace_directory(directory) {
-                            app.set_status(StatusMessage::Error(error));
-                        } else {
-                            app.set_status(StatusMessage::Success("Carpeta actualizada exitosamente".to_string()));
-                        }
+                        app.try_to_update_workspace_directory(directory);
                     } else {
                         app.set_status(StatusMessage::Error("La ruta de la carpeta de salida no puede contener espacios en blanco".to_string()));
                     }
@@ -420,26 +490,24 @@ fn add_workspace_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) 
 }
 
 fn add_save_advanced_settings_button(ui: &mut Ui, advanced_settings: &mut AdvancedSettings) -> Option<Result<(), String>> {
-    ui.add_space(10.0);
+    ui.add_space(20.0);
 
-    ui.horizontal(|ui| { 
-        ui.add_space(200.0);
-        let text = RichText::new("Guardar cambios").size(15.0).color(Color32::WHITE).strong();
+    ui.vertical_centered(|ui| {
+        let text = RichText::new("Guardar cambios").size(13.0).color(Color32::WHITE).strong();
 
         let btn = egui::Button::new(text)
-            .fill(Color32::from_rgb(28, 78, 138))
-            .min_size(egui::vec2(100.0, 30.0));
+            .fill(FILES_COLOR)
+            .min_size(egui::vec2(100.0, 25.0));
 
-        if ui.add(btn).clicked() {
+        if ui.add_enabled(advanced_settings.has_changes, btn).clicked() {
             Some(advanced_settings.save())
         } else {
             None
-        }
+        } 
     }).inner
 }
 
-fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
-    let max_cores = advanced_settings.max_cores;
+fn add_cores_row(ui: &mut egui::Ui, form: &mut AdvancedForm, max_cores: usize) -> bool{
     add_advanced_parameter_row(
         ui,
         "Procesadores:",
@@ -448,29 +516,32 @@ fn add_cores_number_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut
              Con 1 se ejecuta snappyHexMesh en serie, sin decomposePar."
         )),
         |ui| {
-            ui.add(egui::Slider::new(&mut advanced_settings.cores_draft, 1..=max_cores));
+            ui.add(egui::Slider::new(&mut form.cores, 1..=max_cores)).changed()
         },
-    );
+    )
 }
 
-fn add_max_cells_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+fn add_max_cells_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Máximo de celdas:",
         Some("Tope de celdas del refinamiento (maxGlobalCells). Vacío = valor automático."),
-        |ui| add_text_field(ui, &mut advanced_settings.max_cells_str, "automático"),
-    );
+        |ui| add_filtered_field(ui, &mut form.max_cells, "automático", Filter::Digits),
+    )
 }
 
-fn xyz_fields(ui: &mut egui::Ui, values: &mut [String; 3]) {
+fn xyz_fields(ui: &mut egui::Ui, values: &mut [String; 3]) -> bool {
     ui.horizontal(|ui| {
-        for (axis, s) in ["x", "y", "z"].into_iter().zip(values.iter_mut()) {
-            add_text_field(ui, s, axis);
+        let mut changed = false;
+        for (axis, text) in ["x", "y", "z"].into_iter().zip(values.iter_mut()) {
+            changed |= add_filtered_field(ui, text, axis, Filter::Float);
         }
-    });
+        changed
+    })
+    .inner
 }
 
-fn add_min_domain_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+fn add_min_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Dominio, punto mínimo (m):",
@@ -478,57 +549,57 @@ fn add_min_domain_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut A
             "Esquina mínima (x, y, z) del dominio. Dejá los seis campos \
              del dominio vacíos para usar el dominio automático.",
         ),
-        |ui| xyz_fields(ui, &mut advanced_settings.domain_min_str),
-    );
+        |ui| xyz_fields(ui, &mut form.domain_min),
+    )
 }
 
-fn add_max_domain_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+fn add_max_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Dominio, punto máximo (m):",
         Some("Esquina máxima (x, y, z) del dominio."),
-        |ui| xyz_fields(ui, &mut advanced_settings.domain_max_str),
-    );
+        |ui| xyz_fields(ui, &mut form.domain_max),
+    )
 }
 
-fn add_high_definition_config_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+fn add_high_quality_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(ui, "Malla de alta definición:", None, |ui| {
-        ui.checkbox(&mut advanced_settings.high_quality_mesh_draft, "Activar");
-    });
+        ui.checkbox(&mut form.high_quality_mesh, "Activar").changed()
+    })
 }
 
-fn add_min_cells_in_axis_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+fn add_min_cells_axis_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Mínimo celdas por eje:",
         Some("Cantidad mínima de celdas de la malla base en CADA eje de la bounding box."),
-        |ui| add_text_field(ui, &mut advanced_settings.min_cells_axis_str, "automático"),
-    );
+        |ui| add_filtered_field(ui, &mut form.min_cells_axis, "automático", Filter::Digits),
+    )
 }
 
-fn add_base_cell_size_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+fn add_base_cell_size_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Tamaño de celda base (m):",
         Some("Tamaño de las celdas de la malla base."),
-        |ui| add_text_field(ui, &mut advanced_settings.base_cell_size_str, "automático"),
-    );
+        |ui| add_filtered_field(ui, &mut form.base_cell_size, "automático", Filter::Float),
+    )
 }
 
-fn add_refined_cell_size_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+fn add_refined_cell_size_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Tamaño de celda refinada (m):",
         Some("Tamaño de las celdas en la superficie, al máximo nivel de refinamiento."),
-        |ui| add_text_field(ui, &mut advanced_settings.refined_cell_size_str, "automático"),
-    );
+        |ui| add_filtered_field(ui, &mut form.refined_cell_size, "automático", Filter::Float),
+    )
 }
 
-fn add_tbl_coverage_to_advanced_panel(ui: &mut egui::Ui, advanced_settings: &mut AdvancedSettings) {
+fn add_tbl_coverage_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
         "Cobertura de capa turbulenta (%):",
         Some("Porcentaje a cubrir de la capa turbulenta."),
-        |ui| add_text_field(ui, &mut advanced_settings.tbl_coverage_str, "automático"),
-    );
+        |ui| add_filtered_field(ui, &mut form.tbl_coverage, "automático", Filter::Float),
+    )
 }

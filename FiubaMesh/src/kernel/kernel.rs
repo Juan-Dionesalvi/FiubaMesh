@@ -353,6 +353,23 @@ impl Kernel {
         }
     }
 
+    fn delete_proccesor_directories(dir_case: &Path) -> io::Result<()> {
+        let entries = fs::read_dir(dir_case)?;
+
+        for entry in entries {
+            let entry = entry?;
+            
+            if !entry.file_type()?.is_dir(){
+                continue;
+            }
+
+            if entry.file_name().to_string_lossy().starts_with("processor"){
+                fs::remove_dir_all(entry.path())?;
+            }
+        }
+
+        Ok(())
+    } 
 
     fn execute_openfoam_command(
         &self, 
@@ -369,8 +386,14 @@ impl Kernel {
         self.notify(Message::Command(command.to_string()));
         runner::execute_openfoam_command(command, dir_case, openfoam_environment, log_name, dict_name, &self.stop_flag, &self.running_pid)
             .map_err(|err| match err {
-                RunnerError::StoppedByUser => GenericError::Stopped,
-                _ => GenericError::CommandFailure(command.to_string()),
+                RunnerError::StoppedByUser =>  {
+                    let _ = Self::delete_proccesor_directories(dir_case);
+                    GenericError::Stopped      
+                },
+                _ => {
+                    let _ = Self::delete_proccesor_directories(dir_case);
+                    GenericError::CommandFailure(command.to_string())
+                },
             })
     }
 

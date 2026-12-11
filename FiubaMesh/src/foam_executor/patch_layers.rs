@@ -1,3 +1,5 @@
+
+// Contains the information form the layers of a region
 #[derive(Debug, Default)]
 pub struct PatchLayers {
     patch: String,
@@ -23,23 +25,27 @@ impl PatchLayers {
             thickness_pct,
         }
     }
-
+    // returns the patch name
     pub fn get_patch_name(&self) -> &String {
         &self.patch
     }
 
+    // returns the total faces
     pub fn get_total_faces(&self) -> u64 {
         self.faces
     }
 
+    // returns the total layers
     pub fn get_total_layers(&self) -> f64 {
         self.layers
     }
 
+    // returns the thickness
     pub fn get_thickness_m(&self) -> f64 {
         self.thickness_m
     }
 
+    // returns the percentage of thickness
     pub fn get_thickness_pct(&self) -> f64 {
         self.thickness_pct
     }

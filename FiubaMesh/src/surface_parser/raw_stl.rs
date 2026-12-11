@@ -1,5 +1,5 @@
 use crate::surface_parser::Point;
-
+// Contains the raw information from de stl
 #[derive(Debug)]
 pub struct RawStl {
     pub points: Vec<Point>,

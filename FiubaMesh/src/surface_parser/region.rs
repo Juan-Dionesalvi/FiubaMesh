@@ -1,5 +1,5 @@
 use std::ops::Range;
-
+// Contains the info of a region from the stl
 #[derive(Debug)]
 pub struct Region {
     pub name: String,

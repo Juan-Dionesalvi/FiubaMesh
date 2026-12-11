@@ -10,26 +10,32 @@ impl LoadReport {
         Self::default()
     }
 
+    // records a welded vertex
     pub fn record_welded_vertex(&mut self) {
         self.welded_with_tolerance += 1;
     }
 
+    // records a degenerate triangle
     pub fn record_degenerate_triangle(&mut self) {
         self.degenerate_removed += 1;
     }
 
+    // records if the orientation was fixed
     pub fn record_orientation_fix(&mut self) {
         self.orientation_fixed = true;
     }
 
+    // returns the number of degenerate triangles removed
     pub fn degenerate_removed(&self) -> usize {
         self.degenerate_removed
     }
 
+    // returns true if there was a chenge in the orientation of the surface
     pub fn orientation_fixed(&self) -> bool {
         self.orientation_fixed
     }
 
+    // returns the number of triangles welded with the tolerance used
     pub fn welded_with_tolerance(&self) -> usize {
         self.welded_with_tolerance
     }

@@ -1,6 +1,7 @@
 use crate::surface_parser::{LoadReport, Point, SurfaceMesh, Topology};
 use std::collections::VecDeque;
 
+// Corrects the orientation of the triangles in the surface
 pub struct OrientationCorrector;
 
 impl OrientationCorrector {

@@ -8,6 +8,7 @@ use std::{
 use crate::foam_executor::{CheckMeshReport, CheckMeshStatus, MissingMetric, SnappyReport};
 use std::io::Write;
 
+// Writes the report information
 pub struct CaseReportWriter;
 
 impl CaseReportWriter {
@@ -242,6 +243,7 @@ impl CaseReportWriter {
         Ok(())
     }
 
+    // Writes the information of the SnappyReport and CheckMeshReport in a the writer
     pub fn report_content<W: Write>(
         case_dir: &Path,
         writer: &mut W,
@@ -256,6 +258,7 @@ impl CaseReportWriter {
         Ok(())
     }
 
+    // Writes the information of the SnappyReport and CheckMeshReport in a new file in the case_dir
     pub fn write_to_case_dir(
         case_dir: &Path,
         snappy: Option<&SnappyReport>,

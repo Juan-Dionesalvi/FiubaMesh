@@ -3,6 +3,7 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Lines};
 use std::path::Path;
 
+// Contains the information from the snappy log
 #[derive(Debug, Default)]
 pub struct SnappyReport {
     finished_ok: Option<bool>,
@@ -138,18 +139,23 @@ impl SnappyReport {
         Ok(snappy_report)
     }
 
+    // returns true if the snappy hex mesh process finished correctly
+    // if there is no information in the log it returns None
     pub fn get_finished_ok(&self) -> Option<bool> {
         self.finished_ok
     }
 
+    // Returns the number of illegal faces
     pub fn get_illegal_faces(&self) -> Option<u64> {
         self.illegal_faces
     }
 
+    // Returns the total time of the process
     pub fn get_total_time(&self) -> Option<f64> {
         self.total_time
     }
 
+    // Returns the information of the layers in each region
     pub fn get_layers_report(&self) -> Option<&Vec<PatchLayers>> {
         self.layers_report.as_ref()
     }

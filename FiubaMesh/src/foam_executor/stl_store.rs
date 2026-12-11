@@ -3,6 +3,9 @@ use std::fs::{self, File};
 use crate::surface_parser::{StlWriter, SurfaceMesh};
 use std::path::{Path, PathBuf};
 
+// Stores SurfaceMesh content in a stl in the case_stl_path
+// It stores the info in a directory called stl_store 
+// It creates a hard link to the file in the case_stl directory 
 pub fn store_stl(mesh: &SurfaceMesh, case_stl: &Path) -> io::Result<()> {
     store_stl_in(mesh, &store_dir()?, case_stl)
 }
@@ -66,7 +69,7 @@ fn hash_file(path: &Path) -> io::Result<String> {
     Ok(hasher.finalize().to_hex().to_string())
 }
 
-pub fn store_dir() -> io::Result<PathBuf> {
+fn store_dir() -> io::Result<PathBuf> {
     let exe = std::env::current_exe()?;
     let dir = exe.parent().ok_or_else(|| {
         io::Error::new(io::ErrorKind::NotFound, "No se pudo determinar la carpeta del ejecutable")

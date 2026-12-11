@@ -2,6 +2,7 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 use std::path::Path;
 
+// Represents a missing metric in the checkmesh log
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MissingMetric {
     MaxNonOrthogonality,
@@ -10,6 +11,7 @@ pub enum MissingMetric {
     OpenFoamVerdict,
 }
 
+// Represents the state of the mesh according to the log
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CheckMeshStatus {
     Accepted,
@@ -17,6 +19,7 @@ pub enum CheckMeshStatus {
     IncompleteLog,
 }
 
+// Contains some information from the checkmesh log
 #[derive(Debug, Clone, Default)]
 pub struct CheckMeshReport {
     pub max_non_orthogonality: Option<f64>,

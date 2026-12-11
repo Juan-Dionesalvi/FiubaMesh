@@ -5,8 +5,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
-/// Esta estructura es utilizada para parsear el archivo.
-/// No tiene atributos.
+// This structure is used to parse the stl file
 pub struct StlParser;
 
 impl StlParser {

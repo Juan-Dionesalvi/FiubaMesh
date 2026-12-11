@@ -10,12 +10,14 @@ extern crate num_cpus;
 
 const CMD_SHELL: &str = "bash";
 
+// Sends SIGTERM signal to the process with pid
 pub fn kill_process_group(pid: u32) {
     let _ = Command::new("kill")
         .args(["-TERM", "--", &format!("-{pid}")])
         .status();
 }
 
+// Sends SIGKILL signal to the process with pid
 pub fn force_kill_process_group(pid: u32) {
     let _ = Command::new("kill")
         .args(["-KILL", "--", &format!("-{pid}")])
@@ -50,6 +52,7 @@ pub fn verify_openfoam_environment(openfoam_environment: &Path) -> Result<(), Ru
     }
 }
 
+// Removes the content from the polymesh directory
 pub fn clean_polymesh(dir_case: &Path) -> Result<(), RunnerError> {
     let polymesh_dir = dir_case.join("constant").join("polyMesh");
     if polymesh_dir.exists() {
@@ -152,6 +155,7 @@ pub fn read_cores_from_case(dir_case: &Path) -> Result<usize, RunnerError> {
     Err(RunnerError::InvalidDecomposeParDict(dict_path))
 }
 
+// Raises an error if the specified number of cores is greater than the number of cores on the computer.
 pub fn verify_cpus_number(cores: usize) -> Result<(), RunnerError> {
     let physical = num_cpus::get_physical();
     if cores > physical {
@@ -163,6 +167,7 @@ pub fn verify_cpus_number(cores: usize) -> Result<(), RunnerError> {
     Ok(())
 }
 
+// delete the directories whose names begin with processor
 pub fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
     for entry in fs::read_dir(dir_case)? {
         let entry = entry?;
@@ -190,6 +195,7 @@ fn find_paraview() -> Option<String> {
         .or_else(|| run_sh(r#"find /home -type f -ipath '*/bin/paraview' -perm -u+x 2>/dev/null | sort -V | tail -n 1"#))
 }
 
+// Locates and opens ParaView loading an OpenFOAM case.
 pub fn open_paraview(dir_case: &Path) -> Result<(), RunnerError> {
     let foam_created = File::create(dir_case.join("malla.foam")).is_ok();
 

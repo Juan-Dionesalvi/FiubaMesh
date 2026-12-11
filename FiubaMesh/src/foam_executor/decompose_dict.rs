@@ -1,4 +1,4 @@
-pub fn generar_decompose_par_dict(cores: usize) -> String {
+pub fn generate_decompose_par_dict(cores: usize) -> String {
     let cores = cores.max(1);
     format!(
         r#"/*--------------------------------*- C++ -*----------------------------------*\

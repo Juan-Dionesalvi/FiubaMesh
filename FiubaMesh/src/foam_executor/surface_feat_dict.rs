@@ -1,6 +1,6 @@
 use crate::engine::mesher_params::MesherParams;
 
-pub fn generar_surface_features_dict(params: &MesherParams, stl_file: &str) -> String {
+pub fn generate_surface_features_dict(params: &MesherParams, stl_file: &str) -> String {
     let angle = params.included_angle;
     format!(
         r#"/*--------------------------------*- C++ -*----------------------------------*\

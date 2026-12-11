@@ -1,6 +1,6 @@
 use crate::engine::mesher_params::MesherParams;
 
-pub fn generar_block_mesh_dict(params: &MesherParams) -> String {
+pub fn generate_block_mesh_dict(params: &MesherParams) -> String {
     let v = &params.domain.vertices;
     let c = &params.domain.n_cells;
     format!(

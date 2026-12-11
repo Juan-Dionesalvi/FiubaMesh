@@ -1,4 +1,4 @@
-pub fn generar_control_dict() -> String {
+pub fn generate_control_dict() -> String {
     r#"/*--------------------------------*- C++ -*----------------------------------*\
 | =========                 |                                                 |
 | \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |

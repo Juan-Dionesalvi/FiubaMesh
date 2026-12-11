@@ -1,4 +1,4 @@
-pub fn generar_mesh_quality_dict() -> String {
+pub fn generate_mesh_quality_dict() -> String {
     r#"/*--------------------------------*- C++ -*----------------------------------*\
 | =========                 |                                                 |
 | \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |

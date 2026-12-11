@@ -1,6 +1,6 @@
 use crate::engine::mesher_params::MesherParams;
 
-pub fn generar_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -> String {
+pub fn generate_snappy_hex_mesh_dict(params: &MesherParams, stl_filename: &str) -> String {
     let stl_name = stl_filename.trim_end_matches(".stl");
     let emesh_filename = format!("{}.eMesh", stl_name);
 

@@ -1,10 +1,10 @@
-use super::block_mesh_dict::generar_block_mesh_dict;
-use super::decompose_dict::generar_decompose_par_dict;
-use super::hex_mesh_dict::generar_snappy_hex_mesh_dict;
-use super::mesh_qual_dict::generar_mesh_quality_dict;
-use super::surface_feat_dict::generar_surface_features_dict;
+use super::block_mesh_dict::generate_block_mesh_dict;
+use super::decompose_dict::generate_decompose_par_dict;
+use super::hex_mesh_dict::generate_snappy_hex_mesh_dict;
+use super::mesh_qual_dict::generate_mesh_quality_dict;
+use super::surface_feat_dict::generate_surface_features_dict;
 use crate::engine::mesher_params::MesherParams;
-use crate::foam_executor::control_dict::generar_control_dict;
+use crate::foam_executor::control_dict::generate_control_dict;
 use crate::foam_executor::stl_store;
 use crate::surface_parser::SurfaceMesh;
 use std::fs;
@@ -16,7 +16,7 @@ pub struct CaseDirs {
     pub tri_surface: PathBuf,
 }
 
-pub fn create_case_structure(out_dir: &Path) -> io::Result<CaseDirs> {
+fn create_case_structure(out_dir: &Path) -> io::Result<CaseDirs> {
     let system = out_dir.join("system");
     let tri_surface = out_dir.join("constant").join("triSurface");
 
@@ -29,18 +29,18 @@ pub fn create_case_structure(out_dir: &Path) -> io::Result<CaseDirs> {
     })
 }
 
-pub fn write_dicts(
+fn write_dicts(
     params: &MesherParams,
     stl_filename: &str,
     system_dir: &Path,
     cores: usize,
 ) -> io::Result<()> {
-    let block_mesh_text = generar_block_mesh_dict(params);
-    let surface_features_text = generar_surface_features_dict(params, stl_filename);
-    let snappy_text = generar_snappy_hex_mesh_dict(params, stl_filename);
-    let mesh_quality_text = generar_mesh_quality_dict();
-    let decompose_text = generar_decompose_par_dict(cores);
-    let control_dict_content = generar_control_dict();
+    let block_mesh_text = generate_block_mesh_dict(params);
+    let surface_features_text = generate_surface_features_dict(params, stl_filename);
+    let snappy_text = generate_snappy_hex_mesh_dict(params, stl_filename);
+    let mesh_quality_text = generate_mesh_quality_dict();
+    let decompose_text = generate_decompose_par_dict(cores);
+    let control_dict_content = generate_control_dict();
 
     fs::write(system_dir.join("controlDict"), control_dict_content)?;
     fs::write(system_dir.join("blockMeshDict"), block_mesh_text)?;
@@ -55,6 +55,8 @@ pub fn write_dicts(
     Ok(())
 }
 
+// Writes the content of the OpenFOAM dictionaries
+// Saves the stl
 pub fn write_case(
     params: &MesherParams,
     stl_file: &Path,

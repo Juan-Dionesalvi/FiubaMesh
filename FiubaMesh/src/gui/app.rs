@@ -165,9 +165,6 @@ impl MyApp {
             GenericError::CommandFailure(text) => {
                 self.set_status(StatusMessage::Error(text));
             }
-            GenericError::InvalidLog(text) => {
-                self.set_status(StatusMessage::Error(text));
-            }
             GenericError::InvalidStl(text) => {
                 self.set_status(StatusMessage::Error(text));
             }

@@ -465,7 +465,7 @@ fn add_openfoam_environment_selector_to_advanced_panel(ui: &mut egui::Ui, app: &
 }
 
 fn add_workspace_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) {
-    add_label_with_text(ui, "Carpeta de salida:", Some("Carpeta donde se crea 'case_openfoam'."));
+    add_label_with_text(ui, "Directorio base:", Some("Carpeta donde se crea 'case_openfoam'."));
     
     ui.horizontal(|ui| {
         let text = app.configuration.get_workspace_directory().display().to_string();
@@ -477,7 +477,7 @@ fn add_workspace_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) 
                     if MyApp::path_does_not_contain_spaces(&directory) {
                         app.try_to_update_workspace_directory(directory);
                     } else {
-                        app.set_status(StatusMessage::Error("La ruta de la carpeta de salida no puede contener espacios en blanco".to_string()));
+                        app.set_status(StatusMessage::Error("La ruta del directorio base no puede contener espacios en blanco".to_string()));
                     }
                     
                 },

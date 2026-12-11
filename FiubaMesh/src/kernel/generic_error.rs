@@ -8,7 +8,6 @@ pub enum GenericError {
     IOError(String),
     InvalidOpenFoamEnviroment(String),
     CommandFailure(String),
-    InvalidLog(String),
     InvalidStl(String),
     Busy,
     Stopped,
@@ -31,9 +30,6 @@ impl fmt::Display for GenericError {
             }
             GenericError::CommandFailure(detail) => {
                 write!(f, "Comando fallido: {}", detail)
-            }
-            GenericError::InvalidLog(detail) => {
-                write!(f, "Log inválido: {}", detail)
             }
             GenericError::InvalidStl(detail) => {
                 write!(f, "Stl inválido/ausente: {}", detail)

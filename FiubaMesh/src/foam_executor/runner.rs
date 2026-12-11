@@ -1,13 +1,12 @@
+use crate::foam_executor::runner_errors::RunnerError;
 use std::fs::{self, File};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
-use crate::foam_executor::runner_errors::RunnerError; 
+use std::io::ErrorKind;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::io::ErrorKind;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 extern crate num_cpus;
-
 
 const CMD_SHELL: &str = "bash";
 
@@ -107,11 +106,11 @@ pub fn execute_openfoam_command(
 
     let pid = child.id();
     *running_pid.lock().unwrap_or_else(|e| e.into_inner()) = Some(pid);
-    
+
     if stop_flag.load(Ordering::SeqCst) {
         kill_process_group(pid);
     }
-        
+
     let status = child.wait()?;
     *running_pid.lock().unwrap_or_else(|e| e.into_inner()) = None;
 
@@ -136,9 +135,14 @@ pub fn read_cores_from_case(dir_case: &Path) -> Result<usize, RunnerError> {
     };
 
     for line in text.lines() {
-        
         if let Some(rest) = line.trim().strip_prefix("numberOfSubdomains") {
-            let value = rest.split("//").next().unwrap_or("").trim().trim_end_matches(';').trim();
+            let value = rest
+                .split("//")
+                .next()
+                .unwrap_or("")
+                .trim()
+                .trim_end_matches(';')
+                .trim();
             if let Ok(n) = value.parse::<usize>() {
                 return Ok(n.max(1));
             }
@@ -151,30 +155,28 @@ pub fn read_cores_from_case(dir_case: &Path) -> Result<usize, RunnerError> {
 pub fn verify_cpus_number(cores: usize) -> Result<(), RunnerError> {
     let physical = num_cpus::get_physical();
     if cores > physical {
-        return Err(RunnerError::TooManyCores { requested: cores, physical });
+        return Err(RunnerError::TooManyCores {
+            requested: cores,
+            physical,
+        });
     }
     Ok(())
 }
 
 pub fn clean_processors_directories(dir_case: &Path) -> Result<(), RunnerError> {
-    
     for entry in fs::read_dir(dir_case)? {
         let entry = entry?;
         let path = entry.path();
-        
+
         if path.is_dir()
-            
             && let Some(name) = path.file_name().and_then(|n| n.to_str())
-                
-                && name.starts_with("processor") {
-                    fs::remove_dir_all(&path)?;
-                }
+            && name.starts_with("processor")
+        {
+            fs::remove_dir_all(&path)?;
+        }
     }
     Ok(())
 }
-
-
-
 
 fn run_sh(cmd: &str) -> Option<String> {
     let out = Command::new("sh").arg("-c").arg(cmd).output().ok()?;
@@ -204,25 +206,50 @@ pub fn open_paraview(dir_case: &Path) -> Result<(), RunnerError> {
     Ok(())
 }
 
-
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-    use std::sync::Mutex;
-    use super::execute_openfoam_command;
     use super::clean_processors_directories;
+    use super::execute_openfoam_command;
     use std::fs;
+    use std::path::Path;
     use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    struct DirTemporal(PathBuf);
+
+    impl DirTemporal {
+        fn new(ruta: &str) -> Self {
+            let path = PathBuf::from(ruta);
+            let _ = fs::remove_dir_all(&path); // Limpia restos de corridas previas abortadas
+            fs::create_dir_all(&path).expect("No se pudo crear el directorio temporal");
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for DirTemporal {
+        fn drop(&mut self) {
+            // Se usa `let _ =` y no `.expect()` porque hacer panic dentro de otro panic aborta el proceso
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
 
     #[test]
     fn test_ejecutar_comando_crea_el_log() {
         let stop_flag = std::sync::atomic::AtomicBool::new(false);
         let running_pid = Mutex::new(None);
-        
-        let dir_prueba = PathBuf::from("./test_comando_runner");
+
+        let temp = DirTemporal::new("./test_comando_runner");
+        let dir_prueba = temp.path();
         let system_dir = dir_prueba.join("system");
-        
+        let logs_dir = dir_prueba.join("logs");
+
         fs::create_dir_all(&system_dir).expect("No se pudo crear system/");
+        fs::create_dir_all(&logs_dir).expect("No se pudo crear system/");
         fs::write(system_dir.join("controlDict"), "").expect("No se pudo crear controlDict");
         fs::write(system_dir.join("blockMeshDict"), "").expect("No se pudo crear blockMeshDict");
 
@@ -235,41 +262,46 @@ mod tests {
             &stop_flag,
             &running_pid,
         );
-    
-        assert!(dir_prueba.join("blockMesh.log").exists());
-    
+
+        assert!(logs_dir.join("blockMesh.log").exists());
+
         fs::remove_dir_all(dir_prueba).expect("No se pudo limpiar dir_prueba");
     }
 
     #[test]
     fn test_limpiar_carpetas_procesadores_borra_solo_lo_correcto() {
-        let dir_prueba = PathBuf::from("./test_limpieza_procesadores");
-        fs::create_dir_all(&dir_prueba).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
-
+        let temp = DirTemporal::new("./test_limpieza_procesadores");
+        let dir_prueba = temp.path();
         
-        fs::create_dir_all(dir_prueba.join("processor0")).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
-        fs::create_dir_all(dir_prueba.join("processor1")).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
-        fs::create_dir_all(dir_prueba.join("processor2")).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::create_dir_all(&dir_prueba)
+            .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
-        
-        fs::create_dir_all(dir_prueba.join("constant")).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
-        fs::create_dir_all(dir_prueba.join("system")).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
-        fs::write(dir_prueba.join("snappyHexMesh.log"), "log falso").expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::create_dir_all(dir_prueba.join("processor0"))
+            .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::create_dir_all(dir_prueba.join("processor1"))
+            .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::create_dir_all(dir_prueba.join("processor2"))
+            .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
-        
+        fs::create_dir_all(dir_prueba.join("constant"))
+            .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::create_dir_all(dir_prueba.join("system"))
+            .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::write(dir_prueba.join("snappyHexMesh.log"), "log falso")
+            .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+
         let result = clean_processors_directories(&dir_prueba);
         assert!(result.is_ok());
 
-        
         assert!(!dir_prueba.join("processor0").exists());
         assert!(!dir_prueba.join("processor1").exists());
         assert!(!dir_prueba.join("processor2").exists());
-        
+
         assert!(dir_prueba.join("constant").exists());
         assert!(dir_prueba.join("system").exists());
         assert!(dir_prueba.join("snappyHexMesh.log").exists());
 
-        
-        fs::remove_dir_all(dir_prueba).expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
+        fs::remove_dir_all(dir_prueba)
+            .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
     }
 }

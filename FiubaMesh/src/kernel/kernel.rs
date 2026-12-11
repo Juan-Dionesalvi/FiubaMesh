@@ -275,3 +275,173 @@ impl Kernel {
         *lock(&self.openfoam_environment) = new_directory;
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn make_kernel(listener: Option<Arc<dyn KernelListener>>) -> Kernel {
+        Kernel::new(
+            PathBuf::from("/tmp/fiubamesh_test_case"),
+            PathBuf::from("/tmp/fake_openfoam/bashrc"),
+            listener,
+        )
+    }
+
+    fn default_manual_params() -> ManualParams {
+        ManualParams {
+            initial_layer_thickness: None,
+            final_layer_thickness: Some(0.00005),
+            n_layers: 5,
+            expansion_ratio: 1.2,
+        }
+    }
+
+    fn default_semi_auto_params() -> SemiAutomaticParams {
+        SemiAutomaticParams {
+            initial_layer_thickness: 0.0001,
+            reynolds_number: 1e6,
+            characteristic_length: 1.0,
+        }
+    }
+
+    fn default_advanced_params() -> AdvancedParams {
+        AdvancedParams {
+            tbl_coverage: None,
+            max_global_cells_given: Some(20000),
+            n_cpus: 2,
+            high_quality_mesh: false,
+            min_cells_at_bbox_axis: None,
+            base_cell_size: None,
+            refined_cell_size: None,
+            domain: None,
+        }
+    }
+
+
+    #[test]
+    fn test_kernel_initial_state_is_waiting() {
+        let kernel = make_kernel(None);
+        assert_eq!(*lock(&kernel.state), KernelState::Waiting);
+        assert!(lock(&kernel.loaded).is_none());
+        assert!(!kernel.stop_flag.load(Ordering::SeqCst));
+        assert!(lock(&kernel.running_pid).is_none());
+    }
+
+    #[test]
+    fn test_setters_update_routes() {
+        let kernel = make_kernel(None);
+
+        let new_case = PathBuf::from("/tmp/nuevo_caso");
+        let new_foam = PathBuf::from("/opt/openfoam/etc/bashrc");
+
+        kernel.set_case_directory(new_case.clone());
+        kernel.set_openfoam_environment(new_foam.clone());
+
+        assert_eq!(*lock(&kernel.case_directory), new_case);
+        assert_eq!(*lock(&kernel.openfoam_environment), new_foam);
+    }
+
+    #[test]
+    fn test_stop_without_meshing_doesnt_panic() {
+        let kernel = make_kernel(None);
+        kernel.stop();
+        assert!(kernel.stop_flag.load(Ordering::SeqCst));
+    }
+
+
+    #[test]
+    fn test_load_unexistent_stl_returns_error_and_cleans_loaded() {
+        let kernel = make_kernel(None);
+        let result = kernel.load_stl_file(PathBuf::from("/ruta/que/no/existe.stl"));
+
+        assert!(result.is_err());
+        assert!(lock(&kernel.loaded).is_none());
+        assert_eq!(*lock(&kernel.state), KernelState::Waiting);
+    }
+
+    #[test]
+    fn test_generate_case_manually_without_loaded_stl_fails() {
+        let kernel = make_kernel(None);
+        let result = kernel.generate_case_manually(
+            default_manual_params(),
+            default_advanced_params(),
+        );
+
+        assert!(result.is_err());
+        assert_eq!(*lock(&kernel.state), KernelState::Waiting);
+    }
+
+    #[test]
+    fn test_generate_case_semi_auto_without_loaded_stl_fails() {
+        let kernel = make_kernel(None);
+        let result = kernel.generate_case_semi_automatically(
+            default_semi_auto_params(),
+            default_advanced_params(),
+        );
+
+        assert!(result.is_err());
+        assert_eq!(*lock(&kernel.state), KernelState::Waiting);
+    }
+
+    #[test]
+    fn test_mesh_queue_with_unexistent_directory_returns_io_error() {
+        let kernel = make_kernel(None);
+        let result = kernel.mesh_queue(Path::new("/ruta/inexistente/cola"));
+
+        assert!(matches!(result, Err(GenericError::IOError(_))));
+        assert_eq!(*lock(&kernel.state), KernelState::Waiting);
+    }
+
+
+    #[test]
+    fn test_operations_get_rejected_while_kernel_is_busy() {
+        let kernel = make_kernel(None);
+
+        *lock(&kernel.state) = KernelState::Meshing;
+
+        assert_eq!(
+            kernel.load_stl_file(PathBuf::from("cualquiera.stl")),
+            Err(GenericError::Busy)
+        );
+        assert_eq!(
+            kernel.generate_case_manually(default_manual_params(), default_advanced_params()),
+            Err(GenericError::Busy)
+        );
+        assert_eq!(
+            kernel.generate_case_semi_automatically(
+                default_semi_auto_params(),
+                default_advanced_params()
+            ),
+            Err(GenericError::Busy)
+        );
+        assert_eq!(kernel.mesh_case_openfoam(), Err(GenericError::Busy));
+        assert_eq!(
+            kernel.mesh_queue(Path::new("/tmp")),
+            Err(GenericError::Busy)
+        );
+
+        assert_eq!(*lock(&kernel.state), KernelState::Meshing);
+    }
+
+
+    #[test]
+    #[ignore = "Requires OpenFOAM installed and helice.stl file"]
+    fn test_integracion_flujo_completo_mallado() {
+        let stl_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("helice.stl");
+        let case_dir = std::env::temp_dir().join("fiubamesh_integration_case");
+        let openfoam_env = PathBuf::from(
+            std::env::var("OPENFOAM_BASHRC")
+                .unwrap_or_else(|_| "/opt/openfoam14/etc/bashrc".to_string()),
+        );
+
+        let kernel = Kernel::new(case_dir, openfoam_env, None);
+        assert!(kernel.load_stl_file(stl_path).is_ok());
+        assert!(kernel
+            .generate_case_manually(default_manual_params(), default_advanced_params())
+            .is_ok());
+        assert!(kernel.mesh_case_openfoam().is_ok());
+    }
+}

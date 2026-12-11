@@ -208,15 +208,18 @@ impl MyApp {
             Message::MeshingSuccess => {
                 self.current_view = ViewState::FinishedMeshing;
             }
+            Message::MeshingQueueSuccess => {
+                self.set_status(StatusMessage::Success("Mallado en cola finalizado con éxito".to_string()));
+            }
             Message::CaseGenerationSuccess => {
-                self.set_status(StatusMessage::Success(
-                    "Archivos de caso generados con éxito.".to_string(),
-                ));
+                self.set_status(StatusMessage::Success("Archivos de caso generados con éxito.".to_string()));
             }
             Message::Stopped => {
                 self.set_status(StatusMessage::Info("Mallado detenido por el usuario.".to_string()));
             }
-            _ => {}
+            Message::OpeningParaview => {
+                self.set_status(StatusMessage::Info("Abriendo ParaView...".to_string()));
+            }
         }
     }
 
@@ -295,7 +298,8 @@ impl MyApp {
         });
     }
 
-    pub(super) fn open_paraview(&mut self) {        
+    pub(super) fn open_paraview(&mut self) {
+        self.set_status(StatusMessage::Info("Buscando paraview...".to_string()));        
         self.spawn_kernel_task(move |kernel| {
             let _=  kernel.open_paraview();
         });
@@ -316,7 +320,6 @@ impl MyApp {
         if self.path_stl.len() == 0 {
             return;
         }
-        println!("Quiero cargar el stl");
         let path = PathBuf::from(self.path_stl.clone());
         self.spawn_kernel_task(move |kernel| {
             let _ = kernel.load_stl_file(path);

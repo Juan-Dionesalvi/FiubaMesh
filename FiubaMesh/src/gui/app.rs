@@ -74,7 +74,8 @@ pub struct MyApp {
     
     pub(super) stl_loaded: bool,
 
-    pub(super) executing_blocking_procces: bool,
+    pub(super) last_meshing_information: Option<String>,
+    
 }
 
 // Reads every pending message from the threads and updates the state of the app (once per frame)
@@ -119,7 +120,7 @@ impl MyApp {
             show_confirmation_popup: false,
             current_view: initial_view,
             stl_loaded: false,
-            executing_blocking_procces: false,
+            last_meshing_information: None
         }
     }
     
@@ -192,8 +193,8 @@ impl MyApp {
             Message::Error(error) => {
                 self.process_error(error);
             }
-            Message::Log(line) => {
-                self.history.push(line);
+            Message::Log(log_info) => {
+                self.last_meshing_information = Some(log_info);
             }
             Message::StlLoaded(report) => {
                 self.history.push("--- Reporte de carga del STL ---".to_string());

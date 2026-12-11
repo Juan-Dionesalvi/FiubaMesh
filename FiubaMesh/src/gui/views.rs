@@ -142,10 +142,6 @@ impl MyApp {
         ui.vertical_centered(|ui| {
             ui.heading("El Mallado Finalizó Exitosamente");
             ui.add_space(10.0);
-            if let Some(ref log_info) = self.last_meshing_information {
-                ui.label(log_info);
-            }
-            ui.add_space(10.0);
             ui.label("¿Deseas renombrar y/o mover la carpeta de caso?");
             let button_width = 260.0;
             ui.horizontal(|ui| {
@@ -166,14 +162,12 @@ impl MyApp {
                                 self.set_status(StatusMessage::Error(format!("Error: No fue posible guardar el caso: {error}")));
                             }
                         }
-                        self.last_meshing_information = None;
                         self.current_view = ViewState::Configuration;
                     }
                 }
 
                 if ui.button("No, volver").clicked() {
                     self.current_view = ViewState::Configuration;
-                    self.last_meshing_information = None;
                 }
             }); 
         });

@@ -17,7 +17,7 @@ impl Distribution {
         }
         
         if data.is_empty() {
-            return Err(AnalysisError::NoFiniteDataError);
+            return Err(AnalysisError::NoFiniteData);
         }
 
         data.sort_by(|a, b| a.total_cmp(b));
@@ -48,7 +48,7 @@ impl Distribution {
     // Fails if q is not in the range 0 to 100
     pub fn quantile(&self, q: usize) -> Result<f64, AnalysisError> {
         if q > 100 {
-            return Err(AnalysisError::InvalidQuantileError { q });
+            return Err(AnalysisError::InvalidQuantile { q });
         }
         
         Ok(self.metrics[q * (self.metrics.len() - 1) / 100])
@@ -69,18 +69,18 @@ mod tests {
 
     #[test]
     fn test_cannot_create_a_distribution_out_of_a_vec_without_data() {
-        assert_eq!(Distribution::new(Vec::new()), Err(AnalysisError::NoFiniteDataError));
+        assert_eq!(Distribution::new(Vec::new()), Err(AnalysisError::NoFiniteData));
     }
 
     #[test]
     fn test_cannot_create_a_distribution_out_of_a_vec_with_no_finite_data() {
-        assert_eq!(Distribution::new(vec![f64::NAN]), Err(AnalysisError::NoFiniteDataError));
+        assert_eq!(Distribution::new(vec![f64::NAN]), Err(AnalysisError::NoFiniteData));
     }
 
     #[test]
     fn test_invalid_quantile_q_fails() {
         match Distribution::new(vec![0.0]) {
-            Ok(dist) => assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantileError { q: 101 })),
+            Ok(dist) => assert_eq!(dist.quantile(101), Err(AnalysisError::InvalidQuantile { q: 101 })),
             Err(_) => panic!("Error while instancing the distribution")
         };
     }

@@ -39,7 +39,7 @@ pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topolo
 
     match Histogram::new(&degrees, &distances, BIN_DIHEDRAL_DEGREE) {
         Ok(histogram) => Ok(histogram),
-        Err(_) => Err(AnalysisError::SystemFailureError),
+        Err(_) => Err(AnalysisError::SystemFailure),
     }
 }
 

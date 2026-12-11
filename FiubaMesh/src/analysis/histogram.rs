@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap};
 
-use crate::analysis::analysis_errors::AnalysisError::{self, DifferentSizeParametersError, InvalidBinError};
+use crate::analysis::analysis_errors::AnalysisError::{self, DifferentSizeParameters, InvalidBin};
 
 #[derive(Debug, PartialEq)]
 pub struct Histogram {
@@ -18,9 +18,9 @@ impl Histogram {
     // - all data is Nan
     pub fn new(keys: &[usize], frequencies: &[f64], bin: usize) -> Result<Histogram, AnalysisError> {
         if keys.len() != frequencies.len() {
-            return Err(DifferentSizeParametersError);
+            return Err(DifferentSizeParameters);
         } else if bin == 0 {
-            return Err(InvalidBinError);
+            return Err(InvalidBin);
         }
 
         let mut metrics: BTreeMap<usize, f64> = BTreeMap::new();
@@ -34,7 +34,7 @@ impl Histogram {
         }
 
         if metrics.is_empty() {
-            return Err(AnalysisError::NoFiniteDataError);
+            return Err(AnalysisError::NoFiniteData);
         }
 
         Ok(Histogram {metrics, bin, n_nonfinite})
@@ -99,18 +99,18 @@ mod tests {
     #[test]
     fn test_different_size_parameters_returns_error() {
         let res = Histogram::new(&[1, 2, 3], &[1.0, 2.0], 1);
-        assert_eq!(res, Err(AnalysisError::DifferentSizeParametersError));
+        assert_eq!(res, Err(AnalysisError::DifferentSizeParameters));
     }
  
     #[test]
     fn test_bin_width_equal_to_zero_returns_error() {
         let res = Histogram::new(&[1, 2], &[1.0, 2.0], 0);
-        assert_eq!(res, Err(AnalysisError::InvalidBinError));
+        assert_eq!(res, Err(AnalysisError::InvalidBin));
     }
 
     #[test]
     fn test_no_valid_parameters_results_in_an_error() {
         let res = Histogram::new(&[], &[], 5);
-        assert_eq!(res, Err(AnalysisError::NoFiniteDataError));
+        assert_eq!(res, Err(AnalysisError::NoFiniteData));
     }
 }

@@ -24,7 +24,7 @@ impl GeometryReport {
         let triangles = &surface_mesh.triangles;
         let stl_regions = &surface_mesh.regions;
         if stl_regions.is_empty() {
-            return Err(AnalysisError::NoRegionsError);
+            return Err(AnalysisError::NoRegions);
         }
 
         let bbox = BBox::new(vertices);
@@ -83,7 +83,7 @@ impl GeometryReport {
         self.regions
             .iter()
             .find(|r| r.get_region_name() == r_name)
-            .ok_or_else(|| AnalysisError::NoRegionFoundError { r_name: r_name.to_string() })
+            .ok_or_else(|| AnalysisError::NoRegionFound { r_name: r_name.to_string() })
     }
 
     // Returns the edge length distribution of a specific region
@@ -186,7 +186,7 @@ mod tests {
         let topology = Topology::new(&mesh);
 
         match GeometryReport::new(&mesh, &topology) {
-            Err(AnalysisError::NoRegionsError) => assert!(true),
+            Err(AnalysisError::NoRegions) => assert!(true),
             Err(_) => assert!(false),
             Ok(_) => assert!(false),
         }
@@ -216,19 +216,19 @@ mod tests {
         let report = unit_cube_report();
 
         match report.get_edge_length_distribution_in_region("cube 3") {
-            Err(AnalysisError::NoRegionFoundError { r_name }) => assert_eq!(r_name, "cube 3"),
+            Err(AnalysisError::NoRegionFound { r_name }) => assert_eq!(r_name, "cube 3"),
             Err(_) => assert!(false),
             Ok(_) => assert!(false),
         };
 
         match report.get_curvature_distribution_in_region("cube 3") {
-            Err(AnalysisError::NoRegionFoundError { r_name }) => assert_eq!(r_name, "cube 3"),
+            Err(AnalysisError::NoRegionFound { r_name }) => assert_eq!(r_name, "cube 3"),
             Err(_) => assert!(false),
             Ok(_) => assert!(false),
         };
 
         match report.get_thickness_distribution_in_region("cube 3") {
-            Err(AnalysisError::NoRegionFoundError { r_name }) => assert_eq!(r_name, "cube 3"),
+            Err(AnalysisError::NoRegionFound { r_name }) => assert_eq!(r_name, "cube 3"),
             Err(_) => assert!(false),
             Ok(_) => assert!(false),
         };

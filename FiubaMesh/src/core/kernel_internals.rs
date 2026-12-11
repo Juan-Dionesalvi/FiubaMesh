@@ -6,8 +6,8 @@ use crate::foam_executor::runner;
 use crate::foam_executor::runner_errors::RunnerError;
 use crate::foam_executor::writer::write_case;
 use crate::surface_parser::{LoadReport, StlParser, SurfaceMesh};
-use crate::kernel::kernel_listener::KernelListener;
-use crate::kernel::generic_error::GenericError::{self, SystemFailureError};
+use crate::core::kernel_listener::KernelListener;
+use crate::core::generic_error::GenericError::{self, SystemFailureError};
 use crate::foam_executor::case_report_writer::CaseReportWriter;
 use crate::foam_executor::{CheckMeshReport, SnappyReport};
 
@@ -73,7 +73,7 @@ impl Kernel {
         }
     }
 
-    pub(super) fn load_stl_blocking(&self, stl_path: &PathBuf) -> Result<(SurfaceMesh, GeometryReport, LoadReport), GenericError> {
+    pub(super) fn load_stl_blocking(&self, stl_path: &Path) -> Result<(SurfaceMesh, GeometryReport, LoadReport), GenericError> {
         let (surface_mesh, topology, load_report) = StlParser::load_stl(stl_path, None)
             .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
 

@@ -155,60 +155,6 @@ mod tests {
         assert_eq!(curvature, Some(45.0));
     }
 
-    fn create_flat_mesh() -> (Vec<Point>, Vec<[u32; 3]>, Topology) {
-        let vertices = vec![
-            Point::new(0.0, 0.0, 0.0), 
-            Point::new(1.0, 0.0, 0.0), 
-            Point::new(0.0, 1.0, 0.0), 
-            Point::new(1.0, 1.0, 0.0), 
-        ];
-        let triangles = vec![
-            [0, 1, 2],
-            [1, 3, 2],
-        ];
-
-        let mut mesh = SurfaceMesh::new();
-        for v in &vertices {
-            mesh.add_vertex(*v);
-        }
-        for t in &triangles {
-            if let Err(e) = mesh.add_triangle(*t) {
-                panic!("No se pudo agregar el triangulo, {e}");
-            }
-        }
-        let topology = Topology::new(&mesh);
-
-        (vertices, triangles, topology)
-    }
-
-    fn create_right_angle_mesh() -> (Vec<Point>, Vec<[u32; 3]>, Topology) {
-        let vertices = vec![
-            Point::new(0.0, 0.0, 0.0),
-            Point::new(1.0, 0.0, 0.0), 
-            Point::new(0.0, 1.0, 0.0), 
-            Point::new(0.0, 0.0, 1.0), 
-        ];
-        let triangles = vec![
-            // Normal (0,0,1)
-            [0, 1, 2], 
-            // Normal (0,1,0)
-            [0, 3, 1], 
-        ];
-
-        let mut mesh = SurfaceMesh::new();
-        for v in &vertices {
-            mesh.add_vertex(*v);
-        }
-        for t in &triangles {
-            if let Err(e) = mesh.add_triangle(*t) {
-                panic!("No se pudo agregar el triangulo, {e}");
-            }
-        }
-        let topology = Topology::new(&mesh);
-
-        (vertices, triangles, topology)
-    }
-
     //box with diferent length axis, x=1, y=2, z=3
     fn box_data() -> (Vec<Point>, Vec<[u32; 3]>) {
         let vertices = vec![
@@ -257,8 +203,6 @@ mod tests {
         let (vertices, triangles) = box_data();
         geometry(vertices, triangles)
     }
-
-    
 
     #[test]
     fn test_cube_curvature_getter_returns_correct_values() -> Result<(), AnalysisError> {

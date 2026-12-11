@@ -1,6 +1,6 @@
 use crate::foam_executor::runner::{self, open_paraview};
-use crate::kernel::kernel_listener::KernelListener;
-use crate::kernel::generic_error::GenericError;
+use crate::core::kernel_listener::KernelListener;
+use crate::core::generic_error::GenericError;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::path::{Path, PathBuf};

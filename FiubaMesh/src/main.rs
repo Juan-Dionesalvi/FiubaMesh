@@ -2,7 +2,7 @@ mod surface_parser;
 mod analysis;
 mod engine;
 mod foam_executor;
-mod kernel;
+mod core;
 mod gui;
 
 use eframe::egui;

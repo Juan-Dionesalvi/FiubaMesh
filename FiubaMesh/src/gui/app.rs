@@ -1,8 +1,8 @@
 use crate::gui::gui_listener::GuiListener;
-use crate::kernel::generic_error::GenericError;
-use crate::kernel::kernel::KernelState;
-use crate::kernel::kernel::Message;
-use crate::kernel::kernel::Kernel;
+use crate::core::generic_error::GenericError;
+use crate::core::kernel::KernelState;
+use crate::core::kernel::Message;
+use crate::core::kernel::Kernel;
 use std::path::Path;
 use std::thread;
 use crate::gui::app_configuration::AppConfiguration;

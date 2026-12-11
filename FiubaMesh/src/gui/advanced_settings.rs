@@ -1,4 +1,4 @@
-use crate::kernel::kernel::AdvancedParams;
+use crate::core::kernel::AdvancedParams;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

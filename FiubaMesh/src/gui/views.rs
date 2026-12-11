@@ -4,7 +4,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::fs;
 use eframe::egui::{self, Color32};
 
-use crate::kernel::kernel::KernelState;
+use crate::core::kernel::KernelState;
 
 use super::app::{MyApp, StatusMessage};
 use super::parameters::ParamMode;

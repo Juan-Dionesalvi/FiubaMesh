@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
-use crate::kernel::kernel::{ManualParams, SemiAutomaticParams};
+use crate::core::kernel::{ManualParams, SemiAutomaticParams};
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub enum Thickness {

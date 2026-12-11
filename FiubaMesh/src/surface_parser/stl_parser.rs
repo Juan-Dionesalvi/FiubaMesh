@@ -1,4 +1,4 @@
-use crate::mesh::{
+use crate::surface_parser::{
     LoadReport, MeshError, OrientationCorrector, Point, RawStl, SurfaceMesh, Topology, Welder,
 };
 use std::fs::File;

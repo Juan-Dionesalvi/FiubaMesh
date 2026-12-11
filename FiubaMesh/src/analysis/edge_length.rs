@@ -1,6 +1,6 @@
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
-use crate::mesh::{Point, Topology};
+use crate::surface_parser::{Point, Topology};
 use std::ops::Range;
 
 // Returns a distribution with the edge length of the given triangles
@@ -43,7 +43,7 @@ fn get_edge_in_common(vertices: &[Point], t1: &[u32; 3], t2: &[u32; 3]) -> [Poin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::{SurfaceMesh, Region};
+    use crate::surface_parser::{SurfaceMesh, Region};
     use crate::analysis::region_geometry::RegionGeometry;
     
     const TOLERANCE: f64 = 1e-9;

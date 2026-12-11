@@ -2,7 +2,7 @@ use super::bbox::BBox;
 use super::region_geometry::RegionGeometry;
 use super::analysis_errors::AnalysisError;
 use crate::analysis::distribution::Distribution;
-use crate::mesh::{SurfaceMesh, Topology, Region, Point};
+use crate::surface_parser::{SurfaceMesh, Topology, Region, Point};
 use super::histogram::Histogram;
 
 use super::dihedral_deg::calculate_dihedral_deg;

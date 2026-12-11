@@ -1,4 +1,4 @@
-use crate::mesh::Point;
+use crate::surface_parser::Point;
 
 pub struct BBox {
     x_min: f64,

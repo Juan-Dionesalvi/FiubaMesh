@@ -1,4 +1,4 @@
-mod mesh;
+mod surface_parser;
 mod analysis;
 mod engine;
 mod foam_executor;

@@ -1,6 +1,6 @@
 use super::histogram::Histogram;
 use super::analysis_errors::AnalysisError;
-use crate::mesh::{Point, Topology};
+use crate::surface_parser::{Point, Topology};
 use std::f64::consts::PI;
 
 // Returns a Histogram with the dihedral degree of the triangles given as parameters with bin width of 5 degrees
@@ -73,7 +73,7 @@ fn get_edge_in_common(vertices: &[Point], t1: &[u32; 3], t2: &[u32; 3]) -> [Poin
 
 #[cfg(test)]
 mod tests {
-    use crate::mesh::{SurfaceMesh, Topology, Region, Point};
+    use crate::surface_parser::{SurfaceMesh, Topology, Region, Point};
     use crate::analysis::geometry_report::GeometryReport;
 
     const TOLERANCE: f64 = 1e-9;

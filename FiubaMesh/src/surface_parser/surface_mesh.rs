@@ -1,4 +1,4 @@
-use crate::mesh::{MeshError, Point};
+use crate::surface_parser::{MeshError, Point};
 
 use super::region::Region;
 

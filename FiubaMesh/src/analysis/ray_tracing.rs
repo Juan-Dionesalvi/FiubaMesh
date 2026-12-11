@@ -1,6 +1,6 @@
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
-use crate::mesh::Point;
+use crate::surface_parser::Point;
 use std::ops::Range;
 
 use parry3d_f64::{math::Point as Parry3dPoint, query::{Ray, RayCast}, shape::TriMesh,};
@@ -91,7 +91,7 @@ fn get_epsilon(pv: &[Parry3dPoint<f64>]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::{SurfaceMesh, Topology, Region};
+    use crate::surface_parser::{SurfaceMesh, Topology, Region};
     use crate::analysis::region_geometry::RegionGeometry;
 
     const TOLERANCE: f64 = 1e-9;

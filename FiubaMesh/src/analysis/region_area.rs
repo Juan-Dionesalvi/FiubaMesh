@@ -1,4 +1,4 @@
-use crate::mesh::Point;
+use crate::surface_parser::Point;
 use std::ops::Range;
 
 

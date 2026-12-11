@@ -1,6 +1,6 @@
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
-use crate::mesh::{Point, Topology};
+use crate::surface_parser::{Point, Topology};
 use std::ops::Range;
 
 // Returns a distribution with the surface curvature of the region
@@ -87,7 +87,7 @@ fn get_triangle_normal_vector(vertices: &[Point], triangle: &[u32; 3]) -> Point 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::{SurfaceMesh, Region};
+    use crate::surface_parser::{SurfaceMesh, Region};
     use crate::analysis::region_geometry::RegionGeometry;
     
     const TOLERANCE: f64 = 1e-9;

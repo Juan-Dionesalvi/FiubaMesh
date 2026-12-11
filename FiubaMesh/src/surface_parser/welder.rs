@@ -1,4 +1,4 @@
-use crate::mesh::{LoadReport, MeshError, Point, RawStl, Region, SurfaceMesh};
+use crate::surface_parser::{LoadReport, MeshError, Point, RawStl, Region, SurfaceMesh};
 use std::collections::HashMap;
 
 type Grid = HashMap<[i64; 3], Vec<u32>>;
@@ -197,7 +197,7 @@ impl Welder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::{MeshError, Point, RawStl};
+    use crate::surface_parser::{MeshError, Point, RawStl};
 
     fn create_raw_stl(regions: Vec<(String, usize)>, points: Vec<Point>) -> RawStl {
         RawStl { points, regions }

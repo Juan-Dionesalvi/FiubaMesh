@@ -84,7 +84,7 @@ impl Topology {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::{MeshError, Point, SurfaceMesh};
+    use crate::surface_parser::{MeshError, Point, SurfaceMesh};
 
     #[test]
     fn test_empty_mesh_topology() {

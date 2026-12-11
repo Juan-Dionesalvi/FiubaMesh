@@ -1,4 +1,4 @@
-use crate::mesh::Point;
+use crate::surface_parser::Point;
 
 #[derive(Debug)]
 pub struct RawStl {
@@ -58,7 +58,7 @@ impl RawStl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::Point;
+    use crate::surface_parser::Point;
 
     fn unit_cube_points() -> Vec<Point> {
         vec![

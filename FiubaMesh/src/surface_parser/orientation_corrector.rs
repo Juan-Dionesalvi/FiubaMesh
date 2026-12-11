@@ -1,4 +1,4 @@
-use crate::mesh::{LoadReport, Point, SurfaceMesh, Topology};
+use crate::surface_parser::{LoadReport, Point, SurfaceMesh, Topology};
 use std::collections::VecDeque;
 
 pub struct OrientationCorrector;
@@ -193,7 +193,7 @@ impl OrientationCorrector {
 
 #[cfg(test)]
 mod tests {
-    use crate::mesh::{
+    use crate::surface_parser::{
         LoadReport, MeshError, Point, SurfaceMesh, Topology,
         orientation_corrector::OrientationCorrector,
     };

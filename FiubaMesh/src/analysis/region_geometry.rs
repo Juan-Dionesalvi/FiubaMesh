@@ -1,7 +1,7 @@
 use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
 use crate::analysis::ray_tracing::calculate_gap;
-use crate::mesh::{Point, Region, Topology};
+use crate::surface_parser::{Point, Region, Topology};
 
 use super::region_area::calculate_area;
 use super::edge_length::calculate_edge_length;
@@ -67,7 +67,7 @@ impl RegionGeometry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::SurfaceMesh;
+    use crate::surface_parser::SurfaceMesh;
 
     const TOLERANCE: f64 = 1e-9;
     

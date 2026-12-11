@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::engine::mesher_params::MesherParams;
 use crate::foam_executor::control_dict::generar_control_dict;
 use crate::foam_executor::stl_store;
-use crate::mesh::SurfaceMesh;
+use crate::surface_parser::SurfaceMesh;
 use super::block_mesh_dict::generar_block_mesh_dict;
 use super::surface_feat_dict::generar_surface_features_dict;
 use super::hex_mesh_dict::generar_snappy_hex_mesh_dict;

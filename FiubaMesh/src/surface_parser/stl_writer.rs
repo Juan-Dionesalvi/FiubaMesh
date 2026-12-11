@@ -1,4 +1,4 @@
-use crate::mesh::{MeshError, Point, Region, SurfaceMesh};
+use crate::surface_parser::{MeshError, Point, Region, SurfaceMesh};
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;

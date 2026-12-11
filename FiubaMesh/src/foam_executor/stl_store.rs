@@ -1,6 +1,6 @@
 use std::io;
 use std::fs::{self, File};
-use crate::mesh::{StlWriter, SurfaceMesh};
+use crate::surface_parser::{StlWriter, SurfaceMesh};
 use std::path::{Path, PathBuf};
 
 pub fn store_stl(mesh: &SurfaceMesh, case_stl: &Path) -> io::Result<()> {

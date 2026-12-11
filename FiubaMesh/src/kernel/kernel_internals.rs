@@ -5,7 +5,7 @@ use crate::engine::user_inputs::UserInputs;
 use crate::foam_executor::runner;
 use crate::foam_executor::runner_errors::RunnerError;
 use crate::foam_executor::writer::write_case;
-use crate::mesh::{LoadReport, StlParser, SurfaceMesh};
+use crate::surface_parser::{LoadReport, StlParser, SurfaceMesh};
 use crate::kernel::kernel_listener::KernelListener;
 use crate::kernel::generic_error::GenericError::{self, SystemFailureError};
 use crate::foam_executor::case_report_writer::CaseReportWriter;

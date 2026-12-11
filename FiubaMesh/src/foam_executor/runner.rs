@@ -1,7 +1,7 @@
 use std::fs::{self, File};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use crate::foam::runner_errors::RunnerError; 
+use crate::foam_executor::runner_errors::RunnerError; 
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};

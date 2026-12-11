@@ -1,13 +1,12 @@
 mod mesh;
 mod analysis;
 mod engine;
-mod foam;
+mod foam_executor;
 mod kernel;
 mod gui;
 
 use eframe::egui;
 use gui::app::MyApp;
-mod run_report;
 
 use crate::engine::user_inputs::{UserInputs};
 

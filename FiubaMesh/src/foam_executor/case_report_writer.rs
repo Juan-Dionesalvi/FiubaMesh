@@ -5,7 +5,7 @@ use std::{
     path::Path,
 };
 
-use crate::run_report::{CheckMeshReport, CheckMeshStatus, MissingMetric, SnappyReport};
+use crate::foam_executor::{CheckMeshReport, CheckMeshStatus, MissingMetric, SnappyReport};
 use std::io::Write;
 
 pub struct CaseReportWriter;

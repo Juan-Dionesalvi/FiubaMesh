@@ -42,7 +42,7 @@ pub struct Kernel {
     openfoam_environment: Mutex<PathBuf>,
 
     state: Arc<Mutex<KernelState>>,
-    loaded: Mutex<Option<LoadedStl>>,
+    loaded: Mutex<Option<Arc<LoadedStl>>>,
 
     listener: Option<Arc<dyn KernelListener>>,
     
@@ -130,18 +130,18 @@ impl Kernel {
         }
     }
 
-
+    
     fn begin(&self, new_state: KernelState) -> Result<StateGuard, GenericError> {
-        {
-            let mut state = lock(&self.state);
-            if *state != KernelState::Waiting {
-                let error = GenericError::Busy;
-                drop(state);
-                self.notify(Message::Error(error.clone()));
-                return Err(error);
-            }
-            *state = new_state;
+        let mut state = lock(&self.state);
+        
+        if *state != KernelState::Waiting {
+            let error = GenericError::Busy;
+            drop(state);
+            self.notify(Message::Error(error.clone()));
+            return Err(error);
         }
+        
+        *state = new_state;
 
         self.notify(Message::StateUpdated(new_state));
 
@@ -194,7 +194,7 @@ impl Kernel {
 
         match self.load_stl_blocking(&stl_path) {
             Ok((surface_mesh, report, load_report)) => {
-                *lock(&self.loaded) = Some(LoadedStl { stl_path, surface_mesh, report });
+                *lock(&self.loaded) = Some(Arc::new(LoadedStl { stl_path, surface_mesh, report }));
 
                 let report_lines = self.load_report_lines(load_report);
                 self.notify(Message::StlLoaded(report_lines.clone()));
@@ -220,36 +220,45 @@ impl Kernel {
             advanced_params.domain)
             .map_err(|e| GenericError::InvalidConfiguration(e.to_string()))
     }
+    
+    fn get_loaded_stl(&self) -> Result<Arc<LoadedStl>, GenericError> {
+        if let Some(loaded) = lock(&self.loaded).as_ref() {
+            return Ok(Arc::clone(loaded));
+        }
+        
+        let error = GenericError::InvalidStl(
+            "Es necesario cargar un stl antes de realizar un mallado.".to_string(),
+        );
+    
+        self.notify(Message::Error(error.clone()));
+        Err(error)
+    }
 
     fn write_case_from_slot(
         &self,
         mesher_params: &MesherParams,
         n_cpus: usize,
+        loaded: &LoadedStl,
     ) -> Result<(), GenericError> {
-        let loaded_stl = lock(&self.loaded);
-        let loaded_stl = loaded_stl.as_ref().ok_or_else(|| {
-            GenericError::InvalidStl(
-                "Es necesario cargar un stl antes de realizar un mallado.".to_string(),
-            )
-        })?;
-
         let case_directory = lock(&self.case_directory).clone();
 
         write_case(
             mesher_params,
-            &loaded_stl.stl_path,
+            &loaded.stl_path,
             case_directory.as_path(),
-            &loaded_stl.surface_mesh,
+            &loaded.surface_mesh,
             n_cpus,
         )
         .map_err(|e| GenericError::IOError(e.to_string()))
     }
 
-    fn get_mesher_params(
+    fn get_mesher_params_with_manual_inputs(
         &self,
         manual_params: &ManualParams,
         advanced_params: &AdvancedParams,
-    ) -> Result<MesherParams, GenericError> {
+        loaded: &LoadedStl,
+    ) -> Result<MesherParams, GenericError> 
+    {
         let user_inputs = UserInputs::new(
             manual_params.initial_layer_thickness,
             manual_params.final_layer_thickness,
@@ -257,13 +266,6 @@ impl Kernel {
             manual_params.expansion_ratio,
         )
         .map_err(|e| GenericError::InvalidConfiguration(e.to_string()))?;
-
-        let loaded = lock(&self.loaded);
-        let loaded = loaded.as_ref().ok_or_else(|| {
-            GenericError::InvalidStl(
-                "Es necesario cargar un stl antes de realizar un mallado.".to_string(),
-            )
-        })?;
 
         let program_inputs = self.program_inputs(advanced_params)?;
 
@@ -280,12 +282,16 @@ impl Kernel {
         let case_directory = lock(&self.case_directory).clone();
         
         if let Err(error) = Self::clean_current_case_directory(case_directory.clone()) {
-            return Err(GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}")));
+            let error = GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}"));
+            self.notify(Message::Error(error.clone()));
+            return Err(error);
         }
+        
+        let loaded = self.get_loaded_stl()?;
 
         let result = self
-            .get_mesher_params(&manual_params, &advanced_params)
-            .and_then(|params| self.write_case_from_slot(&params, advanced_params.n_cpus));
+            .get_mesher_params_with_manual_inputs(&manual_params, &advanced_params, &loaded)
+            .and_then(|params| self.write_case_from_slot(&params, advanced_params.n_cpus, &loaded));
 
         match result {
             Ok(()) => {
@@ -304,14 +310,8 @@ impl Kernel {
         &self,
         semi_automatic_params: &SemiAutomaticParams,
         advanced_params: &AdvancedParams,
+        loaded: &LoadedStl
     ) -> Result<MesherParams, GenericError> {
-        let loaded = lock(&self.loaded);
-        let loaded = loaded.as_ref().ok_or_else(|| {
-            GenericError::InvalidStl(
-                "Es necesario cargar un stl antes de realizar un mallado.".to_string(),
-            )
-        })?;
-
         let program_inputs = self.program_inputs(advanced_params)?;
 
         MesherParams::with_semi_automatic_inputs(
@@ -336,10 +336,12 @@ impl Kernel {
         if let Err(error) = Self::clean_current_case_directory(case_directory.clone()) {
             return Err(GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}")));
         }
+        
+        let loaded = self.get_loaded_stl()?;
 
         let result = self
-            .get_mesher_params_with_semi_automatic_inputs(&semi_automatic_params, &advanced_params)
-            .and_then(|params| self.write_case_from_slot(&params, advanced_params.n_cpus));
+            .get_mesher_params_with_semi_automatic_inputs(&semi_automatic_params, &advanced_params, &loaded)
+            .and_then(|params| self.write_case_from_slot(&params, advanced_params.n_cpus, &loaded));
 
         match result {
             Ok(()) => {
@@ -378,12 +380,14 @@ impl Kernel {
         openfoam_environment: &Path, 
         log_name: &str, 
         dict_name: &str,
-    ) -> Result<(), GenericError> {
+    ) -> Result<(), GenericError> 
+    {
         if self.stop_flag.load(Ordering::SeqCst) {
             return Err(GenericError::Stopped);
         }
 
         self.notify(Message::Command(command.to_string()));
+        
         runner::execute_openfoam_command(command, dir_case, openfoam_environment, log_name, dict_name, &self.stop_flag, &self.running_pid)
             .map_err(|err| match err {
                 RunnerError::StoppedByUser =>  {
@@ -401,7 +405,8 @@ impl Kernel {
         &self,
         dir_case: &Path,
         openfoam_environment: &Path,
-    ) -> Result<(), GenericError> {
+    ) -> Result<(), GenericError> 
+    {
         runner::verify_openfoam_environment(openfoam_environment)
             .map_err(|e| GenericError::InvalidOpenFoamEnviroment(e.to_string()))?;
 

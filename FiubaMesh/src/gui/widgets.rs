@@ -278,59 +278,88 @@ pub fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
 ///                         Buttons
 /// ------------------------------------------------------------------------------ 
 
-fn add_case_generation_button(ui: &mut Ui, action: &mut Option<Action>, is_enabled: bool) {
+fn add_case_generation_button(ui: &mut Ui, action: &mut Option<Action>, disabled_reason: Option<String>) {
     let button_generate = Button::new("▶ Generar Archivos de Caso")
         .fill(FILES_COLOR);
 
-    if ui.add_enabled(is_enabled, button_generate)
-        .on_disabled_hover_text(
-            "⚠️ Es necesario seleccionar un archivo STL.",
-        )
-        .clicked() 
-    {
+    let mut response = ui.add_enabled(disabled_reason.is_none(), button_generate);
+    
+    if let Some(reason) = disabled_reason {
+        response = response.on_disabled_hover_text(reason);
+    }
+
+    if response.clicked() {
         *action = Some(Action::Generate);
     }
+    
 }
 
-fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, is_enabled: bool) {
-    let button_mesh = Button::new("▶ Ejecutar Mallado").fill(EXECUTE_COLOR);
-    if ui
-        .add_enabled(is_enabled, button_mesh)
-        .on_disabled_hover_text(
-            "⚠️ No se encontró la configuración. Primero generá los archivos de configuración.",
-        )
-        .clicked()
-    {
+fn add_mesh_button(ui: &mut Ui, action: &mut Option<Action>, disabled_reason: Option<String>) {
+    let button_mesh = Button::new("▶ Ejecutar Mallado")
+        .fill(EXECUTE_COLOR);
+    
+    let mut response = ui.add_enabled(disabled_reason.is_none(), button_mesh);
+
+    if let Some(reason) = disabled_reason {
+        response = response.on_disabled_hover_text(reason);
+    }
+
+    if response.clicked() {
         *action = Some(Action::Mesh);
     }
 }
 
-fn add_paraview_button(ui: &mut Ui, action: &mut Option<Action>, is_enabled: bool) {
+fn add_paraview_button(ui: &mut Ui, action: &mut Option<Action>) {
     let button_paraview = Button::new("👁 Abrir ParaView").fill(CHANGE_COLOR);
-    if ui.add_enabled(is_enabled, button_paraview).clicked() {
+    if ui.add(button_paraview).clicked() {
         *action = Some(Action::OpenParaview);
     }
 }
 
-pub fn buttons_action(ui: &mut Ui, is_meshing: bool, can_generate: bool, case_ready: bool, processing: bool) -> Option<Action> {
+fn get_disabled_reason_for_mesh_button(case_ready: bool, processing: bool) -> Option<String> {
+    if processing {
+        return Some("El programa se encuentra procesando, aguarde un momento.".to_string());
+    } else if !case_ready {
+        return Some("No se encontró la configuración. Primero generá los archivos de configuración.".to_string());
+    }
+    
+    None
+}
+
+fn get_disabled_reason_for_generation_button(processing: bool, can_generate: bool) -> Option<String> {
+    if processing {
+        return Some("El programa se encuentra procesando, aguarde un momento.".to_string());
+    } else if !can_generate {
+        return Some("Es necesario seleccionar un STL válido y esperar a que finalice de analizarse.".to_string());
+    }
+    
+    None
+}
+
+pub fn buttons_action(ui: &mut Ui, can_generate: bool, case_ready: bool, processing: bool) -> Option<Action> {
     let mut action = None;
 
     ui.horizontal(|ui| {
-        add_case_generation_button(ui, &mut action, !is_meshing && !processing && can_generate);
+        add_case_generation_button(ui, &mut action, get_disabled_reason_for_generation_button(processing, can_generate));
 
-        add_mesh_button(ui, &mut action, case_ready && !processing);
+        add_mesh_button(ui, &mut action, get_disabled_reason_for_mesh_button(case_ready, processing));
 
-        add_paraview_button(ui, &mut action, !is_meshing);
+        add_paraview_button(ui, &mut action);
     });
 
     action
 }
-pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
+
+pub fn batch_button(ui: &mut egui::Ui, is_enabled: bool) -> Option<PathBuf> {
     let button = egui::Button::new("📂 Mallar en Cola").fill(EXECUTE_COLOR);
-    let response = ui.add(button).on_hover_text(
+    
+    let response = ui.add_enabled(is_enabled, button)
+        .on_hover_text(
         "Selecciona una carpeta cuyas subcarpetas sean casos de OpenFOAM ya configurados. \
-         Se mallará cada una.",
-    );
+         Se mallará cada una.")
+        .on_disabled_hover_text(
+        "El programa se encuentra procesando, aguarde un momento."
+        );
 
     if response.clicked() {
         return rfd::FileDialog::new().pick_folder();
@@ -338,12 +367,17 @@ pub fn batch_button(ui: &mut egui::Ui) -> Option<PathBuf> {
     None
 }
 
-pub fn go_to_home_directory(ui: &mut egui::Ui, app: &mut MyApp) {
+pub fn go_to_base_directory(ui: &mut egui::Ui, app: &mut MyApp) {
     let button = egui::Button::new("🏠 Ir al directorio base").fill(FILES_COLOR);
 
-    let response = ui.add(button).on_hover_text(
+    let response = ui
+        .add_enabled(!app.is_in_base_directory(), button)
+        .on_hover_text(
         "Ir al directorio de trabajo especificado, en el caso por defecto (case_openfoam)",
-    );
+        )
+        .on_disabled_hover_text(
+        "Ya se encuentra en el directorio base."
+        );
 
     if response.clicked() {
         app.try_to_update_current_case_directory(app.configuration.get_workspace_directory().join("case_openfoam"));

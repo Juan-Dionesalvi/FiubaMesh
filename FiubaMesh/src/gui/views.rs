@@ -28,8 +28,8 @@ impl MyApp {
         
         ui.add_enabled_ui(!is_meshing, |ui| {
             if widgets::stl_selector(ui, &mut self.path_stl, !is_processing) {
-                self.check_stl_parsing();
                 self.stl_loaded = false;
+                self.check_stl_parsing();
             }
             ui.add_space(10.0);
             
@@ -47,7 +47,6 @@ impl MyApp {
 
             match widgets::buttons_action(
                 ui, 
-                is_meshing, 
                 self.stl_loaded, 
                 Self::case_generated(&self.current_case_directory),
                 is_processing) 
@@ -64,11 +63,11 @@ impl MyApp {
             }
 
             ui.horizontal(|ui| {
-                if let Some(folder) = widgets::batch_button(ui) {
+                if let Some(folder) = widgets::batch_button(ui, !self.is_processing()) {
                     self.start_batch_meshing(folder);
                 }
                 
-                widgets::go_to_home_directory(ui, self);
+                widgets::go_to_base_directory(ui, self);
             });
             
         });
@@ -330,6 +329,10 @@ impl MyApp {
 
     fn is_processing(&self) -> bool {
         matches!(self.state, KernelState::LoadingStl | KernelState::GeneratingCase)
+    }
+    
+    pub fn is_in_base_directory(&self) -> bool {
+        self.current_case_directory == self.configuration.get_workspace_directory().join("case_openfoam")
     }
     
     pub(super) fn toast(&mut self, context: &egui::Context) {

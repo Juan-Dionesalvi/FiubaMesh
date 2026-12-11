@@ -62,8 +62,6 @@ pub struct MyApp {
 
     pub(super) show_debug: bool,
     pub(super) history: Vec<String>,
-    // Raised when the user presses STOP. The threads check it before each step
-    stop_flag: Arc<AtomicBool>,
 
     pub(super) show_advanced: bool,
     pub(super) advanced: AdvancedSettings,
@@ -72,7 +70,7 @@ pub struct MyApp {
 
     pub(super) current_view: ViewState,
     
-    pub(super) stl_loaded: bool,    
+    pub(super) stl_loaded: bool,
 }
 
 // Reads every pending message from the threads and updates the state of the app (once per frame)
@@ -92,6 +90,7 @@ impl MyApp {
         
         let (sender, receiver) = mpsc::channel();
         let listener = GuiListener::new(sender);
+        
         let kernel = Arc::new(Kernel::new(
             current_case_directory.clone(), 
             configuration.get_openfoam_environment(),
@@ -111,7 +110,6 @@ impl MyApp {
             parameters: configuration.get_parameters(),
             show_debug: false,
             history: Vec::new(),
-            stop_flag: Arc::new(AtomicBool::new(false)),
             show_advanced: false,
             advanced: configuration.get_advanced_settings(),
             show_confirmation_popup: false,
@@ -140,7 +138,7 @@ impl MyApp {
 
         match kernel_state {
             KernelState::GeneratingCase => {
-                self.update_configuration();
+                self.try_to_update_configuration();
             }
             KernelState::LoadingStl => {
             }
@@ -230,6 +228,7 @@ impl MyApp {
             .spawn(move || {
                 task(&kernel);
             });
+            
         match spawned {
             Ok(_) => {},
             Err(error) => {
@@ -240,55 +239,76 @@ impl MyApp {
         }
     }
 
+    // The result is ignored since the app already listens to the events of the kernel
+    fn generate_case_manually(&mut self) {
+        match self.parameters.to_kernel_manual_params() {
+            Ok(inputs) => {
+                let advanced_params = self.advanced.to_kernel_advanced_params();
+                
+                self.spawn_kernel_task(move |kernel| {
+                    let _ = kernel.generate_case_manually(inputs, advanced_params);
+                });
+            }
+            Err(error) => {
+                self.set_status(StatusMessage::Error(format!(
+                    "No fue posible obtener los parámetros necesarios para generar el caso: {error}"
+                )));
+            }
+        }
+    }
+
+    fn generate_case_semi_automatically(&mut self) {
+        match self.parameters.to_kernel_semi_automatic_params() {
+            Ok(inputs) => {
+                let advanced_params = self.advanced.to_kernel_advanced_params();
+                
+                self.spawn_kernel_task(move |kernel| {
+                    let _ = kernel.generate_case_semi_automatically(inputs, advanced_params);
+                });
+            }
+            Err(error) => {
+                self.set_status(StatusMessage::Error(format!(
+                    "No fue posible obtener los parámetros necesarios para generar el caso: {error}"
+                )));
+            }
+        }
+    }
+
+
     // Starts generating the case files from the STL, the layer parameters and the advanced options
     // Shows an error instead if there is no STL or the domain is invalid
     pub(super) fn generate_case(&mut self) {
         match self.parameters.mode {
             ParamMode::Manual => {
-                if let Some(inputs) = self.parameters.to_kernel_manual_params().ok() {
-                    let advanced_params = self.advanced.to_kernel_advanced_params();
-                    self.spawn_kernel_task(move |kernel| {
-                        let _= kernel.generate_case_manually(inputs, advanced_params);
-                    });
-                } else {
-                    self.set_status(StatusMessage::Error("No se completaron todos los parámetros necesarios".to_string()));
-                }
+                self.generate_case_manually();
             },
             ParamMode::SemiAutomatic => {
-                if let Some(inputs) = self.parameters.to_kernel_semi_automatic_params().ok() {
-                    let advanced_params = self.advanced.to_kernel_advanced_params();
-                    self.spawn_kernel_task(move |kernel| {
-                        let _= kernel.generate_case_semi_automatically(inputs, advanced_params);
-                    });
-                } else {
-                    self.set_status(StatusMessage::Error("No se completaron todos los parámetros necesarios".to_string()));
-                }
+                self.generate_case_semi_automatically();
             },
         }
     }    
     
-    pub fn update_configuration(&mut self) {
-        self.configuration.parameters = Some(self.parameters.clone());
-        self.configuration.path_stl = Some(self.path_stl.clone());
-        self.configuration.current_case_directory = Some(self.current_case_directory.clone());
+    pub fn try_to_update_configuration(&mut self) {
+        let previous_parameters = std::mem::replace(&mut self.configuration.parameters, Some(self.parameters.clone()));
+        let previous_path_stl = std::mem::replace(&mut self.configuration.path_stl, Some(self.path_stl.clone()));
+        let previous_case_directory = std::mem::replace(&mut self.configuration.current_case_directory, Some(self.current_case_directory.clone()));
         
         if let Err(error) = self.configuration.save_configuration() {
+            self.configuration.parameters = previous_parameters;
+            self.configuration.path_stl = previous_path_stl;
+            self.configuration.current_case_directory = previous_case_directory;
             self.set_status(StatusMessage::Error(format!("No fue posible almacenar la configuración del programa: {error}")));
         }
     }
 
 
     pub(super) fn start_meshing_in_current_case_directory(&mut self) {
-        self.stop_flag.store(false, Ordering::SeqCst);
-
         self.spawn_kernel_task(move |kernel| {
             let _ =  kernel.mesh_case_openfoam();
         });
     }
 
     pub(super) fn start_batch_meshing(&mut self, root: PathBuf) {
-        self.stop_flag.store(false, Ordering::SeqCst);
-        
         self.spawn_kernel_task(move |kernel| {
             let _ = kernel.mesh_queue(&root);
         });
@@ -316,6 +336,7 @@ impl MyApp {
         if self.path_stl.len() == 0 {
             return;
         }
+        
         let path = PathBuf::from(self.path_stl.clone());
         self.spawn_kernel_task(move |kernel| {
             let _ = kernel.load_stl_file(path);
@@ -387,7 +408,7 @@ impl eframe::App for MyApp {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| match self.current_view {
-                    ViewState::Configuration => { self.configuration_view(ui) }
+                    ViewState::Configuration => self.configuration_view(ui),
                     ViewState::SetupWorkspace => self.setup_workspace_view(ui),
                     ViewState::FinishedMeshing => self.save_view(ui),
                 });

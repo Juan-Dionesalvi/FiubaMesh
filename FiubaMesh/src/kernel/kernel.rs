@@ -281,17 +281,23 @@ impl Kernel {
         let _guard = self.begin(KernelState::GeneratingCase)?;
         let case_directory = lock(&self.case_directory).clone();
         
+        let loaded = self.get_loaded_stl()?;
+
+        let params = match self.get_mesher_params_with_manual_inputs(&manual_params, &advanced_params, &loaded) {
+            Ok(p) => p,
+            Err(error) => {
+                self.notify(Message::Error(error.clone()));
+                return Err(error);
+            }
+        };
+
         if let Err(error) = Self::clean_current_case_directory(case_directory.clone()) {
             let error = GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}"));
             self.notify(Message::Error(error.clone()));
             return Err(error);
         }
-        
-        let loaded = self.get_loaded_stl()?;
 
-        let result = self
-            .get_mesher_params_with_manual_inputs(&manual_params, &advanced_params, &loaded)
-            .and_then(|params| self.write_case_from_slot(&params, advanced_params.n_cpus, &loaded));
+        let result = self.write_case_from_slot(&params, advanced_params.n_cpus, &loaded);
 
         match result {
             Ok(()) => {
@@ -332,18 +338,24 @@ impl Kernel {
     ) -> Result<(), GenericError> {
         let _guard = self.begin(KernelState::GeneratingCase)?;
         let case_directory = lock(&self.case_directory).clone();
-        
-        if let Err(error) = Self::clean_current_case_directory(case_directory.clone()) {
-            return Err(GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}")));
-        }
-        
+
         let loaded = self.get_loaded_stl()?;
 
-        let result = self
-            .get_mesher_params_with_semi_automatic_inputs(&semi_automatic_params, &advanced_params, &loaded)
-            .and_then(|params| self.write_case_from_slot(&params, advanced_params.n_cpus, &loaded));
+        let params = match self.get_mesher_params_with_semi_automatic_inputs(&semi_automatic_params, &advanced_params, &loaded) {
+            Ok(p) => p,
+            Err(error) => {
+                self.notify(Message::Error(error.clone()));
+                return Err(error);
+            }
+        };
 
-        match result {
+        if let Err(error) = Self::clean_current_case_directory(case_directory) {
+            let error = GenericError::IOError(format!("No fue posible limpiar la carpeta de caso: {error}"));
+            self.notify(Message::Error(error.clone()));
+            return Err(error);
+        }
+
+        match self.write_case_from_slot(&params, advanced_params.n_cpus, &loaded) {
             Ok(()) => {
                 self.notify(Message::CaseGenerationSuccess);
                 Ok(())
@@ -388,8 +400,14 @@ impl Kernel {
 
         self.notify(Message::Command(command.to_string()));
         
-        runner::execute_openfoam_command(command, dir_case, openfoam_environment, log_name, dict_name, &self.stop_flag, &self.running_pid)
-            .map_err(|err| match err {
+        let result = runner::execute_openfoam_command(
+            command, dir_case, openfoam_environment, log_name, dict_name, 
+            &self.stop_flag, &self.running_pid
+        );
+        
+        *lock(&self.running_pid) = None;
+        
+        result.map_err(|err| match err {
                 RunnerError::StoppedByUser =>  {
                     let _ = Self::delete_proccesor_directories(dir_case);
                     GenericError::Stopped      
@@ -479,7 +497,6 @@ impl Kernel {
         *lock(&self.running_pid) = None;
 
         if self.stop_flag.load(Ordering::SeqCst) {
-            self.notify(Message::Stopped);
             return Err(GenericError::Stopped);
         }
 
@@ -565,9 +582,10 @@ impl Kernel {
     }
 
     pub fn mesh_queue(&self, configurations_dir: &Path) -> Result<(), GenericError> {
-        self.stop_flag.store(false, Ordering::SeqCst);
         let openfoam_environment = lock(&self.openfoam_environment).clone();
         let _guard = self.begin(KernelState::Meshing)?;
+        
+        self.stop_flag.store(false, Ordering::SeqCst);
 
         let (succeeded, failed) = match self.process_directories(configurations_dir, &openfoam_environment) {
             Ok(counts) => counts,
@@ -577,6 +595,11 @@ impl Kernel {
                 return Err(error);
             }
         };
+
+        if self.stop_flag.load(Ordering::SeqCst) {
+            self.notify(Message::Stopped);
+            return Err(GenericError::Stopped);
+        }
 
         self.notify(Message::Log(format!(
             "Cola de mallado terminada: {} exitosos, {} fallidos",

@@ -133,7 +133,7 @@ impl OrientationCorrector {
         mesh: &mut SurfaceMesh,
         topology: &Topology,
         seed: u32,
-        visited: &mut Vec<bool>,
+        visited: &mut [bool],
         component_tris: &mut Vec<u32>,
         load_report: &mut LoadReport,
     ) {

@@ -228,8 +228,12 @@ impl CaseReportWriter {
         Ok(())
     }
 
-    fn write_directory_path<W: Write>(writer: &mut W, case_dir: &Path,) -> io::Result<()> {
-        writeln!(writer, "La malla se encuentra en la carpeta: {:?}", case_dir)?;
+    fn write_directory_path<W: Write>(writer: &mut W, case_dir: &Path) -> io::Result<()> {
+        writeln!(
+            writer,
+            "La malla se encuentra en la carpeta: {:?}",
+            case_dir
+        )?;
         Ok(())
     }
 
@@ -321,7 +325,7 @@ mod tests {
 
         let output = render_to_string(Some(&snappy), Some(&checkmesh))?;
 
-        assert!(output.contains("La malla se encuentra en la carpeta: carpeta_de_prueba"));
+        assert!(output.contains(r#"La malla se encuentra en la carpeta: "carpeta_de_prueba""#));
         assert!(output.contains("Finalizó sin errores: Sí"));
         assert!(output.contains("Caras ilegales detectadas: 0"));
         assert!(output.contains("Tiempo total de mallado: 45.2 s"));
@@ -397,7 +401,6 @@ mod tests {
         assert!(result.is_err());
     }
 
-
     struct TempCaseDir(PathBuf);
 
     impl TempCaseDir {
@@ -406,12 +409,12 @@ mod tests {
             fs::create_dir_all(&path)?;
             Ok(Self(path))
         }
-    
+
         fn path(&self) -> &Path {
             &self.0
         }
     }
-    
+
     impl Drop for TempCaseDir {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
@@ -455,9 +458,16 @@ mod tests {
         let checkmesh_report = CheckMeshReport::get_checkmesh_log_information(&checkmesh_log_path)?;
 
         assert_eq!(snappy_report.get_finished_ok(), Some(true));
-        assert_eq!(checkmesh_report.determine_status(), CheckMeshStatus::Accepted);
+        assert_eq!(
+            checkmesh_report.determine_status(),
+            CheckMeshStatus::Accepted
+        );
 
-        CaseReportWriter::write_to_case_dir(case_dir,Some(&snappy_report),Some(&checkmesh_report))?;
+        CaseReportWriter::write_to_case_dir(
+            case_dir,
+            Some(&snappy_report),
+            Some(&checkmesh_report),
+        )?;
 
         let report_path = case_dir.join("reporte_malla.txt");
         assert!(report_path.exists());
@@ -465,14 +475,25 @@ mod tests {
         let report_content = fs::read_to_string(&report_path)?;
 
         assert!(report_content.contains("REPORTE DE DIAGNÓSTICO DE MALLA - FIUBAMESH"));
-        assert!(report_content.contains(&format!("La malla se encuentra en la carpeta: {:?}",case_dir)));
-        
+        assert!(report_content.contains(&format!(
+            "La malla se encuentra en la carpeta: {:?}",
+            case_dir
+        )));
+
         assert!(report_content.contains("Finalizó sin errores: Sí"));
         assert!(report_content.contains("Caras ilegales detectadas: 0"));
         assert!(report_content.contains("Tiempo total de mallado: 45.2 s"));
-        assert!(report_content.contains("Patch: wall | Caras: 12000 | Capas: 3 | Espesor: 0.0015 m (98.5%)"));
-        assert!(report_content.contains("Patch: inlet | Caras: 5000 | Capas: 2.5 | Espesor: 0.002 m (95%)"));
-        assert!(report_content.contains("El checkmesh pasó todas las pruebas. La malla es aceptada"));
+        assert!(
+            report_content
+                .contains("Patch: wall | Caras: 12000 | Capas: 3 | Espesor: 0.0015 m (98.5%)")
+        );
+        assert!(
+            report_content
+                .contains("Patch: inlet | Caras: 5000 | Capas: 2.5 | Espesor: 0.002 m (95%)")
+        );
+        assert!(
+            report_content.contains("El checkmesh pasó todas las pruebas. La malla es aceptada")
+        );
         assert!(report_content.contains("No-ortogonalidad máxima: 38.5"));
         assert!(report_content.contains("Skewness máxima: 0.31"));
         assert!(report_content.contains("Celdas con volumen negativo: 0"));

@@ -3,6 +3,15 @@ use std::collections::HashMap;
 
 type Grid = HashMap<[i64; 3], Vec<u32>>;
 
+struct WeldContext<'a> {
+    mesh: SurfaceMesh,
+    grid: Grid,
+    tolerance: f64,
+    tolerance_sq: f64,
+    next_point: usize,
+    load_report: &'a mut LoadReport,
+}
+
 pub struct Welder;
 
 impl Welder {
@@ -16,15 +25,10 @@ impl Welder {
     }
 
     /// Searches 'cell' in the spatial grid for a vertex with identical coordinates
-    fn find_exact_in_cell(
-        mesh: &mut SurfaceMesh,
-        grid: &mut Grid,
-        cell: [i64; 3],
-        point: &Point,
-    ) -> Option<u32> {
-        let list = grid.get(&cell)?;
+    fn find_exact_in_cell(context: &mut WeldContext, cell: [i64; 3], point: &Point) -> Option<u32> {
+        let list = context.grid.get(&cell)?;
         for &idx in list {
-            let another_point = mesh.vertices[idx as usize];
+            let another_point = context.mesh.vertices[idx as usize];
             let distance_squared = point.distance_squared(&another_point);
             if distance_squared == 0.0 {
                 return Some(idx);
@@ -37,11 +41,9 @@ impl Welder {
     /// Searches 'cell' and its 26 neighboring cells for the closest vertex
     /// within 'tolerance_sq' of 'point'
     fn find_nearest_in_27_cells(
+        context: &mut WeldContext,
         point: &Point,
         cell: [i64; 3],
-        tolerance_sq: f64,
-        mesh: &mut SurfaceMesh,
-        grid: &mut Grid,
     ) -> Option<u32> {
         let mut best: Option<(u32, f64)> = None;
 
@@ -49,11 +51,11 @@ impl Welder {
             for dy in -1..=1 {
                 for dz in -1..=1 {
                     let neighbor_cell = [cell[0] + dx, cell[1] + dy, cell[2] + dz];
-                    if let Some(list) = grid.get(&neighbor_cell) {
+                    if let Some(list) = context.grid.get(&neighbor_cell) {
                         for &idx in list {
-                            let another_point = mesh.vertices[idx as usize];
+                            let another_point = context.mesh.vertices[idx as usize];
                             let distance_squared = point.distance_squared(&another_point);
-                            if distance_squared <= tolerance_sq
+                            if distance_squared <= context.tolerance_sq
                                 && best.is_none_or(|(_, min_dist)| distance_squared < min_dist)
                             {
                                 best = Some((idx, distance_squared));
@@ -67,9 +69,9 @@ impl Welder {
     }
 
     /// /// Inserts 'point' into 'mesh' and records its assigned vertex index in `grid`
-    fn insert_vertex(point: Point, cell: [i64; 3], mesh: &mut SurfaceMesh, grid: &mut Grid) -> u32 {
-        let idx = mesh.add_vertex(point);
-        grid.entry(cell).or_default().push(idx);
+    fn insert_vertex(context: &mut WeldContext, point: Point, cell: [i64; 3]) -> u32 {
+        let idx = context.mesh.add_vertex(point);
+        context.grid.entry(cell).or_default().push(idx);
         idx
     }
 
@@ -77,25 +79,16 @@ impl Welder {
     /// Si no lo encuentra Lo inserta en la grilla y en SurfaceMesh
     /// Finds an existing vertex matching 'point' exactly or within 'tolerance'
     /// or inserts 'point' as a new vertex in 'mesh' and 'grid' if none is found.
-    fn find_or_insert(
-        point: Point,
-        tolerance: f64,
-        mesh: &mut SurfaceMesh,
-        grid: &mut Grid,
-        load_report: &mut LoadReport,
-    ) -> u32 {
-        let tolerance_squared = tolerance * tolerance;
-        let cell = Self::cell_of(&point, tolerance);
+    fn find_or_insert(context: &mut WeldContext, point: Point) -> u32 {
+        let cell = Self::cell_of(&point, context.tolerance);
 
-        if let Some(idx) = Self::find_exact_in_cell(mesh, grid, cell, &point) {
+        if let Some(idx) = Self::find_exact_in_cell(context, cell, &point) {
             idx
-        } else if let Some(idx) =
-            Self::find_nearest_in_27_cells(&point, cell, tolerance_squared, mesh, grid)
-        {
-            load_report.record_welded_vertex();
+        } else if let Some(idx) = Self::find_nearest_in_27_cells(context, &point, cell) {
+            context.load_report.record_welded_vertex();
             idx
         } else {
-            Self::insert_vertex(point, cell, mesh, grid)
+            Self::insert_vertex(context, point, cell)
         }
     }
 
@@ -121,23 +114,16 @@ impl Welder {
     /// Inserts the 3 points of the triangle, welding any gaps at the vertices.
     /// Returns 'None' if the triangle is degenerate, or the 3 vertex indices within the 'SurfaceMesh' vector if valid.
     /// Updates 'next_point' 3 times by adding 1 as it advances through the three vertices of the triangle.
-    fn weld_triangle(
-        mesh: &mut SurfaceMesh,
-        grid: &mut Grid,
-        raw: &RawStl,
-        tolerance: f64,
-        next_point: &mut usize,
-        load_report: &mut LoadReport,
-    ) -> Option<[u32; 3]> {
+    fn weld_triangle(context: &mut WeldContext, raw: &RawStl) -> Option<[u32; 3]> {
         let mut idx = [0; 3];
         for slot in idx.iter_mut() {
-            let point = raw.points[*next_point];
-            *next_point += 1;
-            *slot = Self::find_or_insert(point, tolerance, mesh, grid, load_report);
+            let point = raw.points[context.next_point];
+            context.next_point += 1;
+            *slot = Self::find_or_insert(context, point);
         }
 
         if idx[0] == idx[1] || idx[1] == idx[2] || idx[2] == idx[0] {
-            load_report.record_degenerate_triangle();
+            context.load_report.record_degenerate_triangle();
             return None;
         }
         Some(idx)
@@ -145,24 +131,22 @@ impl Welder {
 
     /// Performs welding for all points in a region and adds the region to 'SurfaceMesh'
     fn weld_region(
-        mesh: &mut SurfaceMesh,
-        grid: &mut Grid,
+        context: &mut WeldContext,
         raw: &RawStl,
-        tolerance: f64,
         number_of_tris: &usize,
         name: &str,
-        next_point: &mut usize,
-        load_report: &mut LoadReport,
     ) -> Result<(), MeshError> {
-        let region_start = mesh.num_triangles();
+        let region_start = context.mesh.num_triangles();
         for _ in 0..*number_of_tris {
-            if let Some(triangle) =
-                Self::weld_triangle(mesh, grid, raw, tolerance, next_point, load_report)
-            {
-                mesh.add_triangle(triangle)?;
+            if let Some(triangle) = Self::weld_triangle(context, raw) {
+                context.mesh.add_triangle(triangle)?;
             }
         }
-        mesh.add_region(Region::new(name, region_start, mesh.num_triangles()));
+        context.mesh.add_region(Region::new(
+            name,
+            region_start,
+            context.mesh.num_triangles(),
+        ));
         Ok(())
     }
 
@@ -173,24 +157,20 @@ impl Welder {
     ) -> Result<SurfaceMesh, MeshError> {
         Self::validate_inputs(raw, tolerance)?;
 
-        let mut mesh = SurfaceMesh::new();
-        let mut grid = Grid::new();
-        let mut next_point: usize = 0;
+        let mut context = WeldContext {
+            mesh: SurfaceMesh::new(),
+            grid: Grid::new(),
+            tolerance,
+            tolerance_sq: tolerance * tolerance,
+            next_point: 0,
+            load_report,
+        };
 
         for (name, number_of_tris) in &raw.regions {
-            Self::weld_region(
-                &mut mesh,
-                &mut grid,
-                raw,
-                tolerance,
-                number_of_tris,
-                name,
-                &mut next_point,
-                load_report,
-            )?;
+            Self::weld_region(&mut context, raw, number_of_tris, name)?;
         }
 
-        Ok(mesh)
+        Ok(context.mesh)
     }
 }
 

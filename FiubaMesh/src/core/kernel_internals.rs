@@ -19,6 +19,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 
+// Locks `mutex`, recovering the guard even if the mutex is poisoned.
+//
+// A mutex becomes poisoned when a thread panics while holding it. Instead of propagating
+// that panic, the inner guard is returned so the kernel state stays reachable (this also
+// keeps `Drop` implementations such as `StateGuard`'s from panicking while unwinding).
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -47,6 +52,8 @@ type Listener = Option<Arc<dyn KernelListener>>;
 
 
 impl Kernel {
+    // verifies that the kernel is waiting and fails if it is not
+    // returns a StateGuard to guarantee the validity of the state if the process gets interrupted
     pub(super) fn begin(&self, new_state: KernelState) -> Result<StateGuard, GenericError> {
         let mut state = lock(&self.state);
         
@@ -67,12 +74,15 @@ impl Kernel {
         })
     }
 
+    // sends a message to the listener
     pub(super) fn notify(&self, message: Message) {
         if let Some(l) = &self.listener {
             l.listen(message);
         }
     }
 
+    // loads the stl into the kernel
+    // fails if the loading process fails
     pub(super) fn load_stl_blocking(&self, stl_path: &Path) -> Result<(SurfaceMesh, GeometryReport, LoadReport), GenericError> {
         let (surface_mesh, topology, load_report) = StlParser::load_stl(stl_path, None)
             .map_err(|e| GenericError::SystemFailureError(e.to_string()))?;
@@ -83,6 +93,7 @@ impl Kernel {
         Ok((surface_mesh, report, load_report))
     }
 
+    // converts a load report into multiple strings
     pub(super) fn load_report_lines(&self, load_report: LoadReport) -> Vec<String> {
         let triangles_removed = load_report.degenerate_removed();
         let orientation_corrected = load_report.orientation_fixed();
@@ -104,6 +115,8 @@ impl Kernel {
         ]
     }
 
+    // creates the program inputs out of the advanced params
+    // fails if the configuration is not valid
     fn program_inputs(&self, advanced_params: &AdvancedParams) -> Result<ProgramInputs, GenericError> {
         ProgramInputs::new(
             advanced_params.max_global_cells_given,
@@ -116,6 +129,8 @@ impl Kernel {
             .map_err(|e| GenericError::InvalidConfiguration(e.to_string()))
     }
 
+    // returns a reference to the loaded stl
+    // fails if the stl is not loaded
     pub(super) fn get_loaded_stl(&self) -> Result<Arc<LoadedStl>, GenericError> {
         if let Some(loaded) = lock(&self.loaded).as_ref() {
             return Ok(Arc::clone(loaded));
@@ -129,6 +144,8 @@ impl Kernel {
         Err(error)
     }
 
+    // writes the OpenFOAM case into the case directory
+    // fails if the writing fails
     pub(super) fn write_case_from_slot(
         &self,
         mesher_params: &MesherParams,
@@ -147,6 +164,8 @@ impl Kernel {
         .map_err(|e| GenericError::IOError(e.to_string()))
     }
 
+    // creates the mesher params out of the ManualParams, AdvancedParams and the LoadedStl
+    // fails if the configuration is not valid
     pub(super) fn get_mesher_params_with_manual_inputs(
         &self,
         manual_params: &ManualParams,
@@ -168,6 +187,8 @@ impl Kernel {
             .map_err(|e| GenericError::InvalidConfiguration(e.to_string()))
     }
 
+    // creates the mesher params out of the SemiAutomaticParams, AdvancedParams and the LoadedStl
+    // fails if the configuration is not valid
     pub(super) fn get_mesher_params_with_semi_automatic_inputs(
         &self,
         semi_automatic_params: &SemiAutomaticParams,
@@ -187,6 +208,7 @@ impl Kernel {
         .map_err(|e| GenericError::InvalidConfiguration(e.to_string()))
     }
 
+    // deletes the directories created by decomposePar
     fn delete_proccesor_directories(dir_case: &Path) -> io::Result<()> {
         let entries = fs::read_dir(dir_case)?;
 
@@ -205,6 +227,8 @@ impl Kernel {
         Ok(())
     } 
 
+    // executes the openfoam command and writes its information on the corresponding log
+    // fails if the command fails or the instruction gets interrupted
     fn execute_openfoam_command(
         &self, 
         command: &str, 
@@ -239,6 +263,9 @@ impl Kernel {
             })
     }
 
+    // launches the meshing process in the given directory with the given OpenFOAM environment
+    // fails if a command fails or the instruction gets interrupted
+    // may also fail if the case is constructed wrongly
     fn run_case_openfoam(
         &self,
         dir_case: &Path,
@@ -289,6 +316,8 @@ impl Kernel {
         Ok(())
     }
 
+    // writes the snappyHexMesh and checkMesh report
+    // fails if the writing fails
     fn write_case_report(&self, case_directory: &Path) -> io::Result<()> {
         let logs_directory = case_directory.join("logs");
 
@@ -311,6 +340,8 @@ impl Kernel {
         Ok(())
     }
 
+    // meshes and writes the case report of the case in the case directory
+    // fails if the meshing or the writing of the case report fails, or if it gets interrupted
     pub(super) fn mesh_single_case(&self, case_dir: &Path, openfoam_environment: &Path) -> Result<(), GenericError> {
         self.run_case_openfoam(case_dir, openfoam_environment)?;
 
@@ -377,6 +408,7 @@ impl Kernel {
         Ok((succeeded, failed))
     }
 
+    // cleans the case directory
     pub(super) fn clean_current_case_directory(case_directory: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         for target in ["constant", "system", "0", "logs"] {
             let target_path = case_directory.join(target);

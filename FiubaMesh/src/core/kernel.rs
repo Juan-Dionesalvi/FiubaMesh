@@ -57,24 +57,32 @@ pub struct AdvancedParams {
 // Messages sent from the worker threads to the GUI (handled in MyApp::process_messages)
 #[derive(Debug)]
 pub enum Message {
+    // STL got loaded into the Kernel 
+    // Vec<String> contains a load report turned into strings
     StlLoaded(Vec<String>),
     
+    // The case generation ended successfully
     CaseGenerationSuccess,
-    
-    // OpenFOAM command being run (debug console, shown after a "$")
+     
+    // OpenFOAM command being run
     Command(String),
 
+    // The meshing process ended successfully
     MeshingSuccess,
-    
-    // Plain line for the debug console
+
+    // Log of the snappyHexMesh result or checkMesh result
     Log(String),
     
+    // The meshing in queue process ended successfully
     MeshingQueueSuccess,
     
+    // ParaView was found and is being opened
     OpeningParaview,
     
+    // The Kernel had a state change
     StateUpdated(KernelState),
 
+    // The meshing process got interrupted by user
     Stopped,
     
     // Something failed, with the reason
@@ -83,6 +91,7 @@ pub enum Message {
 
 
 impl Kernel {
+    // return an initialized Kernel
     pub fn new(case_directory: PathBuf, openfoam_environment: PathBuf, listener: Option<Arc<dyn KernelListener>>) -> Kernel {
         Kernel {
             case_directory: Mutex::new(case_directory),
@@ -95,6 +104,9 @@ impl Kernel {
         }
     }
 
+    // loads an stl into the Kernel
+    // returns a load report turned into strings 
+    // fails if the Kernel is busy or the stl could not be loaded
     pub fn load_stl_file(&self, stl_path: PathBuf) -> Result<Vec<String>, GenericError> {
         let _guard = self.begin(KernelState::LoadingStl)?;
 
@@ -114,6 +126,9 @@ impl Kernel {
         }
     }
 
+    // generates the OpenFOAM case in the case directory out of the manual params
+    // fails if the Kernel is busy, if there is no loaded stl, 
+    // if the current case could not be cleaned, or if the case could not be writen
     pub fn generate_case_manually(
         &self,
         manual_params: ManualParams,
@@ -152,6 +167,9 @@ impl Kernel {
         }
     }
 
+    // generates the OpenFOAM case in the case directory out of the semi automatic params
+    // fails if the Kernel is busy, if there is no loaded stl, 
+    // if the current case could not be cleaned, or if the case could not be writen
     pub fn generate_case_semi_automatically(
         &self,
         semi_automatic_params: SemiAutomaticParams,
@@ -188,6 +206,8 @@ impl Kernel {
         }
     }
 
+    // launches the OpenFOAM meshing process
+    // fails if the Kernel is busy, if the meshing fails or if it gets interrupted
     pub fn mesh_case_openfoam(&self) -> Result<(), GenericError> {
         let case_directory = lock(&self.case_directory).clone();
         let openfoam_environment = lock(&self.openfoam_environment).clone();
@@ -211,6 +231,8 @@ impl Kernel {
         }
     }
 
+    // launches a queue of meshings in the configurations directory
+    // fails if the Kernel is busy, if the processing of the directories fails or if it gets interrupted
     pub fn mesh_queue(&self, configurations_dir: &Path) -> Result<(), GenericError> {
         let openfoam_environment = lock(&self.openfoam_environment).clone();
         let _guard = self.begin(KernelState::Meshing)?;
@@ -239,6 +261,8 @@ impl Kernel {
         Ok(())
     }
 
+    // launches ParaView
+    // fails if ParaView was not found
     pub fn open_paraview(&self) -> Result<(), GenericError> {
         let case_directory = lock(&self.case_directory).clone();
 
@@ -252,6 +276,7 @@ impl Kernel {
         Ok(())
     }
 
+    // interrupts a launched meshing process
     pub fn stop(&self) {
         self.stop_flag.store(true, Ordering::SeqCst);
         
@@ -267,10 +292,12 @@ impl Kernel {
         }
     }
 
+    // changes the case directory to a new one
     pub fn set_case_directory(&self, new_directory: PathBuf) {
         *lock(&self.case_directory) = new_directory;
     }
 
+    // changes the openfoam environment to a new one
     pub fn set_openfoam_environment(&self, new_directory: PathBuf) {
         *lock(&self.openfoam_environment) = new_directory;
     }

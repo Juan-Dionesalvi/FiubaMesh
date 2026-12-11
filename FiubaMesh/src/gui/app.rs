@@ -127,7 +127,7 @@ impl MyApp {
     }
 
     fn process_change_of_state(&mut self, kernel_state: KernelState) {
-        self.state = kernel_state.clone();
+        self.state = kernel_state;
 
         match kernel_state {
             KernelState::GeneratingCase => {
@@ -279,9 +279,9 @@ impl MyApp {
     }    
     
     pub fn try_to_update_configuration(&mut self) {
-        let previous_parameters = std::mem::replace(&mut self.configuration.parameters, Some(self.parameters.clone()));
-        let previous_path_stl = std::mem::replace(&mut self.configuration.path_stl, Some(self.path_stl.clone()));
-        let previous_case_directory = std::mem::replace(&mut self.configuration.current_case_directory, Some(self.current_case_directory.clone()));
+        let previous_parameters = self.configuration.parameters.replace(self.parameters.clone());
+        let previous_path_stl = self.configuration.path_stl.replace(self.path_stl.clone());
+        let previous_case_directory = self.configuration.current_case_directory.replace(self.current_case_directory.clone());
         
         if let Err(error) = self.configuration.save_configuration() {
             self.configuration.parameters = previous_parameters;
@@ -323,7 +323,7 @@ impl MyApp {
     }
     
     pub fn check_stl_parsing(&mut self) {
-        if self.path_stl.len() == 0 {
+        if self.path_stl.is_empty() {
             return;
         }
         
@@ -334,7 +334,7 @@ impl MyApp {
     }
     
     pub fn try_to_update_current_case_directory(&mut self, new_directory: PathBuf) {
-        let previous_value = std::mem::replace(&mut self.configuration.current_case_directory, Some(new_directory.clone()));
+        let previous_value = self.configuration.current_case_directory.replace(new_directory.clone());
         
         if let Err(error) = self.configuration.save_configuration() {
             self.configuration.current_case_directory = previous_value;
@@ -348,7 +348,7 @@ impl MyApp {
     
     
     pub fn try_to_update_openfoam_environment(&mut self, new_directory: PathBuf) {
-        let previous_value = std::mem::replace(&mut self.configuration.openfoam_environment, Some(new_directory.clone()));
+        let previous_value = self.configuration.openfoam_environment.replace(new_directory.clone());
         
         if let Err(error) = self.configuration.save_configuration() {
             self.configuration.openfoam_environment = previous_value;
@@ -362,7 +362,7 @@ impl MyApp {
     
     
     pub fn try_to_update_workspace_directory(&mut self, new_directory: PathBuf) {
-        let previous_value = std::mem::replace(&mut self.configuration.workspace_directory, Some(new_directory));
+        let previous_value = self.configuration.workspace_directory.replace(new_directory);
         
         if let Err(error) = self.configuration.save_configuration() {
             self.configuration.workspace_directory = previous_value;

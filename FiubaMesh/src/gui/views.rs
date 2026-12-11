@@ -309,8 +309,8 @@ impl MyApp {
             
             ui.add_sized([text_width, 28.0], egui::TextEdit::singleline(&mut path_string).interactive(false));
             
-            if ui.add_sized([path_button_width, 28.0], egui::Button::new("Cambiar")).clicked() {
-                if let Some(folder) = rfd::FileDialog::new()
+            if ui.add_sized([path_button_width, 28.0], egui::Button::new("Cambiar")).clicked()
+                && let Some(folder) = rfd::FileDialog::new()
                     .set_title("Especificar Carpeta de Caso")
                     .set_directory(&workspace)
                     .pick_folder() 
@@ -321,7 +321,6 @@ impl MyApp {
                         self.set_status(StatusMessage::Error("La ruta de la carpeta de caso no puede contener espacios en blanco".to_string()));
                     }
                 }
-            }
         });
     }
     

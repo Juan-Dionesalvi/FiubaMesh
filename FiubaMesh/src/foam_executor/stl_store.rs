@@ -42,7 +42,7 @@ fn link_or_copy_file(stored: &Path, destination: &Path) -> io::Result<()> {
 }
 
 fn set_readonly_permission(stored: &PathBuf) -> io::Result<()>{
-    let mut permissions = fs::metadata(&stored)?.permissions();
+    let mut permissions = fs::metadata(stored)?.permissions();
 
     permissions.set_readonly(true);
 

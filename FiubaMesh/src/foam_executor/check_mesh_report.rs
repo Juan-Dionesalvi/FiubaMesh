@@ -18,6 +18,7 @@ pub enum CheckMeshStatus {
 }
 
 #[derive(Debug, Clone)]
+#[derive(Default)]
 pub struct CheckMeshReport {
     pub max_non_orthogonality: Option<f64>,
     pub max_skewness: Option<f64>,
@@ -26,17 +27,6 @@ pub struct CheckMeshReport {
     pub openfoam_result_is_ok: Option<bool>,
 }
 
-impl Default for CheckMeshReport {
-    fn default() -> Self {
-        Self {
-            max_non_orthogonality: None,
-            max_skewness: None,
-            negative_volume_cells: None,
-            failed_checks: None,
-            openfoam_result_is_ok: None,
-        }
-    }
-}
 
 impl CheckMeshReport {
     // Extracts the first numeric token appearing right after `marker`

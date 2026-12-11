@@ -167,8 +167,8 @@ pub fn case_directory_selector(ui: &mut Ui, app: &mut MyApp) {
     ui.horizontal(|ui| {
         ui.add_sized([text_width, 28.0], egui::TextEdit::singleline(&mut directory_string).interactive(false));
         
-        if ui.add_sized([path_button_width, 28.0], egui::Button::new("Cambiar")).clicked() {
-            if let Some(folder) = rfd::FileDialog::new()
+        if ui.add_sized([path_button_width, 28.0], egui::Button::new("Cambiar")).clicked()
+            && let Some(folder) = rfd::FileDialog::new()
                 .set_title("Especificar Carpeta de Caso")
                 .set_directory(&app.current_case_directory)
                 .pick_folder() {
@@ -178,7 +178,6 @@ pub fn case_directory_selector(ui: &mut Ui, app: &mut MyApp) {
                         app.set_status(StatusMessage::Error("La ruta de la carpeta de caso no puede contener espacios en blanco".to_string()));
                     }
             }
-        }
     });
 }
 
@@ -445,8 +444,8 @@ pub fn continue_button(ui: &mut egui::Ui, app: &mut MyApp) {
             .min_size(egui::vec2(230.0, 36.0))
             .fill(FILES_COLOR);
     
-        if ui.add(continue_button).clicked() {
-            if std::fs::create_dir_all(&app.recommended_path).is_ok() 
+        if ui.add(continue_button).clicked()
+            && std::fs::create_dir_all(&app.recommended_path).is_ok() 
             {
                 app.try_to_update_workspace_directory(app.recommended_path.clone());
                 app.try_to_update_current_case_directory(app.recommended_path.join("case_openfoam"));
@@ -455,7 +454,6 @@ pub fn continue_button(ui: &mut egui::Ui, app: &mut MyApp) {
 
                 app.is_in_setup = false;
             }
-        }
     }
 
 /// ------------------------------------------------------------------------------
@@ -508,11 +506,8 @@ fn add_openfoam_environment_selector_to_advanced_panel(ui: &mut egui::Ui, app: &
         
         ui.label(text);
         if ui.button("Cambiar").clicked() {
-            match FileDialog::new().pick_file() {
-                Some(directory) => {
-                    app.try_to_update_openfoam_environment(directory);
-                },
-                None => {},
+            if let Some(directory) = FileDialog::new().pick_file() {
+                app.try_to_update_openfoam_environment(directory);
             }
         }
     });
@@ -528,16 +523,13 @@ fn add_workspace_selector_to_advanced_panel(ui: &mut egui::Ui, app: &mut MyApp) 
         
         ui.label(text);
         if ui.button("Cambiar").clicked() {
-            match FileDialog::new().pick_folder() {
-                Some(directory) => {
-                    if MyApp::path_does_not_contain_spaces(&directory) {
-                        app.try_to_update_workspace_directory(directory);
-                    } else {
-                        app.set_status(StatusMessage::Error("La ruta del directorio base no puede contener espacios en blanco".to_string()));
-                    }
-                    
-                },
-                None => {},
+            if let Some(directory) = FileDialog::new().pick_folder() {
+                if MyApp::path_does_not_contain_spaces(&directory) {
+                    app.try_to_update_workspace_directory(directory);
+                } else {
+                    app.set_status(StatusMessage::Error("La ruta del directorio base no puede contener espacios en blanco".to_string()));
+                }
+                
             }
         }
     });

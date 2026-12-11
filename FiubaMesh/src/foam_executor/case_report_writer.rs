@@ -269,7 +269,7 @@ impl CaseReportWriter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
+    use std::{fs, io::Cursor, path::PathBuf};
 
     fn render_to_string(
         snappy: Option<&SnappyReport>,
@@ -395,5 +395,90 @@ mod tests {
         let result = CaseReportWriter::write_to_case_dir(invalid_dir, None, None);
 
         assert!(result.is_err());
+    }
+
+
+    struct TempCaseDir(PathBuf);
+
+    impl TempCaseDir {
+        fn new(name: &str) -> io::Result<Self> {
+            let path = std::env::temp_dir().join(name);
+            fs::create_dir_all(&path)?;
+            Ok(Self(path))
+        }
+    
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+    
+    impl Drop for TempCaseDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn test_integration_read_logs_and_write_report_accepted() -> io::Result<()> {
+        let temp_dir = TempCaseDir::new("accepted")?;
+        let case_dir = temp_dir.path();
+
+        let snappy_log_path = case_dir.join("log.snappyHexMesh");
+        let checkmesh_log_path = case_dir.join("log.checkMesh");
+
+        let snappy_content = r#"
+            Detected 0 illegal faces (concave, zero area or negative cell pyramid volume)
+
+            patch   faces    layers   overall thickness
+                                      [m]       [%]
+            -----   -----    ------   ---       ---
+            wall    12000    3        0.0015    98.5
+            inlet   5000     2.5      0.002     95.0
+
+            Finished meshing without any errors
+            Finished meshing in = 45.2 s.
+        "#;
+
+        let checkmesh_content = r#"
+            Checking geometry...
+                Mesh non-orthogonality Max: 38.5 average: 8.2
+                Max skewness = 0.31 OK.
+                Cell volumes OK.
+            Mesh OK.
+            End
+        "#;
+
+        fs::write(&snappy_log_path, snappy_content)?;
+        fs::write(&checkmesh_log_path, checkmesh_content)?;
+
+        let snappy_report = SnappyReport::get_log_information(&snappy_log_path)?;
+        let checkmesh_report = CheckMeshReport::get_checkmesh_log_information(&checkmesh_log_path)?;
+
+        assert_eq!(snappy_report.get_finished_ok(), Some(true));
+        assert_eq!(checkmesh_report.determine_status(), CheckMeshStatus::Accepted);
+
+        CaseReportWriter::write_to_case_dir(case_dir,Some(&snappy_report),Some(&checkmesh_report))?;
+
+        let report_path = case_dir.join("reporte_malla.txt");
+        assert!(report_path.exists());
+
+        let report_content = fs::read_to_string(&report_path)?;
+
+        assert!(report_content.contains("REPORTE DE DIAGNÓSTICO DE MALLA - FIUBAMESH"));
+        assert!(report_content.contains(&format!("La malla se encuentra en la carpeta: {:?}",case_dir)));
+        
+        assert!(report_content.contains("Finalizó sin errores: Sí"));
+        assert!(report_content.contains("Caras ilegales detectadas: 0"));
+        assert!(report_content.contains("Tiempo total de mallado: 45.2 s"));
+        assert!(report_content.contains("Patch: wall | Caras: 12000 | Capas: 3 | Espesor: 0.0015 m (98.5%)"));
+        assert!(report_content.contains("Patch: inlet | Caras: 5000 | Capas: 2.5 | Espesor: 0.002 m (95%)"));
+        assert!(report_content.contains("El checkmesh pasó todas las pruebas. La malla es aceptada"));
+        assert!(report_content.contains("No-ortogonalidad máxima: 38.5"));
+        assert!(report_content.contains("Skewness máxima: 0.31"));
+        assert!(report_content.contains("Celdas con volumen negativo: 0"));
+        assert!(report_content.contains("Controles fallidos: 0"));
+        assert!(report_content.contains("Se encontraron todos los datos buscados en el checkmesh"));
+
+        Ok(())
     }
 }

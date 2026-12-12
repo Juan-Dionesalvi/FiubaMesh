@@ -44,7 +44,7 @@ impl Default for Parameters {
 
 impl Parameters {
     pub fn to_kernel_manual_params(&self) -> Result<ManualParams, String> {
-        let thickness: f64 = parse("Espesor", &self.thickness_value_str)?;
+        let thickness: f64 = parse("el espesor de capa.", &self.thickness_value_str)?;
         let (initial_thickness, final_thickness) = match self.thickness {
             Thickness::Inicial => (Some(thickness), None),
             Thickness::Final => (None, Some(thickness)),
@@ -53,17 +53,17 @@ impl Parameters {
         Ok(ManualParams {
             initial_layer_thickness: initial_thickness,
             final_layer_thickness: final_thickness,
-            n_layers: parse("Número de capas", &self.n_layers_str)?,
-            expansion_ratio: parse("Expansion ratio", &self.expansion_ratio_str)?,
+            n_layers: parse("el número de capas.", &self.n_layers_str)?,
+            expansion_ratio: parse("el ratio de expansión.", &self.expansion_ratio_str)?,
         })
     }
 
     pub fn to_kernel_semi_automatic_params(&self) -> Result<SemiAutomaticParams, String> {
         Ok(SemiAutomaticParams {
-            initial_layer_thickness: parse("Espesor de primera capa", &self.first_layer_str)?,
-            reynolds_number: parse("Número de Reynolds", &self.reynolds_str)?,
+            initial_layer_thickness: parse("el espesor de la primera capa.", &self.first_layer_str)?,
+            reynolds_number: parse("el número de Reynolds.", &self.reynolds_str)?,
             characteristic_length: parse(
-                "Longitud característica",
+                "la longitud característica.",
                 &self.characteristic_length_str,
             )?,
         })
@@ -73,8 +73,8 @@ impl Parameters {
 fn parse<T: FromStr>(label: &str, text: &str) -> Result<T, String> {
     let text = text.trim();
     if text.is_empty() {
-        return Err(format!("{label}: no puede estar vacío"));
+        return Err(format!("debe especificar {label}"));
     }
     text.parse()
-        .map_err(|_| format!("{label}: \"{text}\" no es un valor válido"))
+        .map_err(|_| format!("{label}: \"{text}\" no es un valor válido."))
 }

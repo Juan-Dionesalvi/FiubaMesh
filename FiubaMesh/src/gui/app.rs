@@ -199,7 +199,7 @@ impl MyApp {
             }
             Err(error) => {
                 self.set_status(StatusMessage::Error(format!(
-                    "No fue posible obtener los parámetros necesarios para generar el caso: {error}"
+                    "No fue posible generar el caso: {error}"
                 )));
             }
         }
@@ -216,7 +216,7 @@ impl MyApp {
             }
             Err(error) => {
                 self.set_status(StatusMessage::Error(format!(
-                    "No fue posible obtener los parámetros necesarios para generar el caso: {error}"
+                    "No fue posible generar el caso: {error}"
                 )));
             }
         }

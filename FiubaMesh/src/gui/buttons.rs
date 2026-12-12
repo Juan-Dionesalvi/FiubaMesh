@@ -34,6 +34,49 @@ pub fn set_heading_buttons_style(ui: &mut Ui) {
     visuals.selection.stroke = active_border;
 }
 
+pub fn is_advanced_settings_button_pressed(ui: &mut Ui, show_advanced: bool) -> bool {
+    let button = egui::Button::new("⚙ Avanzada").selected(show_advanced);
+    
+    ui.add(button)
+    .on_hover_text(
+    "Abrir la configuración avanzada del programa.")
+    .clicked()
+}
+
+pub fn is_debug_button_pressed(ui: &mut Ui, show_debug: bool) -> bool {
+    let button = egui::Button::new("🛠 Debug").selected(show_debug);
+    
+    ui.add(button)
+    .on_hover_text(
+    "Abrir la consola informativa del programa.")
+    .clicked()
+}
+
+
+pub fn is_zoom_button_pressed(ui: &mut Ui) -> Option<f32> {
+    let mut zoom = ui.ctx().zoom_factor();
+    let prev_zoom = zoom;
+    egui::ComboBox::from_id_salt("zoom_selector")
+        .selected_text(format!("🔍 {:.0}%", zoom * 100.0))
+        .width(80.0)
+        .show_ui(ui, |ui| {
+            for percent in [60, 65, 70, 75, 80, 85, 90, 100] {
+                let factor = percent as f32 / 100.0;
+                ui.selectable_value(&mut zoom, factor, format!("{percent}%"));
+            }
+        })
+        .response
+        .on_hover_text(
+            "Modificar el zoom del programa.\nEquivalente a 'ctrl +' o 'ctrl -'");
+
+    if (zoom - prev_zoom).abs() > f32::EPSILON {
+        ui.ctx().set_zoom_factor(zoom);
+        return Some(zoom);
+    }
+
+    None
+}
+
 pub fn is_stl_selector_pressed(ui: &mut Ui, path_stl: &mut String, is_enabled: bool) -> Option<String> {
     let stl_text = RichText::new("Seleccionar STL")
         .size(16.0)
@@ -70,7 +113,10 @@ pub fn is_case_generation_button_pressed(
 
     let generate_button = Button::new("📝  Generar Caso").fill(FILES_COLOR);
 
-    let mut response = ui.add_enabled(disabled_reason.is_none(), generate_button);
+    let mut response = ui.add_enabled(disabled_reason.is_none(), generate_button)
+                        .on_hover_text(
+                        "Generar los directorios 'system' y 'constant' con los archivos necesarios para mallar /
+                        en la carpeta de caso actual.");
 
     if let Some(reason) = disabled_reason {
         response = response.on_disabled_hover_text(reason);
@@ -101,7 +147,9 @@ pub fn is_mesh_button_pressed(ui: &mut Ui, is_processing: bool, is_case_ready: b
 
     let mesh_button = Button::new("▶  Ejecutar Mallado").fill(EXECUTE_COLOR);
 
-    let mut response = ui.add_enabled(disabled_reason.is_none(), mesh_button);
+    let mut response = ui.add_enabled(disabled_reason.is_none(), mesh_button)
+                        .on_hover_text(
+                        "Ejecutar el mallado en función de los archivos presentes en la carpeta de caso actual.");
 
     if let Some(reason) = disabled_reason {
         response = response.on_disabled_hover_text(reason);
@@ -122,7 +170,9 @@ pub fn is_save_as_button_pressed(
 
     let save_as_button = egui::Button::new("📂  Guardar Como").fill(CHANGE_COLOR);
 
-    let mut response = ui.add_enabled(disabled_reason.is_none(), save_as_button);
+    let mut response = ui.add_enabled(disabled_reason.is_none(), save_as_button)
+                        .on_hover_text(
+                        "Mover la carpeta de caso a otro lugar y/o renombrarla");
 
     if let Some(reason) = disabled_reason {
         response = response.on_disabled_hover_text(reason);
@@ -158,7 +208,10 @@ fn get_disabled_reason_for_mesh_and_save_as_button(
 pub fn is_paraview_button_pressed(ui: &mut Ui) -> bool {
     let paraview_button = Button::new("👁  Abrir ParaView").fill(CHANGE_COLOR);
 
-    ui.add(paraview_button).clicked()
+    ui.add(paraview_button)
+        .on_hover_text(
+        "Abrir paraview sobre la malla actual (en caso de haberla)")
+        .clicked()
 }
 
 pub fn is_batch_button_pressed(ui: &mut egui::Ui, is_enabled: bool) -> Option<PathBuf> {
@@ -185,8 +238,7 @@ pub fn is_base_directory_button_pressed(ui: &mut egui::Ui, is_in_base_directory:
     let response = ui
         .add_enabled(!is_in_base_directory, base_directory_button)
         .on_hover_text(
-            "Ir al directorio de trabajo especificado, en el caso por defecto (case_openfoam)",
-        )
+        "Abrir un caso en el directorio de trabajo elegido. El nombre por defecto será 'case_openfoam'.")
         .on_disabled_hover_text("Ya se encuentra en el directorio base.");
 
     response.clicked()

@@ -38,35 +38,6 @@ pub fn add_filtered_field(ui: &mut Ui, text: &mut String, hint: &str, filter: Fi
     changed
 }
 
-fn toggle_button(ui: &mut Ui, selected: &mut bool, label: &str) {
-    let button = egui::Button::new(label).selected(*selected);
-
-    if ui.add(button).clicked() {
-        *selected = !*selected;
-    }
-}
-
-fn zoom_selector(ui: &mut Ui) -> Option<f32> {
-    let mut zoom = ui.ctx().zoom_factor();
-    let prev_zoom = zoom;
-    egui::ComboBox::from_id_salt("zoom_selector")
-        .selected_text(format!("🔍 {:.0}%", zoom * 100.0))
-        .width(80.0)
-        .show_ui(ui, |ui| {
-            for percent in [60, 65, 70, 75, 80, 85, 90, 100] {
-                let factor = percent as f32 / 100.0;
-                ui.selectable_value(&mut zoom, factor, format!("{percent}%"));
-            }
-        });
-
-    if (zoom - prev_zoom).abs() > f32::EPSILON {
-        ui.ctx().set_zoom_factor(zoom);
-        return Some(zoom);
-    }
-
-    None
-}
-
 pub fn heading(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) -> Option<f32> {
     let mut zoom = None;
 
@@ -81,10 +52,16 @@ pub fn heading(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) -> 
                 ui.spacing_mut().button_padding = egui::vec2(10.0, 6.0);
 
                 buttons::set_heading_buttons_style(ui);
-
-                toggle_button(ui, show_advanced, "⚙ Avanzada");
-                toggle_button(ui, show_debug, "🛠 Debug");
-                zoom = zoom_selector(ui);
+                
+                if buttons::is_advanced_settings_button_pressed(ui, *show_advanced) {
+                    *show_advanced = !*show_advanced;
+                }
+                
+                if buttons::is_debug_button_pressed(ui, *show_debug) {
+                    *show_debug = !*show_debug;
+                };
+                
+                zoom = buttons::is_zoom_button_pressed(ui);
             });
         });
     });

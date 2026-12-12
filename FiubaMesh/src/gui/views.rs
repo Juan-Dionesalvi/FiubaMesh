@@ -358,16 +358,20 @@ impl MyApp {
             .num_columns(2)
             .spacing([25.0, 8.0])
             .show(ui, |ui| {
-                if let Some(folder) = is_workspace_selector_pressed(ui, self.configuration.get_workspace_directory())
-                && Self::path_does_not_contain_spaces(&folder) {
-                    if Self::has_write_permissions(&folder) {
-                        self.advanced.has_changes = true;
-                        self.configuration.workspace_directory = Some(folder.clone());
+                if let Some(folder) = is_workspace_selector_pressed(ui, self.configuration.get_workspace_directory()) {
+                    if !Self::path_does_not_contain_spaces(&folder) {
+                        self.set_status(StatusMessage::Error(
+                            "La ruta no puede contener espacios, seleccione otra carpeta".to_string(),
+                        ));
+                    } else if !Self::has_write_permissions(&folder) {
+                        self.set_status(StatusMessage::Error(
+                            "No se puede escribir en la carpeta seleccionada, seleccione otra carpeta".to_string(),
+                        ));
                     } else {
-                        self.set_status(StatusMessage::Error("No se puede escribir en la carpeta seleccionada, seleccione otra carpeta".to_string()));
+                        self.advanced.has_changes = true;
+                        self.configuration.workspace_directory = Some(folder);
                     }
                 }
-                
                 if let Some(folder) = is_openfoam_environment_selector_pressed(ui, self.configuration.get_openfoam_environment()) {
                     self.advanced.has_changes = true;
                     self.set_openfoam_environment(folder);

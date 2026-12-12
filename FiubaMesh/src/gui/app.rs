@@ -5,6 +5,7 @@ use crate::core::kernel::Message;
 use crate::gui::app_configuration::AppConfiguration;
 use crate::gui::gui_listener::GuiListener;
 use eframe::egui;
+use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -241,10 +242,37 @@ impl MyApp {
         });
     }
 
+    pub(super) fn is_cases_directory(configurations_dir: &PathBuf) -> bool {
+        let dir_entry = match fs::read_dir(configurations_dir) {
+            Ok(dir_entry) => dir_entry,
+            Err(_) => {return false;},
+        };
+
+        for entry in dir_entry {
+            match entry {
+                Ok(entry) => {
+                    if Self::case_generated(entry.path().as_path()) {
+                        return true
+                    }
+                },
+                Err(_) => {
+                    continue;
+                }
+            };
+        };
+
+        false
+    }
+
     pub(super) fn start_batch_meshing(&mut self, root: PathBuf) {
-        self.spawn_kernel_task(move |kernel| {
-            let _ = kernel.mesh_queue(&root);
-        });
+        if Self::is_cases_directory(&root) {
+            self.spawn_kernel_task(move |kernel| {
+                let _ = kernel.mesh_queue(&root);
+            });
+        } else {
+            self.set_status(StatusMessage::Error("La carpeta de casos es inválida".to_string()));
+        }
+
     }
 
     pub(super) fn open_paraview(&mut self) {

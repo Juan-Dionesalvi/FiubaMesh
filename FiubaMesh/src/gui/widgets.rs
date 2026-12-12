@@ -1,10 +1,9 @@
-use std::path::PathBuf;
-use egui::Context;
 use crate::gui::buttons;
 use crate::gui::parameters::{ParamMode, Thickness};
 use eframe::egui;
+use egui::Context;
 use egui::{Color32, RichText, TextEdit, Ui};
-
+use std::path::PathBuf;
 
 #[derive(Clone, Copy)]
 pub enum Filter {
@@ -134,8 +133,8 @@ pub fn case_directory_selector(ui: &mut Ui, current_case_directory: PathBuf) -> 
                 .pick_folder();
         }
     });
-    
-    return folder
+
+    folder
 }
 
 pub fn selector_mode(ui: &mut Ui, mode: &mut ParamMode) {
@@ -168,7 +167,7 @@ pub fn selector_thickness(ui: &mut Ui, thicktype: &mut Thickness) {
 
 pub fn is_toast_dismissed(text: String, color: Color32, context: &Context) -> bool {
     let mut clicked = false;
-    
+
     egui::Area::new(egui::Id::unique("toast"))
         .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(15.0, -15.0))
         .order(egui::Order::Foreground)
@@ -182,7 +181,7 @@ pub fn is_toast_dismissed(text: String, color: Color32, context: &Context) -> bo
                     ui.horizontal_top(|ui| {
                         ui.label(egui::RichText::new(&text).color(Color32::WHITE));
                         ui.add_space(6.0);
-                        
+
                         let close =
                             egui::Button::new(egui::RichText::new("✕").color(Color32::WHITE))
                                 .frame(false);
@@ -192,6 +191,6 @@ pub fn is_toast_dismissed(text: String, color: Color32, context: &Context) -> bo
                     });
                 });
         });
-    
+
     clicked
 }

@@ -1,15 +1,15 @@
 use crate::gui::configuration_window::{
-    add_cores_row, add_max_cells_row, add_min_domain_row, add_max_domain_row,
-    add_high_quality_row, add_min_cells_axis_row, add_base_cell_size_row,
-    add_refined_cell_size_row, add_tbl_coverage_row, add_save_advanced_settings_button,
-    is_workspace_selector_pressed, is_openfoam_environment_selector_pressed
+    add_base_cell_size_row, add_cores_row, add_high_quality_row, add_max_cells_row,
+    add_max_domain_row, add_min_cells_axis_row, add_min_domain_row, add_refined_cell_size_row,
+    add_save_advanced_settings_button, add_tbl_coverage_row,
+    is_openfoam_environment_selector_pressed, is_workspace_selector_pressed,
 };
 
-use crate::gui::panels;
 use crate::gui::buttons;
+use crate::gui::panels;
 use eframe::egui::Layout;
 use eframe::egui::{self, Color32};
-use std::fs;
+use std::fs::{self, File};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::path::PathBuf;
@@ -39,7 +39,11 @@ impl MyApp {
         ui.separator();
 
         ui.add_enabled_ui(!is_meshing, |ui| {
-            if let Some(file) =  buttons::is_stl_selector_pressed(ui, &mut self.configuration.get_stl_path(), !is_processing) {
+            if let Some(file) = buttons::is_stl_selector_pressed(
+                ui,
+                &mut self.configuration.get_stl_path(),
+                !is_processing,
+            ) {
                 self.configuration.stl_path = Some(file);
                 self.is_stl_loaded = false;
                 self.check_stl_parsing();
@@ -63,11 +67,20 @@ impl MyApp {
 
         self.status_bar(ui);
     }
-    
+
     fn case_directory_selector(&mut self, ui: &mut egui::Ui) {
-        if let Some(folder) = widgets::case_directory_selector(ui, self.configuration.get_case_directory().clone()) {
+        if let Some(folder) =
+            widgets::case_directory_selector(ui, self.configuration.get_case_directory().clone())
+        {
             if MyApp::path_does_not_contain_spaces(&folder) {
-                self.set_case_directory(folder);
+                if Self::has_write_permissions(&folder) {
+                    self.set_case_directory(folder);
+                } else {
+                    self.set_status(StatusMessage::Error(
+                        "No se puede escribir en la carpeta seleccionada, seleccione otra carpeta"
+                            .to_string(),
+                    ));
+                }
             } else {
                 self.set_status(StatusMessage::Error(
                     "La ruta de la carpeta de caso no puede contener espacios en blanco"
@@ -127,10 +140,18 @@ impl MyApp {
             }
         });
     }
-    
+
     fn has_to_show_confirmation_popup(&mut self) -> bool {
-        if self.configuration.get_case_directory().join("system").is_dir()
-            || self.configuration.get_case_directory().join("constant").is_dir()
+        if self
+            .configuration
+            .get_case_directory()
+            .join("system")
+            .is_dir()
+            || self
+                .configuration
+                .get_case_directory()
+                .join("constant")
+                .is_dir()
         {
             self.show_confirmation_popup = true;
             return true;
@@ -138,7 +159,7 @@ impl MyApp {
 
         false
     }
-    
+
     fn add_second_row_of_buttons(
         &mut self,
         button_layout: Layout,
@@ -148,7 +169,11 @@ impl MyApp {
     ) {
         columns[0].with_layout(button_layout, |ui| {
             if buttons::is_base_directory_button_pressed(ui, self.is_in_base_directory()) {
-                self.set_case_directory(self.configuration.get_workspace_directory().join("case_openfoam"));
+                self.set_case_directory(
+                    self.configuration
+                        .get_workspace_directory()
+                        .join("case_openfoam"),
+                );
             }
         });
 
@@ -174,7 +199,8 @@ impl MyApp {
 
     fn get_case_directory_name(&mut self) -> String {
         match self
-            .configuration.get_case_directory()
+            .configuration
+            .get_case_directory()
             .file_name()
             .and_then(|name| name.to_str())
         {
@@ -198,7 +224,7 @@ impl MyApp {
         }
     }
 
-   fn status_bar(&mut self, ui: &mut egui::Ui) {
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
         match self.kernel.get_state() {
             KernelState::Meshing => {
                 ui.horizontal(|ui| {
@@ -326,7 +352,7 @@ impl MyApp {
 
         self.show_advanced = is_open;
     }
-    
+
     fn advanced_panel(&mut self, ui: &mut egui::Ui) -> Option<Result<(), String>> {
         let grid_width = egui::Grid::new("advanced_grid")
             .num_columns(2)
@@ -334,8 +360,12 @@ impl MyApp {
             .show(ui, |ui| {
                 if let Some(folder) = is_workspace_selector_pressed(ui, self.configuration.get_workspace_directory())
                 && Self::path_does_not_contain_spaces(&folder) {
-                    self.advanced.has_changes = true;
-                    self.configuration.workspace_directory = Some(folder);
+                    if Self::has_write_permissions(&folder) {
+                        self.advanced.has_changes = true;
+                        self.configuration.workspace_directory = Some(folder.clone());
+                    } else {
+                        self.set_status(StatusMessage::Error("No se puede escribir en la carpeta seleccionada, seleccione otra carpeta".to_string()));
+                    }
                 }
                 
                 if let Some(folder) = is_openfoam_environment_selector_pressed(ui, self.configuration.get_openfoam_environment()) {
@@ -365,6 +395,22 @@ impl MyApp {
         self.set_status(StatusMessage::Error(format!(
             "No fue posible guardar los cambios: {error}"
         )))
+    }
+
+    fn has_write_permissions(dir_case: &Path) -> bool {
+        if !dir_case.is_dir() {
+            return false;
+        }
+
+        let temporary_file_path = dir_case.join(format!(".write_test_{}", std::process::id()));
+
+        match File::create(&temporary_file_path) {
+            Ok(_) => {
+                let _ = fs::remove_file(&temporary_file_path);
+                true
+            }
+            Err(_) => false,
+        }
     }
 
     pub fn path_does_not_contain_spaces(case_dir: &Path) -> bool {
@@ -397,18 +443,17 @@ impl MyApp {
                     Ok(_) => {
                         self.configuration.workspace_directory = Some(workspace.clone());
                         self.set_case_directory(workspace.join("case_openfoam"));
-                        
+
                         self.is_in_setup = false
-                    },
-                    Err(error) => {
-                        self.set_status(StatusMessage::Error(
-                        format!("No fue posible crear la carpeta de trabajo: {error}")
-                    ))},
+                    }
+                    Err(error) => self.set_status(StatusMessage::Error(format!(
+                        "No fue posible crear la carpeta de trabajo: {error}"
+                    ))),
                 }
             }
         });
     }
-    
+
     fn add_initial_description(ui: &mut egui::Ui) {
         ui.add_space(60.0);
         ui.heading("Bienvenido a FiubaMesh");
@@ -416,14 +461,18 @@ impl MyApp {
         ui.label("Antes de comenzar, elija una carpeta donde se guardarán los casos de OpenFOAM.");
         ui.label("Podrás cambiar esta ubicación más adelante desde Configuración avanzada.");
     }
-    
+
     fn add_path_selection(&mut self, ui: &mut egui::Ui) -> Option<PathBuf> {
         let workspace = match dirs::document_dir().or_else(dirs::home_dir) {
             Some(path) => path,
             None => ".".into(),
         };
 
-        let mut path_string = self.configuration.get_workspace_directory().display().to_string();
+        let mut path_string = self
+            .configuration
+            .get_workspace_directory()
+            .display()
+            .to_string();
 
         let (path_button_width, text_width, spacing) =
             Self::get_path_dimensions(ui, path_string.clone());
@@ -452,10 +501,10 @@ impl MyApp {
                 }
             }
         });
-        
+
         folder
     }
-    
+
     fn get_path_dimensions(ui: &mut egui::Ui, path_string: String) -> (f32, f32, f32) {
         let font_id = egui::TextStyle::Body.resolve(ui.style());
 
@@ -473,13 +522,12 @@ impl MyApp {
 
         (path_button_width, text_width, spacing)
     }
-    
+
     fn add_padding(ui: &mut egui::Ui, text_width: f32, spacing: f32, path_button_width: f32) {
         let total_width = text_width + spacing + path_button_width;
         let left_padding = ((ui.available_width() - total_width) / 2.0).max(0.0);
         ui.add_space(left_padding);
     }
-
 
     fn is_meshing(&self) -> bool {
         matches!(self.kernel.get_state(), KernelState::Meshing)
@@ -518,7 +566,7 @@ impl MyApp {
             self.set_status(StatusMessage::None);
         }
     }
-    
+
     fn get_text_and_color_of_toast(&mut self) -> (std::string::String, Color32) {
         match &self.status {
             StatusMessage::Info(t) => (t.clone(), TOAST_INFO),
@@ -526,6 +574,5 @@ impl MyApp {
             StatusMessage::Error(t) => (t.clone(), TOAST_ERROR),
             StatusMessage::None => ("".to_string(), TOAST_ERROR),
         }
-        
     }
 }

@@ -87,10 +87,39 @@ impl MyApp {
         }
     }
 
+    // Returns true if the system_dir contains the openFoam dicts
+    fn is_valid_system_dir(system_dir: &Path) -> bool {
+        let required_system_dicts = [
+            "blockMeshDict",
+            "controlDict",
+            "snappyHexMeshDict",
+            "surfaceFeaturesDict",
+            "meshQualityDict"
+        ];
+
+        for dict_name in required_system_dicts {
+            let dict_path = system_dir.join(dict_name);
+            if !dict_path.is_file() {
+                return false;
+            }
+        }
+        true
+    }
+    
     // Returns true if a case was already generated in case_directory
     pub(super) fn case_generated(case_directory: &Path) -> bool {
-        Path::new(case_directory).join("system").exists()
-            && Path::new(case_directory).join("constant").exists()
+        let system_dir = case_directory.join("system");
+        let constant_dir = case_directory.join("constant");
+
+        if !system_dir.is_dir() || !constant_dir.is_dir() {
+            return false;
+        }
+
+        if !Self::is_valid_system_dir(&system_dir) {
+            return false
+        }
+
+        constant_dir.join("triSurface").is_dir()
     }
 
     fn process_error(&mut self, error: GenericError) {

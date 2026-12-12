@@ -358,13 +358,19 @@ impl Kernel {
                 .map_err(|e| GenericError::IOError(e.to_string()))?;
         }
 
-        self.execute_openfoam_command(
+        if let Err(e) = self.execute_openfoam_command(
             "checkMesh",
             dir_case,
             openfoam_environment,
             "checkMesh.log",
             "meshQualityDict",
-        )?;
+        ) {
+            let check_mesh_log_path = dir_case.join("logs").join("checkMesh.log");
+            if check_mesh_log_path.exists() {
+                let _ = self.write_case_report(dir_case);
+            }
+            return Err(e);
+        }
 
         Ok(())
     }

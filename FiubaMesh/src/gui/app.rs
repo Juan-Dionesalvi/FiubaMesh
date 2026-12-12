@@ -22,32 +22,17 @@ pub enum StatusMessage {
     Error(String),
 }
 
-impl StatusMessage {
-    pub fn text(&self) -> &str {
-        match self {
-            StatusMessage::None => "",
-            StatusMessage::Info(t) | StatusMessage::Success(t) | StatusMessage::Error(t) => t,
-        }
-    }
-}
-
 // Data of the whole window. The views in vistas.rs read it and the methods below change it
 pub struct MyApp {
     pub(super) kernel: Arc<Kernel>,
 
     pub(super) configuration: AppConfiguration,
-    pub(super) current_case_directory: PathBuf,
-    pub(super) is_case_ready: bool,
-    pub(super) recommended_path: PathBuf,
 
-    pub(super) path_stl: String,
     pub(super) parameters: Parameters,
 
-    pub(super) state: KernelState,
     pub(super) status: StatusMessage,
     pub(super) status_at: Instant,
 
-    // Channel used by the threads to send messages to the GUI
     receiver: mpsc::Receiver<Message>,
 
     pub(super) show_debug: bool,
@@ -59,8 +44,7 @@ pub struct MyApp {
     pub(super) show_confirmation_popup: bool,
 
     pub(super) is_in_setup: bool,
-
-    pub(super) stl_loaded: bool,
+    pub(super) is_stl_loaded: bool,
 }
 
 // Reads every pending message from the threads and updates the state of the app (once per frame)
@@ -68,9 +52,7 @@ impl MyApp {
     pub fn new() -> Self {
         let configuration = AppConfiguration::load_configuration();
 
-        let current_case_directory = configuration.get_current_case_directory();
-
-        let is_case_ready = Self::case_generated(&current_case_directory);
+        let current_case_directory = configuration.get_case_directory();
 
         let mut is_in_setup = true;
 
@@ -90,14 +72,9 @@ impl MyApp {
         Self {
             kernel,
             configuration: configuration.clone(),
-            current_case_directory: current_case_directory.clone(),
-            is_case_ready,
-            recommended_path: Self::get_recommended_path(),
-            state: KernelState::Waiting,
             status: StatusMessage::None,
             status_at: Instant::now(),
             receiver,
-            path_stl: configuration.get_path_stl(),
             parameters: configuration.get_parameters(),
             show_debug: false,
             history: Vec::new(),
@@ -105,7 +82,7 @@ impl MyApp {
             advanced: configuration.get_advanced_settings(),
             show_confirmation_popup: false,
             is_in_setup,
-            stl_loaded: false,
+            is_stl_loaded: false,
         }
     }
 
@@ -113,28 +90,6 @@ impl MyApp {
     pub(super) fn case_generated(case_directory: &Path) -> bool {
         Path::new(case_directory).join("system").exists()
             && Path::new(case_directory).join("constant").exists()
-    }
-
-    fn get_recommended_path() -> PathBuf {
-        let recommended_path = match dirs::document_dir().or_else(dirs::home_dir) {
-            Some(path) => path,
-            None => ".".into(),
-        };
-
-        recommended_path.join("FiubaMesh")
-    }
-
-    fn process_change_of_state(&mut self, kernel_state: KernelState) {
-        self.state = kernel_state;
-
-        match kernel_state {
-            KernelState::GeneratingCase => {
-                self.try_to_update_configuration();
-            }
-            KernelState::LoadingStl => {}
-            KernelState::Meshing => {}
-            _ => {}
-        }
     }
 
     fn process_error(&mut self, error: GenericError) {
@@ -166,8 +121,8 @@ impl MyApp {
             Message::Command(command) => {
                 self.history.push(format!("$ {}", command));
             }
-            Message::StateUpdated(kernel_state) => {
-                self.process_change_of_state(kernel_state);
+            Message::StateUpdated(_kernel_state) => {
+                // CHAU CHAU
             }
             Message::Error(error) => {
                 self.process_error(error);
@@ -183,7 +138,7 @@ impl MyApp {
                     self.history.push(line);
                 }
 
-                self.stl_loaded = true;
+                self.is_stl_loaded = true;
             }
             Message::MeshingSuccess => {
                 self.set_status(StatusMessage::Success(
@@ -280,27 +235,6 @@ impl MyApp {
         }
     }
 
-    pub fn try_to_update_configuration(&mut self) {
-        let previous_parameters = self
-            .configuration
-            .parameters
-            .replace(self.parameters.clone());
-        let previous_path_stl = self.configuration.path_stl.replace(self.path_stl.clone());
-        let previous_case_directory = self
-            .configuration
-            .current_case_directory
-            .replace(self.current_case_directory.clone());
-
-        if let Err(error) = self.configuration.save_configuration() {
-            self.configuration.parameters = previous_parameters;
-            self.configuration.path_stl = previous_path_stl;
-            self.configuration.current_case_directory = previous_case_directory;
-            self.set_status(StatusMessage::Error(format!(
-                "No fue posible almacenar la configuración del programa: {error}"
-            )));
-        }
-    }
-
     pub(super) fn start_meshing_in_current_case_directory(&mut self) {
         self.spawn_kernel_task(move |kernel| {
             let _ = kernel.mesh_case_openfoam();
@@ -330,81 +264,36 @@ impl MyApp {
         self.status = status;
         self.status_at = Instant::now();
     }
+    
+    pub(super) fn set_case_directory(&mut self, new_directory: PathBuf) {
+        self.configuration.case_directory = Some(new_directory.clone());
+        self.kernel.set_case_directory(new_directory);
+    }
+
+    pub(super) fn set_openfoam_environment(&mut self, new_directory: PathBuf) {
+        self.configuration.openfoam_environment = Some(new_directory.clone());
+        self.kernel.set_openfoam_environment(new_directory);
+    }
 
     pub fn check_stl_parsing(&mut self) {
-        if self.path_stl.is_empty() {
+        if self.configuration.get_stl_path().is_empty() {
             return;
         }
 
-        let path = PathBuf::from(self.path_stl.clone());
+        let path = PathBuf::from(self.configuration.get_stl_path().clone());
         self.spawn_kernel_task(move |kernel| {
             let _ = kernel.load_stl_file(path);
         });
-    }
-
-    pub fn try_to_update_current_case_directory(&mut self, new_directory: PathBuf) {
-        let previous_value = self
-            .configuration
-            .current_case_directory
-            .replace(new_directory.clone());
-
-        if let Err(error) = self.configuration.save_configuration() {
-            self.configuration.current_case_directory = previous_value;
-            self.set_status(StatusMessage::Error(format!(
-                "No fue posible actualizar la carpeta de caso: {}",
-                error
-            )));
-        }
-
-        self.current_case_directory = new_directory.clone();
-        self.kernel.set_case_directory(new_directory);
-        self.set_status(StatusMessage::Success(
-            "Carpeta de caso actualizada correctamente.".to_string(),
-        ));
-    }
-
-    pub fn try_to_update_openfoam_environment(&mut self, new_directory: PathBuf) {
-        let previous_value = self
-            .configuration
-            .openfoam_environment
-            .replace(new_directory.clone());
-
-        if let Err(error) = self.configuration.save_configuration() {
-            self.configuration.openfoam_environment = previous_value;
-            self.set_status(StatusMessage::Error(format!(
-                "No fue posible actualizar el entorno de OpenFOAM: {error}"
-            )));
-        }
-
-        self.kernel.set_openfoam_environment(new_directory);
-
-        self.set_status(StatusMessage::Success(
-            "Entorno de OpenFOAM actualizado correctamente.".to_string(),
-        ));
-    }
-
-    pub fn try_to_update_workspace_directory(&mut self, new_directory: PathBuf) {
-        let previous_value = self
-            .configuration
-            .workspace_directory
-            .replace(new_directory);
-
-        if let Err(error) = self.configuration.save_configuration() {
-            self.configuration.workspace_directory = previous_value;
-            self.set_status(StatusMessage::Error(format!(
-                "No fue posible actualizar la carpeta de trabajo: {error}"
-            )));
-        }
-
-        self.set_status(StatusMessage::Success(
-            "Carpeta de trabajo actualizada correctamente.".to_string(),
-        ));
     }
 }
 
 // Runs every frame: reads messages, paints the background, shows the screen of the current stage and the floating windows
 impl eframe::App for MyApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if let Some(zoom) = self.configuration.has_stored_zoom() {
+            ui.ctx().set_zoom_factor(zoom);
+        }
+        
         while let Ok(message) = self.receiver.try_recv() {
             self.process_messages(message);
         }
@@ -412,8 +301,9 @@ impl eframe::App for MyApp {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
 
-        let bg_image = egui::Image::new(egui::include_image!("../../assets/BackgroundGui.jpeg"));
-
+        let bg_image = egui::Image::new(egui::include_image!("../../assets/BackgroundGui.jpeg"))
+            .tint(egui::Color32::from_gray(200));
+            
         if let Some(original_size) = bg_image.load_and_calc_size(ui, rect.size()) {
             let aspect_ratio = original_size.x / original_size.y;
             let target_height = rect.height();
@@ -458,8 +348,9 @@ impl eframe::App for MyApp {
         }
 
         self.toast(ui.ctx());
+        
         if matches!(
-            self.state,
+            self.kernel.get_state(),
             KernelState::LoadingStl | KernelState::GeneratingCase | KernelState::Meshing
         ) {
             ui.ctx().request_repaint();
@@ -467,8 +358,11 @@ impl eframe::App for MyApp {
     }
 
     fn on_exit(&mut self) {
-        if self.state == KernelState::Meshing {
+        if self.kernel.get_state() == KernelState::Meshing {
             self.kernel.stop();
         }
+        
+        self.configuration.parameters = Some(self.parameters.clone());
+        let _ = self.configuration.save_configuration();
     }
 }

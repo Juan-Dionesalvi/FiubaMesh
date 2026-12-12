@@ -10,10 +10,13 @@ pub struct AppConfiguration {
     pub workspace_directory: Option<PathBuf>,
     pub advanced_settings: Option<AdvancedSettings>,
     pub parameters: Option<Parameters>,
-    pub path_stl: Option<String>,
-    pub current_case_directory: Option<PathBuf>,
+    pub stl_path: Option<String>,
+    pub case_directory: Option<PathBuf>,
     pub openfoam_environment: Option<PathBuf>,
     pub zoom: Option<f32>,
+    
+    #[serde(skip)]
+    has_stored_zoom: bool,
 }
 
 impl AppConfiguration {
@@ -33,8 +36,11 @@ impl AppConfiguration {
             return Self::default();
         };
 
-        match toml::from_str(&content) {
-            Ok(configuration) => configuration,
+        match toml::from_str::<Self>(&content) {
+            Ok(mut configuration) => {
+                configuration.has_stored_zoom = configuration.zoom.is_some();
+                configuration
+            },
             Err(_) => Self::default(),
         }
     }
@@ -58,7 +64,21 @@ impl AppConfiguration {
     pub fn get_workspace_directory(&self) -> PathBuf {
         match &self.workspace_directory {
             Some(directory) => directory.to_path_buf(),
-            None => ".".into(),
+            None => {
+                let recommended_path = match dirs::document_dir().or_else(dirs::home_dir) {
+                    Some(path) => path,
+                    None => ".".into(),
+                };
+
+                recommended_path.join("FiubaMesh")
+            }
+        }
+    }
+    
+    pub fn get_case_directory(&self) -> PathBuf {
+        match &self.case_directory {
+            Some(path) => path.clone(),
+            None => self.get_workspace_directory().join("case_openfoam"),
         }
     }
 
@@ -76,17 +96,10 @@ impl AppConfiguration {
         }
     }
 
-    pub fn get_path_stl(&self) -> String {
-        match &self.path_stl {
+    pub fn get_stl_path(&self) -> String {
+        match &self.stl_path {
             Some(path) => path.clone(),
             None => String::new(),
-        }
-    }
-
-    pub fn get_current_case_directory(&self) -> PathBuf {
-        match &self.current_case_directory {
-            Some(path) => path.clone(),
-            None => self.get_workspace_directory().join("/case_openfoam"),
         }
     }
 
@@ -96,11 +109,13 @@ impl AppConfiguration {
             None => "/opt/openfoam14/etc/bashrc".into(),
         }
     }
-
-    pub fn get_zoom(&self) -> f32 {
-        match self.zoom {
-            Some(result) => result,
-            None => 0.7,
+    
+    pub fn has_stored_zoom(&mut self) -> Option<f32> {
+        if self.has_stored_zoom {
+            self.has_stored_zoom = false;
+            return self.zoom;
         }
+        
+        None
     }
 }

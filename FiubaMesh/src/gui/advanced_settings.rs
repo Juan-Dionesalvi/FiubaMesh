@@ -180,7 +180,7 @@ fn parse_corner(values: &[String; 3]) -> Result<[f64; 3], String> {
             .parse::<f64>()
             .ok()
             .filter(|v| v.is_finite())
-            .ok_or("Completá las seis coordenadas del dominio (o dejalas todas vacías)")?;
+            .ok_or("Se deben completar todas las coordenadas del dominio (o dejar vacías).")?;
     }
     Ok(corner)
 }

@@ -1,42 +1,46 @@
-use egui::Color32;
-use egui::{Button, RichText, Ui};
+use egui::{Button, RichText, Ui, Color32};
 use rfd::FileDialog;
 use std::path::PathBuf;
 
 const EXECUTE_COLOR: Color32 = egui::Color32::from_rgb(10, 120, 90);
-const FILES_COLOR: Color32 = egui::Color32::from_rgb(10, 70, 170);
+pub const FILES_COLOR: Color32 = egui::Color32::from_rgb(10, 70, 170);
 const CHANGE_COLOR: Color32 = egui::Color32::from_rgb(60, 60, 60);
 
 pub fn set_heading_buttons_style(ui: &mut Ui) {
-    let subtle_border = egui::Stroke::new(0.7, Color32::GRAY);
+    let subtle_border = egui::Stroke::new(1.0, Color32::GRAY);
     let active_border = egui::Stroke::new(1.0, Color32::WHITE);
     let visuals = ui.visuals_mut();
 
     visuals.widgets.inactive.weak_bg_fill = Color32::BLACK;
     visuals.widgets.inactive.bg_fill = Color32::BLACK;
     visuals.widgets.inactive.bg_stroke = subtle_border;
+    visuals.widgets.inactive.expansion = 0.0;
 
     visuals.widgets.hovered.weak_bg_fill = Color32::from_gray(45);
     visuals.widgets.hovered.bg_fill = Color32::from_gray(45);
     visuals.widgets.hovered.bg_stroke = active_border;
+    visuals.widgets.hovered.expansion = 0.0;
 
     visuals.widgets.active.bg_stroke = active_border;
+    visuals.widgets.active.expansion = 0.0;
 
     visuals.widgets.open.weak_bg_fill = FILES_COLOR;
     visuals.widgets.open.bg_fill = FILES_COLOR;
     visuals.widgets.open.bg_stroke = active_border;
     visuals.widgets.open.fg_stroke = active_border;
+    visuals.widgets.open.expansion = 0.0;
 
     visuals.selection.bg_fill = FILES_COLOR;
     visuals.selection.stroke = active_border;
 }
 
-pub fn is_stl_selector_pressed(ui: &mut Ui, path_stl: &mut String, is_enabled: bool) -> bool {
-    let mut changed = false;
+pub fn is_stl_selector_pressed(ui: &mut Ui, path_stl: &mut String, is_enabled: bool) -> Option<String> {
     let stl_text = RichText::new("Seleccionar STL")
         .size(16.0)
         .color(Color32::WHITE)
         .strong();
+        
+    let mut stl_file = None;
 
     ui.horizontal(|ui| {
         let stl_button = Button::new(stl_text).fill(FILES_COLOR);
@@ -44,8 +48,7 @@ pub fn is_stl_selector_pressed(ui: &mut Ui, path_stl: &mut String, is_enabled: b
         if ui.add_enabled(is_enabled, stl_button).clicked()
             && let Some(ruta) = FileDialog::new().add_filter("STL", &["stl"]).pick_file()
         {
-            *path_stl = ruta.display().to_string();
-            changed = true;
+            stl_file = Some(ruta.display().to_string());
         }
 
         ui.label(if path_stl.is_empty() {
@@ -54,7 +57,8 @@ pub fn is_stl_selector_pressed(ui: &mut Ui, path_stl: &mut String, is_enabled: b
             path_stl.as_str()
         });
     });
-    changed
+    
+    stl_file
 }
 
 pub fn is_case_generation_button_pressed(

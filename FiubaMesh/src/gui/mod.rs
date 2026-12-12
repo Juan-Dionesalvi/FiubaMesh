@@ -1,10 +1,10 @@
 mod advanced_settings;
 pub mod app;
 mod app_configuration;
+mod buttons;
+mod configuration_window;
 mod gui_listener;
+mod panels;
 mod parameters;
 mod views;
 mod widgets;
-mod panels;
-mod buttons;
-mod configuration_window;

@@ -1,4 +1,4 @@
-use egui::{Button, RichText, Ui, Color32};
+use egui::{Button, Color32, RichText, Ui};
 use rfd::FileDialog;
 use std::path::PathBuf;
 
@@ -38,21 +38,19 @@ pub fn set_heading_buttons_style(ui: &mut Ui) {
 // Shows the advanced settings button and returns true if pressed.
 pub fn is_advanced_settings_button_pressed(ui: &mut Ui, show_advanced: bool) -> bool {
     let button = egui::Button::new("⚙ Avanzada").selected(show_advanced);
-    
+
     ui.add(button)
-    .on_hover_text(
-    "Abrir la configuración avanzada del programa.")
-    .clicked()
+        .on_hover_text("Abrir la configuración avanzada del programa.")
+        .clicked()
 }
 
 // Shows the diagnosis button and returns true if pressed.
-pub fn is_debug_button_pressed(ui: &mut Ui, show_debug: bool) -> bool {
-    let button = egui::Button::new("🛠 Diagnóstico").selected(show_debug);
-    
+pub fn is_diagnosis_button_pressed(ui: &mut Ui, show_diagnosis: bool) -> bool {
+    let button = egui::Button::new("🛠 Diagnóstico").selected(show_diagnosis);
+
     ui.add(button)
-    .on_hover_text(
-    "Abrir la consola informativa del programa.")
-    .clicked()
+        .on_hover_text("Abrir la consola informativa del programa.")
+        .clicked()
 }
 
 // Shows the zoom button and returns the selected zoom if pressed.
@@ -69,8 +67,7 @@ pub fn get_selected_number_from_zoom_button(ui: &mut Ui) -> Option<f32> {
             }
         })
         .response
-        .on_hover_text(
-            "Modificar el zoom del programa.\nEquivalente a 'ctrl +' o 'ctrl -'");
+        .on_hover_text("Modificar el zoom del programa.\nEquivalente a 'ctrl +' o 'ctrl -'");
 
     if (zoom - prev_zoom).abs() > f32::EPSILON {
         ui.ctx().set_zoom_factor(zoom);
@@ -81,12 +78,16 @@ pub fn get_selected_number_from_zoom_button(ui: &mut Ui) -> Option<f32> {
 }
 
 // Shows the button to select an STL path and returns the path if any is chosen.
-pub fn get_selected_path_from_stl_button(ui: &mut Ui, path_stl: &mut String, is_enabled: bool) -> Option<String> {
+pub fn get_selected_path_from_stl_button(
+    ui: &mut Ui,
+    path_stl: &mut String,
+    is_enabled: bool,
+) -> Option<String> {
     let stl_text = RichText::new("Seleccionar STL")
         .size(16.0)
         .color(Color32::WHITE)
         .strong();
-        
+
     let mut stl_file = None;
 
     ui.horizontal(|ui| {
@@ -104,7 +105,7 @@ pub fn get_selected_path_from_stl_button(ui: &mut Ui, path_stl: &mut String, is_
             path_stl.as_str()
         });
     });
-    
+
     stl_file
 }
 
@@ -118,10 +119,12 @@ pub fn is_case_generation_button_pressed(
 
     let generate_button = Button::new("📝  Generar Caso").fill(FILES_COLOR);
 
-    let mut response = ui.add_enabled(disabled_reason.is_none(), generate_button)
-                        .on_hover_text(
-                        "Generar los directorios 'system' y 'constant' con los archivos necesarios para mallar /
-                        en la carpeta de caso actual.");
+    let mut response = ui
+        .add_enabled(disabled_reason.is_none(), generate_button)
+        .on_hover_text(
+        "Generar los directorios 'system' y 'constant' con los archivos necesarios para mallar /
+                        en la carpeta de caso actual.",
+    );
 
     if let Some(reason) = disabled_reason {
         response = response.on_disabled_hover_text(reason);
@@ -178,9 +181,9 @@ pub fn get_selected_path_from_save_as_button(
 
     let save_as_button = egui::Button::new("📂  Guardar Como").fill(CHANGE_COLOR);
 
-    let mut response = ui.add_enabled(disabled_reason.is_none(), save_as_button)
-                        .on_hover_text(
-                        "Mover la carpeta de caso a otro lugar y/o renombrarla");
+    let mut response = ui
+        .add_enabled(disabled_reason.is_none(), save_as_button)
+        .on_hover_text("Mover la carpeta de caso a otro lugar y/o renombrarla");
 
     if let Some(reason) = disabled_reason {
         response = response.on_disabled_hover_text(reason);
@@ -219,8 +222,7 @@ pub fn is_paraview_button_pressed(ui: &mut Ui) -> bool {
     let paraview_button = Button::new("👁  Abrir ParaView").fill(CHANGE_COLOR);
 
     ui.add(paraview_button)
-        .on_hover_text(
-        "Abrir paraview sobre la malla actual (en caso de haberla)")
+        .on_hover_text("Abrir paraview sobre la malla actual (en caso de haberla)")
         .clicked()
 }
 

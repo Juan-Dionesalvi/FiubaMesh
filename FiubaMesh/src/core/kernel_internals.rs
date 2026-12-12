@@ -284,9 +284,6 @@ impl Kernel {
         runner::verify_openfoam_environment(openfoam_environment)
             .map_err(|e| GenericError::InvalidOpenFoamEnviroment(e.to_string()))?;
 
-        fs::create_dir_all(dir_case.join("logs"))
-            .map_err(|e| GenericError::IOError(e.to_string()))?;
-
         runner::clean_polymesh(dir_case).map_err(|e| GenericError::IOError(e.to_string()))?;
 
         runner::clean_processors_directories(dir_case)

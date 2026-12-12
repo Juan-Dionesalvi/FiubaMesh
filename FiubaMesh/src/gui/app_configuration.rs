@@ -14,13 +14,12 @@ pub struct AppConfiguration {
     pub case_directory: Option<PathBuf>,
     pub openfoam_environment: Option<PathBuf>,
     pub zoom: Option<f32>,
-    
+
     #[serde(skip)]
     has_stored_zoom: bool,
 }
 
 impl AppConfiguration {
-    
     // Returns the path in wich to store the persistence file
     fn get_configuration_path() -> Result<PathBuf, String> {
         let project_path = ProjectDirs::from("", "", "FiubaMesh")
@@ -43,13 +42,13 @@ impl AppConfiguration {
         match toml::from_str::<Self>(&content) {
             Ok(mut configuration) => {
                 configuration.has_stored_zoom = configuration.zoom.is_some();
-                
+
                 if let Some(settings) = &mut configuration.advanced_settings {
                     settings.restore_after_load();
                 }
-                
+
                 configuration
-            },
+            }
             Err(_) => Self::default(),
         }
     }
@@ -86,7 +85,7 @@ impl AppConfiguration {
             }
         }
     }
-    
+
     // Returns the current case directory.
     // By default, it is the workspace directory followed by 'case_openfoam'
     pub fn get_case_directory(&self) -> PathBuf {
@@ -95,7 +94,7 @@ impl AppConfiguration {
             None => self.get_workspace_directory().join("case_openfoam"),
         }
     }
-    
+
     // Returns the stored advanced settings (if found).
     pub fn get_advanced_settings(&self) -> AdvancedSettings {
         match &self.advanced_settings {
@@ -120,7 +119,7 @@ impl AppConfiguration {
             None => String::new(),
         }
     }
-    
+
     // Returns the stored OpenFOAM environment.
     // Returns '/opt/openfoam14/etc/bashrc' if no path is found.
     pub fn get_openfoam_environment(&self) -> PathBuf {
@@ -129,14 +128,14 @@ impl AppConfiguration {
             None => "/opt/openfoam14/etc/bashrc".into(),
         }
     }
-    
+
     // If there is a stored zoom, it returns it just once.
     pub fn has_stored_zoom(&mut self) -> Option<f32> {
         if self.has_stored_zoom {
             self.has_stored_zoom = false;
             return self.zoom;
         }
-        
+
         None
     }
 }

@@ -1,8 +1,7 @@
-
+use crate::gui::parameters::ParamMode;
+use crate::gui::parameters::Parameters;
 use crate::gui::widgets;
 use crate::gui::widgets::Filter;
-use crate::gui::parameters::Parameters;
-use crate::gui::parameters::ParamMode;
 use egui::{RichText, Ui};
 
 // Shows either the manual or semi-automatic parameters panel based on the current mode.

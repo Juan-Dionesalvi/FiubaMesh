@@ -322,7 +322,7 @@ impl Kernel {
     pub fn set_openfoam_environment(&self, new_directory: PathBuf) {
         *lock(&self.openfoam_environment) = new_directory;
     }
-    
+
     pub fn get_state(&self) -> KernelState {
         *lock(&self.state)
     }

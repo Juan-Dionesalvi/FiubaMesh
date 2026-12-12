@@ -1,12 +1,11 @@
-
-use std::path::PathBuf;
+use crate::gui::advanced_settings::{AdvancedForm, AdvancedSettings};
 use crate::gui::buttons::FILES_COLOR;
 use crate::gui::widgets::Filter;
 use crate::gui::widgets::add_filtered_field;
 use crate::gui::widgets::add_label_with_text;
-use crate::gui::advanced_settings::{AdvancedForm, AdvancedSettings};
+use egui::{Color32, RichText, Ui};
 use rfd::FileDialog;
-use egui::{RichText, Ui, Color32};
+use std::path::PathBuf;
 
 // Shows the current workspace and returns the new path if one is choosen.
 pub fn get_selected_workspace(ui: &mut egui::Ui, workspace: PathBuf) -> Option<PathBuf> {
@@ -23,7 +22,7 @@ pub fn get_selected_workspace(ui: &mut egui::Ui, workspace: PathBuf) -> Option<P
 
         ui.label(text);
         if ui.button("Cambiar").clicked() {
-            folder =  rfd::FileDialog::new()
+            folder = rfd::FileDialog::new()
                 .set_title("Especificar Carpeta de Trabajo")
                 .set_directory(&workspace)
                 .pick_folder();
@@ -35,15 +34,18 @@ pub fn get_selected_workspace(ui: &mut egui::Ui, workspace: PathBuf) -> Option<P
 }
 
 // Shows the current OpenFOAM environment and returns the new path if one is choosen.
-pub fn get_selected_openfoam_environment(ui: &mut egui::Ui, openfoam_environment: PathBuf) -> Option<PathBuf> {
+pub fn get_selected_openfoam_environment(
+    ui: &mut egui::Ui,
+    openfoam_environment: PathBuf,
+) -> Option<PathBuf> {
     add_label_with_text(
         ui,
         "Entorno de OpenFOAM:",
         Some("Carpeta donde se encuentra instalado OpenFOAM V14."),
     );
-    
+
     let mut file = None;
-    
+
     ui.horizontal(|ui| {
         let text = openfoam_environment.display().to_string();
 
@@ -55,7 +57,7 @@ pub fn get_selected_openfoam_environment(ui: &mut egui::Ui, openfoam_environment
         }
     });
     ui.end_row();
-    
+
     file
 }
 
@@ -175,7 +177,6 @@ pub fn add_high_quality_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool 
             .changed()
     })
 }
-
 
 // Adds the minimum cells at any bbox axis specifier and returns true if changed.
 pub fn add_min_cells_axis_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {

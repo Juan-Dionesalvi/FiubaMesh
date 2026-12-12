@@ -36,7 +36,7 @@ pub struct MyApp {
 
     receiver: mpsc::Receiver<Message>,
 
-    pub(super) show_debug: bool,
+    pub(super) show_diagnosis: bool,
     pub(super) history: Vec<String>,
 
     pub(super) show_advanced: bool,
@@ -48,9 +48,7 @@ pub struct MyApp {
     pub(super) is_stl_loaded: bool,
 }
 
-
 impl MyApp {
-    
     // Loads the configuration from the persistence file.
     // If there is no configuration stored, starts with the setup view.
     // Initializes all the attributes needed (kernel, channel, etc.)
@@ -81,7 +79,7 @@ impl MyApp {
             status_at: Instant::now(),
             receiver,
             parameters: configuration.get_parameters(),
-            show_debug: false,
+            show_diagnosis: false,
             history: Vec::new(),
             show_advanced: false,
             advanced: configuration.get_advanced_settings(),
@@ -98,7 +96,7 @@ impl MyApp {
             "controlDict",
             "snappyHexMeshDict",
             "surfaceFeaturesDict",
-            "meshQualityDict"
+            "meshQualityDict",
         ];
 
         for dict_name in required_system_dicts {
@@ -109,7 +107,7 @@ impl MyApp {
         }
         true
     }
-    
+
     // Returns true if a case was already generated in case_directory
     pub(super) fn case_generated(case_directory: &Path) -> bool {
         let system_dir = case_directory.join("system");
@@ -120,12 +118,12 @@ impl MyApp {
         }
 
         if !Self::is_valid_system_dir(&system_dir) {
-            return false
+            return false;
         }
 
         constant_dir.join("triSurface").is_dir()
     }
-    
+
     // Sets the app status based on the error received, reproducing it´s error message.
     fn process_error(&mut self, error: GenericError) {
         match error {
@@ -133,29 +131,37 @@ impl MyApp {
                 self.set_status(StatusMessage::Error(format!("Error del sistema: {text}")));
             }
             GenericError::InvalidConfiguration(text) => {
-                self.set_status(StatusMessage::Error(format!("Configuración inválida: {text}")));
+                self.set_status(StatusMessage::Error(format!(
+                    "Configuración inválida: {text}"
+                )));
             }
             GenericError::IOError(text) => {
-                self.set_status(StatusMessage::Error(format!("Error de lectura/escritura: {text}")));
+                self.set_status(StatusMessage::Error(format!(
+                    "Error de lectura/escritura: {text}"
+                )));
             }
             GenericError::InvalidOpenFoamEnviroment(text) => {
-                self.set_status(StatusMessage::Error(format!("Entorno de OpenFOAM inválido: {text}")));
+                self.set_status(StatusMessage::Error(format!(
+                    "Entorno de OpenFOAM inválido: {text}"
+                )));
             }
             GenericError::CommandFailure(text) => {
                 self.set_status(StatusMessage::Error(format!("Comando fallido: {text}")));
             }
             GenericError::InvalidStl(text) => {
                 self.set_status(StatusMessage::Error(format!("STL inválido: {text}")));
-            },
+            }
             GenericError::Busy => {
-                self.set_status(StatusMessage::Error(format!("El programa se encuentra ocupado.")));
+                self.set_status(StatusMessage::Error(format!(
+                    "El programa se encuentra ocupado."
+                )));
             }
             GenericError::Stopped => {
                 self.set_status(StatusMessage::Error(format!("Proceso detenido.")));
             }
         }
     }
-    
+
     // Acts upon a message received from the kernel.
     fn process_messages(&mut self, message: Message) {
         match message {
@@ -245,7 +251,7 @@ impl MyApp {
             }
         }
     }
-    
+
     // Generates an OpenFOAM case with the current semi-automatic parameters.
     fn generate_case_semi_automatically(&mut self) {
         match self.parameters.to_kernel_semi_automatic_params() {
@@ -288,21 +294,23 @@ impl MyApp {
     pub(super) fn is_cases_directory(directory: &PathBuf) -> bool {
         let dir_entry = match fs::read_dir(directory) {
             Ok(dir_entry) => dir_entry,
-            Err(_) => {return false;},
+            Err(_) => {
+                return false;
+            }
         };
 
         for entry in dir_entry {
             match entry {
                 Ok(entry) => {
                     if Self::case_generated(entry.path().as_path()) {
-                        return true
+                        return true;
                     }
-                },
+                }
                 Err(_) => {
                     continue;
                 }
             };
-        };
+        }
 
         false
     }
@@ -314,9 +322,10 @@ impl MyApp {
                 let _ = kernel.mesh_queue(&root);
             });
         } else {
-            self.set_status(StatusMessage::Error("La carpeta de casos es inválida".to_string()));
+            self.set_status(StatusMessage::Error(
+                "La carpeta de casos debe contener al menos un caso válido".to_string(),
+            ));
         }
-
     }
 
     // Opens paraview using the current case directory.
@@ -338,7 +347,7 @@ impl MyApp {
         self.status = status;
         self.status_at = Instant::now();
     }
-    
+
     // Updates the current case directory in the app and kernel as well.
     pub(super) fn set_case_directory(&mut self, new_directory: PathBuf) {
         self.configuration.case_directory = Some(new_directory.clone());
@@ -365,13 +374,12 @@ impl MyApp {
 }
 
 impl eframe::App for MyApp {
-    
     // Runs every frame: reads messages, paints the background, shows the screen of the current stage and the floating windows.
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if let Some(zoom) = self.configuration.has_stored_zoom() {
             ui.ctx().set_zoom_factor(zoom);
         }
-        
+
         while let Ok(message) = self.receiver.try_recv() {
             self.process_messages(message);
         }
@@ -381,7 +389,7 @@ impl eframe::App for MyApp {
 
         let bg_image = egui::Image::new(egui::include_image!("../../assets/BackgroundGui.jpeg"))
             .tint(egui::Color32::from_gray(200));
-            
+
         if let Some(original_size) = bg_image.load_and_calc_size(ui, rect.size()) {
             let aspect_ratio = original_size.x / original_size.y;
             let target_height = rect.height();
@@ -413,8 +421,8 @@ impl eframe::App for MyApp {
                 });
         });
 
-        if self.show_debug {
-            self.debug_window(ui.ctx());
+        if self.show_diagnosis {
+            self.diagnosis_window(ui.ctx());
         }
 
         if self.show_advanced {
@@ -426,7 +434,7 @@ impl eframe::App for MyApp {
         }
 
         self.toast(ui.ctx());
-        
+
         if matches!(
             self.kernel.get_state(),
             KernelState::LoadingStl | KernelState::GeneratingCase | KernelState::Meshing
@@ -440,7 +448,7 @@ impl eframe::App for MyApp {
         if self.kernel.get_state() == KernelState::Meshing {
             self.kernel.stop();
         }
-        
+
         self.configuration.parameters = Some(self.parameters.clone());
         let _ = self.configuration.save_configuration();
     }

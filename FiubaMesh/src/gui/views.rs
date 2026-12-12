@@ -1,8 +1,8 @@
 use crate::gui::configuration_window::{
     add_base_cell_size_row, add_cores_row, add_high_quality_row, add_max_cells_row,
     add_max_domain_row, add_min_cells_axis_row, add_min_domain_row, add_refined_cell_size_row,
-    add_save_advanced_settings_button, add_tbl_coverage_row,
-    get_selected_openfoam_environment, get_selected_workspace,
+    add_save_advanced_settings_button, add_tbl_coverage_row, get_selected_openfoam_environment,
+    get_selected_workspace,
 };
 
 use crate::gui::buttons;
@@ -27,13 +27,13 @@ const TOAST_DURATION: f32 = 5.0;
 const COLOR_STOP: Color32 = Color32::from_rgb(200, 50, 50);
 
 impl MyApp {
-    
     // Shows the main configuration view
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {
         let is_meshing = self.is_meshing();
         let is_processing = self.is_processing();
 
-        if let Some(new_zoom) = widgets::heading(ui, &mut self.show_debug, &mut self.show_advanced)
+        if let Some(new_zoom) =
+            widgets::heading(ui, &mut self.show_diagnosis, &mut self.show_advanced)
         {
             self.configuration.zoom = Some(new_zoom);
         }
@@ -92,7 +92,7 @@ impl MyApp {
             }
         }
     }
-    
+
     // Adds all the buttons from the configuration view.
     fn add_buttons(&mut self, ui: &mut egui::Ui) {
         let is_processing = self.is_processing();
@@ -140,7 +140,9 @@ impl MyApp {
         });
 
         columns[2].with_layout(button_layout, |ui| {
-            if let Some(folder) = buttons::get_selected_path_from_batch_button(ui, !self.is_processing()) {
+            if let Some(folder) =
+                buttons::get_selected_path_from_batch_button(ui, !self.is_processing())
+            {
                 self.start_batch_meshing(folder);
             }
         });
@@ -300,11 +302,11 @@ impl MyApp {
             );
         });
     }
-    
+
     // Shows the diagnosis window with the meshing, proccesing and commands information.
-    pub(super) fn debug_window(&mut self, context: &egui::Context) {
+    pub(super) fn diagnosis_window(&mut self, context: &egui::Context) {
         egui::Window::new("Panel de Diagnóstico")
-            .open(&mut self.show_debug)
+            .open(&mut self.show_diagnosis)
             .resizable(true)
             .default_width(500.0)
             .default_height(300.0)
@@ -391,7 +393,7 @@ impl MyApp {
                     self.advanced.has_changes = true;
                     self.set_openfoam_environment(folder);
                 }
-    
+
                 self.advanced.has_changes |=
                     add_cores_row(ui, &mut self.advanced.form, self.advanced.max_cores);
                 self.advanced.has_changes |= add_max_cells_row(ui, &mut self.advanced.form);
@@ -503,17 +505,24 @@ impl MyApp {
         let (path_button_width, text_width, spacing) =
             Self::get_path_dimensions(ui, path_string.clone());
 
-        self.get_selected_workspace(ui, workspace, &mut path_string, path_button_width, text_width, spacing)
+        self.get_selected_workspace(
+            ui,
+            workspace,
+            &mut path_string,
+            path_button_width,
+            text_width,
+            spacing,
+        )
     }
-    
+
     // Returns the selected workspace by the user.
     fn get_selected_workspace(
-        &mut self, 
-        ui: &mut egui::Ui, 
+        &mut self,
+        ui: &mut egui::Ui,
         workspace: PathBuf,
-        path_string: &mut String, 
-        path_button_width: f32, 
-        text_width: f32, 
+        path_string: &mut String,
+        path_button_width: f32,
+        text_width: f32,
         spacing: f32,
     ) -> Option<PathBuf> {
         let mut folder = None;

@@ -42,7 +42,7 @@ pub fn add_filtered_field(ui: &mut Ui, text: &mut String, hint: &str, filter: Fi
 }
 
 // Shows the heading of the program in the configuration view.
-pub fn heading(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) -> Option<f32> {
+pub fn heading(ui: &mut Ui, show_diagnosis: &mut bool, show_advanced: &mut bool) -> Option<f32> {
     let mut zoom = None;
 
     ui.horizontal(|ui| {
@@ -56,15 +56,15 @@ pub fn heading(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) -> 
                 ui.spacing_mut().button_padding = egui::vec2(10.0, 6.0);
 
                 buttons::set_heading_buttons_style(ui);
-                
+
                 if buttons::is_advanced_settings_button_pressed(ui, *show_advanced) {
                     *show_advanced = !*show_advanced;
                 }
-                
-                if buttons::is_debug_button_pressed(ui, *show_debug) {
-                    *show_debug = !*show_debug;
+
+                if buttons::is_diagnosis_button_pressed(ui, *show_diagnosis) {
+                    *show_diagnosis = !*show_diagnosis;
                 };
-                
+
                 zoom = buttons::get_selected_number_from_zoom_button(ui);
             });
         });
@@ -99,16 +99,22 @@ pub fn case_directory_selector(ui: &mut Ui, current_case_directory: PathBuf) -> 
     let max_text_width = (ui.available_width() - path_button_width - spacing - 40.0).max(100.0);
     let text_width = (path_width + 30.0).clamp(100.0, max_text_width);
 
-    get_selected_case_directory(ui, text_width, &mut directory_string, path_button_width, current_case_directory)
+    get_selected_case_directory(
+        ui,
+        text_width,
+        &mut directory_string,
+        path_button_width,
+        current_case_directory,
+    )
 }
 
 // Returns the selected case directory.
 fn get_selected_case_directory(
-    ui: &mut Ui, 
-    text_width: f32, 
+    ui: &mut Ui,
+    text_width: f32,
     directory_string: &mut String,
     path_button_width: f32,
-    current_case_directory: PathBuf
+    current_case_directory: PathBuf,
 ) -> Option<PathBuf> {
     let mut folder = None;
 

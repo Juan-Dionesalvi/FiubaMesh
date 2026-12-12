@@ -19,7 +19,7 @@ pub struct AdvancedSettings {
     pub form: AdvancedForm,
     pub max_cores: usize,
     pub has_changes: bool,
-    
+
     #[serde(skip, default = "default_applied")]
     applied: AdvancedParams,
 }
@@ -60,7 +60,6 @@ impl Default for AdvancedSettings {
 }
 
 impl AdvancedSettings {
-    
     // Parses the settings and if valid, stores them in the format needed by the kernel.
     pub fn save(&mut self) -> Result<(), String> {
         self.applied = self.form.parse()?;
@@ -86,7 +85,6 @@ impl AdvancedSettings {
 }
 
 impl AdvancedForm {
-    
     // Parses all the parameters and returns them in the AdvancedParams format.
     fn parse(&self) -> Result<AdvancedParams, String> {
         Ok(AdvancedParams {

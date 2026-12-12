@@ -6,7 +6,6 @@ pub(super) struct GuiListener {
 }
 
 impl GuiListener {
-    
     // Creates a new Gui listener with the given sender end of a channel.
     pub(super) fn new(sender: mpsc::Sender<Message>) -> Self {
         Self { sender }
@@ -14,7 +13,6 @@ impl GuiListener {
 }
 
 impl KernelListener for GuiListener {
-    
     // Listenes to the given message through the channel.
     fn listen(&self, message: Message) {
         let _ = self.sender.send(message);

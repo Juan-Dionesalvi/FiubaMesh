@@ -44,7 +44,7 @@ pub fn is_advanced_settings_button_pressed(ui: &mut Ui, show_advanced: bool) -> 
 }
 
 pub fn is_debug_button_pressed(ui: &mut Ui, show_debug: bool) -> bool {
-    let button = egui::Button::new("🛠 Debug").selected(show_debug);
+    let button = egui::Button::new("🛠 Diagnóstico").selected(show_debug);
     
     ui.add(button)
     .on_hover_text(

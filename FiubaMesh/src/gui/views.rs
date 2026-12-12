@@ -290,7 +290,7 @@ impl MyApp {
     }
 
     pub(super) fn debug_window(&mut self, context: &egui::Context) {
-        egui::Window::new("Consola de Comandos")
+        egui::Window::new("Panel de Diagnóstico")
             .open(&mut self.show_debug)
             .resizable(true)
             .default_width(500.0)
@@ -298,7 +298,7 @@ impl MyApp {
             .default_pos(egui::pos2(15.0, 15.0))
             .show(context, |ui| {
                 ui.label(
-                    egui::RichText::new("Comandos OpenFOAM")
+                    egui::RichText::new("Diagnóstico del mallado")
                         .italics()
                         .color(Color32::GRAY),
                 );

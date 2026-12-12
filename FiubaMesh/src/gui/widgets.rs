@@ -11,6 +11,7 @@ pub enum Filter {
     Float,
 }
 
+// Adds a label with the given text.
 pub fn add_label_with_text(ui: &mut Ui, text: &str, hover: Option<&str>) {
     let resp = ui.label(RichText::new(text).color(egui::Color32::WHITE));
     if let Some(hover_value) = hover {
@@ -18,6 +19,7 @@ pub fn add_label_with_text(ui: &mut Ui, text: &str, hover: Option<&str>) {
     }
 }
 
+// Adds an editable text field.
 fn add_text_field(ui: &mut Ui, text_to_edit: &mut String, hint: &str) -> bool {
     ui.add(
         TextEdit::singleline(text_to_edit)
@@ -27,6 +29,7 @@ fn add_text_field(ui: &mut Ui, text_to_edit: &mut String, hint: &str) -> bool {
     .changed()
 }
 
+// Adds a field that only allows digits or symbols needed to represent numbers.
 pub fn add_filtered_field(ui: &mut Ui, text: &mut String, hint: &str, filter: Filter) -> bool {
     let changed = add_text_field(ui, text, hint);
     match filter {
@@ -38,6 +41,7 @@ pub fn add_filtered_field(ui: &mut Ui, text: &mut String, hint: &str, filter: Fi
     changed
 }
 
+// Shows the heading of the program in the configuration view.
 pub fn heading(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) -> Option<f32> {
     let mut zoom = None;
 
@@ -61,7 +65,7 @@ pub fn heading(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) -> 
                     *show_debug = !*show_debug;
                 };
                 
-                zoom = buttons::is_zoom_button_pressed(ui);
+                zoom = buttons::get_selected_number_from_zoom_button(ui);
             });
         });
     });
@@ -69,11 +73,14 @@ pub fn heading(ui: &mut Ui, show_debug: &mut bool, show_advanced: &mut bool) -> 
     zoom
 }
 
+// Shows the busy indicator with the given message text.
 pub fn busy_indicator(ui: &mut egui::Ui, msg: &str) {
     ui.spinner();
     ui.label(egui::RichText::new(msg).color(Color32::LIGHT_BLUE));
 }
 
+// Shows the current case directory and an option to change it.
+// Returns the given path if selected.
 pub fn case_directory_selector(ui: &mut Ui, current_case_directory: PathBuf) -> Option<PathBuf> {
     ui.label(RichText::new("Carpeta de Caso Actual:").strong().size(16.0));
 
@@ -92,12 +99,23 @@ pub fn case_directory_selector(ui: &mut Ui, current_case_directory: PathBuf) -> 
     let max_text_width = (ui.available_width() - path_button_width - spacing - 40.0).max(100.0);
     let text_width = (path_width + 30.0).clamp(100.0, max_text_width);
 
+    get_selected_case_directory(ui, text_width, &mut directory_string, path_button_width, current_case_directory)
+}
+
+// Returns the selected case directory.
+fn get_selected_case_directory(
+    ui: &mut Ui, 
+    text_width: f32, 
+    directory_string: &mut String,
+    path_button_width: f32,
+    current_case_directory: PathBuf
+) -> Option<PathBuf> {
     let mut folder = None;
 
     ui.horizontal(|ui| {
         ui.add_sized(
             [text_width, 28.0],
-            egui::TextEdit::singleline(&mut directory_string).interactive(false),
+            egui::TextEdit::singleline(directory_string).interactive(false),
         );
 
         if ui
@@ -114,6 +132,7 @@ pub fn case_directory_selector(ui: &mut Ui, current_case_directory: PathBuf) -> 
     folder
 }
 
+// Shows the mode selector.
 pub fn selector_mode(ui: &mut Ui, mode: &mut ParamMode) {
     ui.label(RichText::new("Tipo de parámetros:").strong().size(16.0));
     egui::Frame::group(ui.style())
@@ -126,6 +145,7 @@ pub fn selector_mode(ui: &mut Ui, mode: &mut ParamMode) {
         });
 }
 
+// Shows the thickness selector.
 pub fn selector_thickness(ui: &mut Ui, thicktype: &mut Thickness) {
     ui.label(
         RichText::new("Definir espesor de capa límite por:")
@@ -142,6 +162,7 @@ pub fn selector_thickness(ui: &mut Ui, thicktype: &mut Thickness) {
         });
 }
 
+// Shows the toast for the current message and returns true if it gets dismissed.
 pub fn is_toast_dismissed(text: String, color: Color32, context: &Context) -> bool {
     let mut clicked = false;
 

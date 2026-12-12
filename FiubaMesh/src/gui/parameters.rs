@@ -43,6 +43,8 @@ impl Default for Parameters {
 }
 
 impl Parameters {
+    
+    // Returns the case manual parameters in the format specified by the kernel.
     pub fn to_kernel_manual_params(&self) -> Result<ManualParams, String> {
         let thickness: f64 = parse("el espesor de capa.", &self.thickness_value_str)?;
         let (initial_thickness, final_thickness) = match self.thickness {
@@ -58,6 +60,7 @@ impl Parameters {
         })
     }
 
+    // Returns the case semi-automatic parameters in the format specified by the kernel.
     pub fn to_kernel_semi_automatic_params(&self) -> Result<SemiAutomaticParams, String> {
         Ok(SemiAutomaticParams {
             initial_layer_thickness: parse("el espesor de la primera capa.", &self.first_layer_str)?,
@@ -70,6 +73,7 @@ impl Parameters {
     }
 }
 
+// Parses the given parameter, resulting in an error if empty.
 fn parse<T: FromStr>(label: &str, text: &str) -> Result<T, String> {
     let text = text.trim();
     if text.is_empty() {

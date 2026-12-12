@@ -2,7 +2,7 @@ use crate::gui::configuration_window::{
     add_base_cell_size_row, add_cores_row, add_high_quality_row, add_max_cells_row,
     add_max_domain_row, add_min_cells_axis_row, add_min_domain_row, add_refined_cell_size_row,
     add_save_advanced_settings_button, add_tbl_coverage_row,
-    is_openfoam_environment_selector_pressed, is_workspace_selector_pressed,
+    get_selected_openfoam_environment, get_selected_workspace,
 };
 
 use crate::gui::buttons;
@@ -27,6 +27,8 @@ const TOAST_DURATION: f32 = 5.0;
 const COLOR_STOP: Color32 = Color32::from_rgb(200, 50, 50);
 
 impl MyApp {
+    
+    // Shows the main configuration view
     pub(super) fn configuration_view(&mut self, ui: &mut egui::Ui) {
         let is_meshing = self.is_meshing();
         let is_processing = self.is_processing();
@@ -39,14 +41,14 @@ impl MyApp {
         ui.separator();
 
         ui.add_enabled_ui(!is_meshing, |ui| {
-            if let Some(file) = buttons::is_stl_selector_pressed(
+            if let Some(file) = buttons::get_selected_path_from_stl_button(
                 ui,
                 &mut self.configuration.get_stl_path(),
                 !is_processing,
             ) {
                 self.configuration.stl_path = Some(file);
                 self.is_stl_loaded = false;
-                self.check_stl_parsing();
+                self.load_stl_file();
             }
             ui.add_space(10.0);
 
@@ -68,6 +70,7 @@ impl MyApp {
         self.status_bar(ui);
     }
 
+    // Shows the case directory selector, making sure that the path is valid before changing it.
     fn case_directory_selector(&mut self, ui: &mut egui::Ui) {
         if let Some(folder) =
             widgets::case_directory_selector(ui, self.configuration.get_case_directory().clone())
@@ -89,7 +92,8 @@ impl MyApp {
             }
         }
     }
-
+    
+    // Adds all the buttons from the configuration view.
     fn add_buttons(&mut self, ui: &mut egui::Ui) {
         let is_processing = self.is_processing();
         let is_case_ready = Self::case_generated(&self.configuration.get_case_directory());
@@ -113,6 +117,7 @@ impl MyApp {
         });
     }
 
+    // Adds the first row of buttons in the configuration view.
     fn add_first_row_of_buttons(
         &mut self,
         button_layout: Layout,
@@ -135,12 +140,13 @@ impl MyApp {
         });
 
         columns[2].with_layout(button_layout, |ui| {
-            if let Some(folder) = buttons::is_batch_button_pressed(ui, !self.is_processing()) {
+            if let Some(folder) = buttons::get_selected_path_from_batch_button(ui, !self.is_processing()) {
                 self.start_batch_meshing(folder);
             }
         });
     }
 
+    // Returns true if there are folders from a previous case in the current case directory.
     fn has_to_show_confirmation_popup(&mut self) -> bool {
         if self
             .configuration
@@ -160,6 +166,7 @@ impl MyApp {
         false
     }
 
+    // Adds the second row of buttons in the configuration view.
     fn add_second_row_of_buttons(
         &mut self,
         button_layout: Layout,
@@ -178,7 +185,7 @@ impl MyApp {
         });
 
         columns[1].with_layout(button_layout, |ui| {
-            if let Some(folder) = buttons::is_save_as_button_pressed(
+            if let Some(folder) = buttons::get_selected_path_from_save_as_button(
                 ui,
                 self.configuration.get_workspace_directory(),
                 self.get_case_directory_name(),
@@ -197,6 +204,8 @@ impl MyApp {
         });
     }
 
+    // Returns the name of the current case directory folder.
+    // Returns 'case_openfoam' by default.
     fn get_case_directory_name(&mut self) -> String {
         match self
             .configuration
@@ -209,6 +218,7 @@ impl MyApp {
         }
     }
 
+    // Tries to rename the path of the current case directory, informing the result.
     fn save_case_as(&mut self, new_path: PathBuf) {
         match fs::rename(&self.configuration.get_case_directory(), &new_path) {
             Ok(_) => {
@@ -224,6 +234,7 @@ impl MyApp {
         }
     }
 
+    // Shows the status bar with the appropiate message based on the kernel´s state.
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         match self.kernel.get_state() {
             KernelState::Meshing => {
@@ -253,6 +264,7 @@ impl MyApp {
         }
     }
 
+    // Shows a confirmation popup telling the user that the files from the previous case will be deleted.
     pub(super) fn confirmation_popup(&mut self, ui: &mut egui::Ui) {
         egui::Modal::new(egui::Id::unique("confirm_dialog")).show(ui.ctx(), |ui| {
             ui.set_width(500.0);
@@ -260,7 +272,7 @@ impl MyApp {
             ui.add_space(8.0);
             ui.label(
                 egui::RichText::new(
-                    "Al proceder se eliminarán todos los archivos de la carpeta de caso.",
+                    "Al proceder se eliminarán los archivos utilizados en el caso previo.",
                 )
                 .size(16.0),
             );
@@ -288,7 +300,8 @@ impl MyApp {
             );
         });
     }
-
+    
+    // Shows the diagnosis window with the meshing, proccesing and commands information.
     pub(super) fn debug_window(&mut self, context: &egui::Context) {
         egui::Window::new("Panel de Diagnóstico")
             .open(&mut self.show_debug)
@@ -320,6 +333,7 @@ impl MyApp {
             });
     }
 
+    // Shows the window with the advanced parameters.
     pub(super) fn advanced_window(&mut self, context: &egui::Context) {
         let is_meshing = self.is_meshing();
         let mut is_open = self.show_advanced;
@@ -353,12 +367,13 @@ impl MyApp {
         self.show_advanced = is_open;
     }
 
+    // Determines the behaviour of the advanced parameters panel.
     fn advanced_panel(&mut self, ui: &mut egui::Ui) -> Option<Result<(), String>> {
         let grid_width = egui::Grid::new("advanced_grid")
             .num_columns(2)
             .spacing([25.0, 8.0])
             .show(ui, |ui| {
-                if let Some(folder) = is_workspace_selector_pressed(ui, self.configuration.get_workspace_directory()) {
+                if let Some(folder) = get_selected_workspace(ui, self.configuration.get_workspace_directory()) {
                     if !Self::path_does_not_contain_spaces(&folder) {
                         self.set_status(StatusMessage::Error(
                             "La ruta no puede contener espacios, seleccione otra carpeta".to_string(),
@@ -372,7 +387,7 @@ impl MyApp {
                         self.configuration.workspace_directory = Some(folder);
                     }
                 }
-                if let Some(folder) = is_openfoam_environment_selector_pressed(ui, self.configuration.get_openfoam_environment()) {
+                if let Some(folder) = get_selected_openfoam_environment(ui, self.configuration.get_openfoam_environment()) {
                     self.advanced.has_changes = true;
                     self.set_openfoam_environment(folder);
                 }
@@ -395,12 +410,14 @@ impl MyApp {
         add_save_advanced_settings_button(ui, &mut self.advanced, grid_width)
     }
 
+    // Sets the status to inform of a save error.
     fn set_save_error_status(&mut self, error: String) {
         self.set_status(StatusMessage::Error(format!(
             "No fue posible guardar los cambios: {error}"
         )))
     }
 
+    // Returns true if there are permissions to write in the given path.
     fn has_write_permissions(dir_case: &Path) -> bool {
         if !dir_case.is_dir() {
             return false;
@@ -417,6 +434,7 @@ impl MyApp {
         }
     }
 
+    // Returns true if there given path does not contain spaces.
     pub fn path_does_not_contain_spaces(case_dir: &Path) -> bool {
         let full_path = std::fs::canonicalize(case_dir).unwrap_or_else(|_| case_dir.to_path_buf());
 
@@ -427,6 +445,7 @@ impl MyApp {
         true
     }
 
+    // Shows the initial view in wich to set up the workspace directory.
     pub(super) fn setup_workspace_view(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             Self::add_initial_description(ui);
@@ -458,6 +477,7 @@ impl MyApp {
         });
     }
 
+    // Shows the initial description for the setup view.
     fn add_initial_description(ui: &mut egui::Ui) {
         ui.add_space(60.0);
         ui.heading("Bienvenido a FiubaMesh");
@@ -466,6 +486,8 @@ impl MyApp {
         ui.label("Podrás cambiar esta ubicación más adelante desde Configuración avanzada.");
     }
 
+    // Adds the text showing the current workspace and a button with the option to change it.
+    // If selected, returns the chosen path.
     fn add_path_selection(&mut self, ui: &mut egui::Ui) -> Option<PathBuf> {
         let workspace = match dirs::document_dir().or_else(dirs::home_dir) {
             Some(path) => path,
@@ -481,6 +503,19 @@ impl MyApp {
         let (path_button_width, text_width, spacing) =
             Self::get_path_dimensions(ui, path_string.clone());
 
+        self.get_selected_workspace(ui, workspace, &mut path_string, path_button_width, text_width, spacing)
+    }
+    
+    // Returns the selected workspace by the user.
+    fn get_selected_workspace(
+        &mut self, 
+        ui: &mut egui::Ui, 
+        workspace: PathBuf,
+        path_string: &mut String, 
+        path_button_width: f32, 
+        text_width: f32, 
+        spacing: f32,
+    ) -> Option<PathBuf> {
         let mut folder = None;
 
         ui.horizontal(|ui| {
@@ -488,11 +523,11 @@ impl MyApp {
 
             ui.add_sized(
                 [text_width, 28.0],
-                egui::TextEdit::singleline(&mut path_string).interactive(false),
+                egui::TextEdit::singleline(path_string).interactive(false),
             );
 
             if let Some(picked_folder) =
-                buttons::is_change_path_button_pressed(ui, path_button_width, workspace)
+                buttons::get_selected_path_from_change_button(ui, path_button_width, workspace)
             {
                 if Self::path_does_not_contain_spaces(&picked_folder) {
                     folder = Some(picked_folder);
@@ -509,6 +544,7 @@ impl MyApp {
         folder
     }
 
+    // Returns the dimensions from the given path.
     fn get_path_dimensions(ui: &mut egui::Ui, path_string: String) -> (f32, f32, f32) {
         let font_id = egui::TextStyle::Body.resolve(ui.style());
 
@@ -527,16 +563,19 @@ impl MyApp {
         (path_button_width, text_width, spacing)
     }
 
+    // Adds the neccesary padding in order to center the text.
     fn add_padding(ui: &mut egui::Ui, text_width: f32, spacing: f32, path_button_width: f32) {
         let total_width = text_width + spacing + path_button_width;
         let left_padding = ((ui.available_width() - total_width) / 2.0).max(0.0);
         ui.add_space(left_padding);
     }
 
+    // Returns true if the kernel is meshing.
     fn is_meshing(&self) -> bool {
         matches!(self.kernel.get_state(), KernelState::Meshing)
     }
 
+    // Returns true if the kernel is loading an STL file or generating a new case.
     fn is_processing(&self) -> bool {
         matches!(
             self.kernel.get_state(),
@@ -544,6 +583,7 @@ impl MyApp {
         )
     }
 
+    // Returns true if the user is already at the base directory.
     pub fn is_in_base_directory(&self) -> bool {
         self.configuration.get_case_directory()
             == self
@@ -552,6 +592,7 @@ impl MyApp {
                 .join("case_openfoam")
     }
 
+    // Shows a toast with the current message.
     pub(super) fn toast(&mut self, context: &egui::Context) {
         if self.is_meshing() || matches!(self.status, StatusMessage::None) {
             return;
@@ -571,6 +612,7 @@ impl MyApp {
         }
     }
 
+    // Returns the text and color to match the type of the status message.
     fn get_text_and_color_of_toast(&mut self) -> (std::string::String, Color32) {
         match &self.status {
             StatusMessage::Info(t) => (t.clone(), TOAST_INFO),

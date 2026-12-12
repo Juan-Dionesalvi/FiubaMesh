@@ -8,7 +8,8 @@ use crate::gui::advanced_settings::{AdvancedForm, AdvancedSettings};
 use rfd::FileDialog;
 use egui::{RichText, Ui, Color32};
 
-pub fn is_workspace_selector_pressed(ui: &mut egui::Ui, workspace: PathBuf) -> Option<PathBuf> {
+// Shows the current workspace and returns the new path if one is choosen.
+pub fn get_selected_workspace(ui: &mut egui::Ui, workspace: PathBuf) -> Option<PathBuf> {
     add_label_with_text(
         ui,
         "Directorio base:",
@@ -33,8 +34,8 @@ pub fn is_workspace_selector_pressed(ui: &mut egui::Ui, workspace: PathBuf) -> O
     folder
 }
 
-
-pub fn is_openfoam_environment_selector_pressed(ui: &mut egui::Ui, openfoam_environment: PathBuf) -> Option<PathBuf> {
+// Shows the current OpenFOAM environment and returns the new path if one is choosen.
+pub fn get_selected_openfoam_environment(ui: &mut egui::Ui, openfoam_environment: PathBuf) -> Option<PathBuf> {
     add_label_with_text(
         ui,
         "Entorno de OpenFOAM:",
@@ -58,6 +59,7 @@ pub fn is_openfoam_environment_selector_pressed(ui: &mut egui::Ui, openfoam_envi
     file
 }
 
+// Shows the save advanced settings button and returns the result of saving if pressed.
 pub fn add_save_advanced_settings_button(
     ui: &mut Ui,
     advanced_settings: &mut AdvancedSettings,
@@ -91,6 +93,7 @@ pub fn add_save_advanced_settings_button(
     .inner
 }
 
+// Adds the used cores selector and returns true if changed.
 pub fn add_cores_row(ui: &mut egui::Ui, form: &mut AdvancedForm, max_cores: usize) -> bool {
     add_advanced_parameter_row(
         ui,
@@ -106,6 +109,7 @@ pub fn add_cores_row(ui: &mut egui::Ui, form: &mut AdvancedForm, max_cores: usiz
     )
 }
 
+// Adds the coordinates selectors for a point and returns true if any is changed.
 pub fn xyz_fields(ui: &mut egui::Ui, values: &mut [String; 3]) -> bool {
     ui.horizontal(|ui| {
         let mut changed = false;
@@ -117,7 +121,8 @@ pub fn xyz_fields(ui: &mut egui::Ui, values: &mut [String; 3]) -> bool {
     .inner
 }
 
-pub fn add_advanced_parameter_row(
+// Adds a row to the advanced parameters section with a numeric input.
+fn add_advanced_parameter_row(
     ui: &mut egui::Ui,
     label: &str,
     hover: Option<&str>,
@@ -130,6 +135,7 @@ pub fn add_advanced_parameter_row(
     changed
 }
 
+// Adds the maximum cells specifier and returns true if changed.
 pub fn add_max_cells_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
@@ -139,6 +145,7 @@ pub fn add_max_cells_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     )
 }
 
+// Adds the minimum domain point specifier and returns true if changed.
 pub fn add_min_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
@@ -151,6 +158,7 @@ pub fn add_min_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     )
 }
 
+// Adds the maximum domain point specifier and returns true if changed.
 pub fn add_max_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
@@ -160,6 +168,7 @@ pub fn add_max_domain_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     )
 }
 
+// Adds the high quality mesh selector and returns true if changed.
 pub fn add_high_quality_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(ui, "Malla de alta definición:", None, |ui| {
         ui.checkbox(&mut form.high_quality_mesh, "Activar")
@@ -167,15 +176,18 @@ pub fn add_high_quality_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool 
     })
 }
 
+
+// Adds the minimum cells at any bbox axis specifier and returns true if changed.
 pub fn add_min_cells_axis_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
-        "Mínimo celdas por eje:",
+        "Mínimo de celdas por eje:",
         Some("Cantidad mínima de celdas de la malla base en CADA eje de la bounding box."),
         |ui| add_filtered_field(ui, &mut form.min_cells_axis, "automático", Filter::Digits),
     )
 }
 
+// Adds the base cell size specifier and returns true if changed.
 pub fn add_base_cell_size_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
@@ -185,6 +197,7 @@ pub fn add_base_cell_size_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> boo
     )
 }
 
+// Adds the refined cell size specifier and returns true if changed.
 pub fn add_refined_cell_size_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,
@@ -194,6 +207,7 @@ pub fn add_refined_cell_size_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> 
     )
 }
 
+// Adds the tbl coverage specifier and returns true if changed.
 pub fn add_tbl_coverage_row(ui: &mut egui::Ui, form: &mut AdvancedForm) -> bool {
     add_advanced_parameter_row(
         ui,

@@ -20,6 +20,8 @@ pub struct AppConfiguration {
 }
 
 impl AppConfiguration {
+    
+    // Returns the path in wich to store the persistence file
     fn get_configuration_path() -> Result<PathBuf, String> {
         let project_path = ProjectDirs::from("", "", "FiubaMesh")
             .ok_or("No se pudo determinar el directorio de configuración del usuario")?;
@@ -27,6 +29,8 @@ impl AppConfiguration {
         Ok(project_path.config_dir().join("config.toml"))
     }
 
+    // Retreives the stored state.
+    // If no persistence file is found, all attributes are constructed with their default values.
     pub fn load_configuration() -> Self {
         let Ok(configuration_path) = Self::get_configuration_path() else {
             return Self::default();
@@ -39,12 +43,18 @@ impl AppConfiguration {
         match toml::from_str::<Self>(&content) {
             Ok(mut configuration) => {
                 configuration.has_stored_zoom = configuration.zoom.is_some();
+                
+                if let Some(settings) = &mut configuration.advanced_settings {
+                    settings.restore_after_load();
+                }
+                
                 configuration
             },
             Err(_) => Self::default(),
         }
     }
 
+    // Stores the current configuration in the persistence file.
     pub fn save_configuration(&self) -> Result<(), String> {
         let configuration_path = Self::get_configuration_path()?;
 
@@ -61,6 +71,8 @@ impl AppConfiguration {
             .map_err(|error| format!("No fue posible guardar la configuración: {error}"))
     }
 
+    // Returns the current workspace directory.
+    // If there is no current workspace, it uses either the documents or home directory, followed by 'FiubaMesh'
     pub fn get_workspace_directory(&self) -> PathBuf {
         match &self.workspace_directory {
             Some(directory) => directory.to_path_buf(),
@@ -75,13 +87,16 @@ impl AppConfiguration {
         }
     }
     
+    // Returns the current case directory.
+    // By default, it is the workspace directory followed by 'case_openfoam'
     pub fn get_case_directory(&self) -> PathBuf {
         match &self.case_directory {
             Some(path) => path.clone(),
             None => self.get_workspace_directory().join("case_openfoam"),
         }
     }
-
+    
+    // Returns the stored advanced settings (if found).
     pub fn get_advanced_settings(&self) -> AdvancedSettings {
         match &self.advanced_settings {
             Some(settings) => settings.clone(),
@@ -89,6 +104,7 @@ impl AppConfiguration {
         }
     }
 
+    // Returns the stored program parameters (if found).
     pub fn get_parameters(&self) -> Parameters {
         match &self.parameters {
             Some(params) => params.clone(),
@@ -96,13 +112,17 @@ impl AppConfiguration {
         }
     }
 
+    // Returns the stored STL path.
+    // Returns an empty string if no path is found.
     pub fn get_stl_path(&self) -> String {
         match &self.stl_path {
             Some(path) => path.clone(),
             None => String::new(),
         }
     }
-
+    
+    // Returns the stored OpenFOAM environment.
+    // Returns '/opt/openfoam14/etc/bashrc' if no path is found.
     pub fn get_openfoam_environment(&self) -> PathBuf {
         match &self.openfoam_environment {
             Some(path) => path.clone(),
@@ -110,6 +130,7 @@ impl AppConfiguration {
         }
     }
     
+    // If there is a stored zoom, it returns it just once.
     pub fn has_stored_zoom(&mut self) -> Option<f32> {
         if self.has_stored_zoom {
             self.has_stored_zoom = false;

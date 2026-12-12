@@ -6,6 +6,7 @@ const EXECUTE_COLOR: Color32 = egui::Color32::from_rgb(10, 120, 90);
 pub const FILES_COLOR: Color32 = egui::Color32::from_rgb(10, 70, 170);
 const CHANGE_COLOR: Color32 = egui::Color32::from_rgb(60, 60, 60);
 
+// Sets the style used for heading buttons.
 pub fn set_heading_buttons_style(ui: &mut Ui) {
     let subtle_border = egui::Stroke::new(1.0, Color32::GRAY);
     let active_border = egui::Stroke::new(1.0, Color32::WHITE);
@@ -34,6 +35,7 @@ pub fn set_heading_buttons_style(ui: &mut Ui) {
     visuals.selection.stroke = active_border;
 }
 
+// Shows the advanced settings button and returns true if pressed.
 pub fn is_advanced_settings_button_pressed(ui: &mut Ui, show_advanced: bool) -> bool {
     let button = egui::Button::new("⚙ Avanzada").selected(show_advanced);
     
@@ -43,6 +45,7 @@ pub fn is_advanced_settings_button_pressed(ui: &mut Ui, show_advanced: bool) -> 
     .clicked()
 }
 
+// Shows the diagnosis button and returns true if pressed.
 pub fn is_debug_button_pressed(ui: &mut Ui, show_debug: bool) -> bool {
     let button = egui::Button::new("🛠 Diagnóstico").selected(show_debug);
     
@@ -52,8 +55,8 @@ pub fn is_debug_button_pressed(ui: &mut Ui, show_debug: bool) -> bool {
     .clicked()
 }
 
-
-pub fn is_zoom_button_pressed(ui: &mut Ui) -> Option<f32> {
+// Shows the zoom button and returns the selected zoom if pressed.
+pub fn get_selected_number_from_zoom_button(ui: &mut Ui) -> Option<f32> {
     let mut zoom = ui.ctx().zoom_factor();
     let prev_zoom = zoom;
     egui::ComboBox::from_id_salt("zoom_selector")
@@ -77,7 +80,8 @@ pub fn is_zoom_button_pressed(ui: &mut Ui) -> Option<f32> {
     None
 }
 
-pub fn is_stl_selector_pressed(ui: &mut Ui, path_stl: &mut String, is_enabled: bool) -> Option<String> {
+// Shows the button to select an STL path and returns the path if any is chosen.
+pub fn get_selected_path_from_stl_button(ui: &mut Ui, path_stl: &mut String, is_enabled: bool) -> Option<String> {
     let stl_text = RichText::new("Seleccionar STL")
         .size(16.0)
         .color(Color32::WHITE)
@@ -104,6 +108,7 @@ pub fn is_stl_selector_pressed(ui: &mut Ui, path_stl: &mut String, is_enabled: b
     stl_file
 }
 
+// Shows the button to generate an OpenFOAM case and returns true if pressed.
 pub fn is_case_generation_button_pressed(
     ui: &mut Ui,
     is_processing: bool,
@@ -125,6 +130,7 @@ pub fn is_case_generation_button_pressed(
     response.clicked()
 }
 
+// Returns the reason for wich the case generation button was disabled.
 fn get_disabled_reason_for_generation_button(
     is_processing: bool,
     can_generate: bool,
@@ -141,6 +147,7 @@ fn get_disabled_reason_for_generation_button(
     None
 }
 
+// Shows the mesh button and retuns true if pressed.
 pub fn is_mesh_button_pressed(ui: &mut Ui, is_processing: bool, is_case_ready: bool) -> bool {
     let disabled_reason =
         get_disabled_reason_for_mesh_and_save_as_button(is_processing, is_case_ready);
@@ -158,7 +165,8 @@ pub fn is_mesh_button_pressed(ui: &mut Ui, is_processing: bool, is_case_ready: b
     response.clicked()
 }
 
-pub fn is_save_as_button_pressed(
+// Shows the save as button and retuns a path if selected.
+pub fn get_selected_path_from_save_as_button(
     ui: &mut egui::Ui,
     workspace_directory: PathBuf,
     case_name: String,
@@ -189,6 +197,7 @@ pub fn is_save_as_button_pressed(
     None
 }
 
+// Returns the reason for wich the mesh / save_as button was disabled.
 fn get_disabled_reason_for_mesh_and_save_as_button(
     is_processing: bool,
     is_case_ready: bool,
@@ -205,6 +214,7 @@ fn get_disabled_reason_for_mesh_and_save_as_button(
     None
 }
 
+// Shows the open paraview button and returns true if pressed.
 pub fn is_paraview_button_pressed(ui: &mut Ui) -> bool {
     let paraview_button = Button::new("👁  Abrir ParaView").fill(CHANGE_COLOR);
 
@@ -214,7 +224,8 @@ pub fn is_paraview_button_pressed(ui: &mut Ui) -> bool {
         .clicked()
 }
 
-pub fn is_batch_button_pressed(ui: &mut egui::Ui, is_enabled: bool) -> Option<PathBuf> {
+// Shows the batch mesh button and returns a path if selected.
+pub fn get_selected_path_from_batch_button(ui: &mut egui::Ui, is_enabled: bool) -> Option<PathBuf> {
     let queue_mesh_button = egui::Button::new("▶  Mallar en Cola").fill(EXECUTE_COLOR);
 
     let response = ui
@@ -232,6 +243,7 @@ pub fn is_batch_button_pressed(ui: &mut egui::Ui, is_enabled: bool) -> Option<Pa
     None
 }
 
+// Shows the base directory button and returns true if pressed.
 pub fn is_base_directory_button_pressed(ui: &mut egui::Ui, is_in_base_directory: bool) -> bool {
     let base_directory_button = egui::Button::new("🏠  Directorio Base").fill(FILES_COLOR);
 
@@ -244,7 +256,8 @@ pub fn is_base_directory_button_pressed(ui: &mut egui::Ui, is_in_base_directory:
     response.clicked()
 }
 
-pub fn is_change_path_button_pressed(
+// Shows the change path button and returns a path if selected.
+pub fn get_selected_path_from_change_button(
     ui: &mut egui::Ui,
     path_button_width: f32,
     workspace: PathBuf,
@@ -262,6 +275,7 @@ pub fn is_change_path_button_pressed(
     None
 }
 
+// Shows the continue button and returns true if pressed.
 pub fn is_continue_button_pressed(ui: &mut egui::Ui) -> bool {
     let continue_button = egui::Button::new("Continuar con esta carpeta")
         .min_size(egui::vec2(230.0, 36.0))

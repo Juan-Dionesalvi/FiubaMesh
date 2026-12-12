@@ -5,6 +5,7 @@ use crate::gui::parameters::Parameters;
 use crate::gui::parameters::ParamMode;
 use egui::{RichText, Ui};
 
+// Shows either the manual or semi-automatic parameters panel based on the current mode.
 pub fn panel_parameters(ui: &mut egui::Ui, parameters: &mut Parameters) {
     match parameters.mode {
         ParamMode::Manual => panel_manual(ui, parameters),
@@ -12,6 +13,7 @@ pub fn panel_parameters(ui: &mut egui::Ui, parameters: &mut Parameters) {
     }
 }
 
+// Shows the manual parameters panel and stores the inputs from the user.
 fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
     ui.label(egui::RichText::new("Parámetros:").strong().size(16.0));
     egui::Frame::group(ui.style())
@@ -30,17 +32,19 @@ fn panel_manual(ui: &mut Ui, parameters: &mut Parameters) {
         });
 }
 
+// Shows the label specifiers for the manual parameters.
 fn manual_labels(ui: &mut Ui) {
     widgets::add_label_with_text(
         ui,
         "Valor del espesor(m):",
         Some("Ingresar en METROS. Ej: 0.00005 equivale a 0.05 mm"),
     );
-    widgets::add_label_with_text(ui, "Expansion ratio:", None);
-    widgets::add_label_with_text(ui, "Numero de capas:", None);
+    widgets::add_label_with_text(ui, "Ratio de expansión:", None);
+    widgets::add_label_with_text(ui, "Número de capas:", None);
     ui.end_row();
 }
 
+// Adds the fields for the manual parameters and stores the values from the user inputs.
 fn manual_inputs(ui: &mut Ui, parameters: &mut Parameters) {
     widgets::add_filtered_field(
         ui,
@@ -58,6 +62,7 @@ fn manual_inputs(ui: &mut Ui, parameters: &mut Parameters) {
     ui.end_row();
 }
 
+// Shows the semi-automatic parameters panel and stores the inputs from the user.
 fn panel_semiautomatic(ui: &mut Ui, parameters: &mut Parameters) {
     ui.label(RichText::new("Parámetros:").strong().size(16.0));
     egui::Frame::group(ui.style())
@@ -75,6 +80,7 @@ fn panel_semiautomatic(ui: &mut Ui, parameters: &mut Parameters) {
         });
 }
 
+// Shows the label specifiers for the semi-automatic parameters.
 fn semiautomatic_labels(ui: &mut Ui) {
     widgets::add_label_with_text(
         ui,
@@ -95,6 +101,7 @@ fn semiautomatic_labels(ui: &mut Ui) {
     ui.end_row();
 }
 
+// Adds the fields for the semi-automatic parameters and stores the values from the user inputs.
 fn semiautomatic_inputs(ui: &mut Ui, parameters: &mut Parameters) {
     widgets::add_filtered_field(
         ui,

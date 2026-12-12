@@ -42,6 +42,8 @@ pub struct SemiAutomaticParams {
     pub reynolds_number: f64,
     pub characteristic_length: f64,
 }
+
+#[derive(Debug, Clone)]
 pub struct AdvancedParams {
     pub tbl_coverage: Option<f64>,
     pub max_global_cells_given: Option<usize>,

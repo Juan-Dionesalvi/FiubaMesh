@@ -33,7 +33,7 @@ fn main() -> eframe::Result<()> {
             cc.egui_ctx.set_visuals(egui::Visuals::dark());
             cc.egui_ctx.set_pixels_per_point(1.2);
             let mut app = MyApp::new();
-            app.check_stl_parsing();
+            app.load_stl_file();
 
             Ok(Box::new(app))
         }),

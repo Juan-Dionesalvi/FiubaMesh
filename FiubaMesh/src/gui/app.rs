@@ -23,7 +23,7 @@ pub enum StatusMessage {
     Error(String),
 }
 
-// Data of the whole window. The views in vistas.rs read it and the methods below change it
+// Data of the whole window. The views in vistas.rs read it and the methods below change it.
 pub struct MyApp {
     pub(super) kernel: Arc<Kernel>,
 
@@ -48,8 +48,12 @@ pub struct MyApp {
     pub(super) is_stl_loaded: bool,
 }
 
-// Reads every pending message from the threads and updates the state of the app (once per frame)
+
 impl MyApp {
+    
+    // Loads the configuration from the persistence file.
+    // If there is no configuration stored, starts with the setup view.
+    // Initializes all the attributes needed (kernel, channel, etc.)
     pub fn new() -> Self {
         let configuration = AppConfiguration::load_configuration();
 
@@ -121,38 +125,42 @@ impl MyApp {
 
         constant_dir.join("triSurface").is_dir()
     }
-
+    
+    // Sets the app status based on the error received, reproducing it´s error message.
     fn process_error(&mut self, error: GenericError) {
         match error {
             GenericError::SystemFailureError(text) => {
-                self.set_status(StatusMessage::Error(text));
+                self.set_status(StatusMessage::Error(format!("Error del sistema: {text}")));
             }
             GenericError::InvalidConfiguration(text) => {
-                self.set_status(StatusMessage::Error(text));
+                self.set_status(StatusMessage::Error(format!("Configuración inválida: {text}")));
             }
             GenericError::IOError(text) => {
-                self.set_status(StatusMessage::Error(text));
+                self.set_status(StatusMessage::Error(format!("Error de lectura/escritura: {text}")));
             }
             GenericError::InvalidOpenFoamEnviroment(text) => {
-                self.set_status(StatusMessage::Error(text));
+                self.set_status(StatusMessage::Error(format!("Entorno de OpenFOAM inválido: {text}")));
             }
             GenericError::CommandFailure(text) => {
-                self.set_status(StatusMessage::Error(text));
+                self.set_status(StatusMessage::Error(format!("Comando fallido: {text}")));
             }
             GenericError::InvalidStl(text) => {
-                self.set_status(StatusMessage::Error(text));
+                self.set_status(StatusMessage::Error(format!("STL inválido: {text}")));
+            },
+            GenericError::Busy => {
+                self.set_status(StatusMessage::Error(format!("El programa se encuentra ocupado.")));
             }
-            _ => {}
+            GenericError::Stopped => {
+                self.set_status(StatusMessage::Error(format!("Proceso detenido.")));
+            }
         }
     }
-
+    
+    // Acts upon a message received from the kernel.
     fn process_messages(&mut self, message: Message) {
         match message {
             Message::Command(command) => {
                 self.history.push(format!("$ {}", command));
-            }
-            Message::StateUpdated(_kernel_state) => {
-                // CHAU CHAU
             }
             Message::Error(error) => {
                 self.process_error(error);
@@ -193,9 +201,11 @@ impl MyApp {
             Message::OpeningParaview => {
                 self.set_status(StatusMessage::Info("Abriendo ParaView...".to_string()));
             }
+            Message::StateUpdated(_kernel_state) => {}
         }
     }
 
+    // Creates a new thread in wich to execute a kernel task.
     fn spawn_kernel_task<F>(&mut self, task: F)
     where
         F: FnOnce(&Kernel) + Send + 'static,
@@ -218,10 +228,11 @@ impl MyApp {
         }
     }
 
+    // Generates an OpenFOAM case with the current manual parameters.
     fn generate_case_manually(&mut self) {
         match self.parameters.to_kernel_manual_params() {
             Ok(inputs) => {
-                let advanced_params = self.advanced.to_kernel_advanced_params();
+                let advanced_params = self.advanced.get_parameters();
 
                 self.spawn_kernel_task(move |kernel| {
                     let _ = kernel.generate_case_manually(inputs, advanced_params);
@@ -234,11 +245,12 @@ impl MyApp {
             }
         }
     }
-
+    
+    // Generates an OpenFOAM case with the current semi-automatic parameters.
     fn generate_case_semi_automatically(&mut self) {
         match self.parameters.to_kernel_semi_automatic_params() {
             Ok(inputs) => {
-                let advanced_params = self.advanced.to_kernel_advanced_params();
+                let advanced_params = self.advanced.get_parameters();
 
                 self.spawn_kernel_task(move |kernel| {
                     let _ = kernel.generate_case_semi_automatically(inputs, advanced_params);
@@ -252,8 +264,8 @@ impl MyApp {
         }
     }
 
-    // Starts generating the case files from the STL, the layer parameters and the advanced options
-    // Shows an error instead if there is no STL or the domain is invalid
+    // Starts generating the case files from the STL, the layer parameters and the advanced options.
+    // Shows an error instead if there is no STL or the domain is invalid.
     pub(super) fn generate_case(&mut self) {
         match self.parameters.mode {
             ParamMode::Manual => {
@@ -265,14 +277,16 @@ impl MyApp {
         }
     }
 
+    // Starts the meshing process in the current case directory.
     pub(super) fn start_meshing_in_current_case_directory(&mut self) {
         self.spawn_kernel_task(move |kernel| {
             let _ = kernel.mesh_case_openfoam();
         });
     }
 
-    pub(super) fn is_cases_directory(configurations_dir: &PathBuf) -> bool {
-        let dir_entry = match fs::read_dir(configurations_dir) {
+    // Returns true if the given directory has at least one generated case inside of it.
+    pub(super) fn is_cases_directory(directory: &PathBuf) -> bool {
+        let dir_entry = match fs::read_dir(directory) {
             Ok(dir_entry) => dir_entry,
             Err(_) => {return false;},
         };
@@ -293,6 +307,7 @@ impl MyApp {
         false
     }
 
+    // Meshes all the valid folders inside 'root'.
     pub(super) fn start_batch_meshing(&mut self, root: PathBuf) {
         if Self::is_cases_directory(&root) {
             self.spawn_kernel_task(move |kernel| {
@@ -304,6 +319,7 @@ impl MyApp {
 
     }
 
+    // Opens paraview using the current case directory.
     pub(super) fn open_paraview(&mut self) {
         self.set_status(StatusMessage::Info("Buscando paraview...".to_string()));
         self.spawn_kernel_task(move |kernel| {
@@ -311,28 +327,32 @@ impl MyApp {
         });
     }
 
-    // Handles STOP: raises the stop flag first so no new step begins, then kills the running OpenFOAM processes
+    // Tells the kernel to stop the current process and informs the user about it.
     pub(super) fn stop_meshing(&mut self) {
         self.kernel.stop();
         self.set_status(StatusMessage::Info("Deteniendo procesos...".to_string()));
     }
 
+    // Changes the current status, setting the time in wich it happened.
     pub(super) fn set_status(&mut self, status: StatusMessage) {
         self.status = status;
         self.status_at = Instant::now();
     }
     
+    // Updates the current case directory in the app and kernel as well.
     pub(super) fn set_case_directory(&mut self, new_directory: PathBuf) {
         self.configuration.case_directory = Some(new_directory.clone());
         self.kernel.set_case_directory(new_directory);
     }
 
+    // Updates the OpenFOAM environment in the app and kernel as well.
     pub(super) fn set_openfoam_environment(&mut self, new_directory: PathBuf) {
         self.configuration.openfoam_environment = Some(new_directory.clone());
         self.kernel.set_openfoam_environment(new_directory);
     }
 
-    pub fn check_stl_parsing(&mut self) {
+    // Loads the current STL file (if there is one).
+    pub fn load_stl_file(&mut self) {
         if self.configuration.get_stl_path().is_empty() {
             return;
         }
@@ -344,8 +364,9 @@ impl MyApp {
     }
 }
 
-// Runs every frame: reads messages, paints the background, shows the screen of the current stage and the floating windows
 impl eframe::App for MyApp {
+    
+    // Runs every frame: reads messages, paints the background, shows the screen of the current stage and the floating windows.
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if let Some(zoom) = self.configuration.has_stored_zoom() {
             ui.ctx().set_zoom_factor(zoom);
@@ -414,6 +435,7 @@ impl eframe::App for MyApp {
         }
     }
 
+    // When closed, tells the kernel to stop meshing and saves the current configuration
     fn on_exit(&mut self) {
         if self.kernel.get_state() == KernelState::Meshing {
             self.kernel.stop();

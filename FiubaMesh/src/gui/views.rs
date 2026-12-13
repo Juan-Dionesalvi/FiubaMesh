@@ -47,7 +47,6 @@ impl MyApp {
                 !is_processing,
             ) {
                 self.configuration.stl_path = Some(file);
-                self.is_stl_loaded = false;
                 self.load_stl_file();
             }
             ui.add_space(10.0);
@@ -126,7 +125,7 @@ impl MyApp {
         is_case_ready: bool,
     ) {
         columns[0].with_layout(button_layout, |ui| {
-            if buttons::is_case_generation_button_pressed(ui, is_processing, self.is_stl_loaded)
+            if buttons::is_case_generation_button_pressed(ui, is_processing, self.kernel.has_stl_loaded())
                 && !self.has_to_show_confirmation_popup()
             {
                 self.generate_case();

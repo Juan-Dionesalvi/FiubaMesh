@@ -326,6 +326,11 @@ impl Kernel {
     pub fn get_state(&self) -> KernelState {
         *lock(&self.state)
     }
+
+    // Returns true if there is a loaded stl
+    pub fn has_stl_loaded(&self) -> bool {
+        lock(&self.loaded).is_some()
+    }
 }
 
 #[cfg(test)]

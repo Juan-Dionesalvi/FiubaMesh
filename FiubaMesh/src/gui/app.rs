@@ -45,7 +45,6 @@ pub struct MyApp {
     pub(super) show_confirmation_popup: bool,
 
     pub(super) is_in_setup: bool,
-    pub(super) is_stl_loaded: bool,
 }
 
 impl MyApp {
@@ -85,7 +84,6 @@ impl MyApp {
             advanced: configuration.get_advanced_settings(),
             show_confirmation_popup: false,
             is_in_setup,
-            is_stl_loaded: false,
         }
     }
 
@@ -182,7 +180,6 @@ impl MyApp {
                     self.history.push(line);
                 }
 
-                self.is_stl_loaded = true;
             }
             Message::MeshingSuccess => {
                 self.set_status(StatusMessage::Success(

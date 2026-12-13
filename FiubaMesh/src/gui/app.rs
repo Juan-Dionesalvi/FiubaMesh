@@ -147,12 +147,12 @@ impl MyApp {
                 self.set_status(StatusMessage::Error(format!("STL inválido: {text}")));
             }
             GenericError::Busy => {
-                self.set_status(StatusMessage::Error(format!(
-                    "El programa se encuentra ocupado."
-                )));
+                self.set_status(StatusMessage::Error(
+                    "El programa se encuentra ocupado.".to_string(),
+                ));
             }
             GenericError::Stopped => {
-                self.set_status(StatusMessage::Error(format!("Proceso detenido.")));
+                self.set_status(StatusMessage::Error("Proceso detenido.".to_string()));
             }
         }
     }
@@ -176,7 +176,6 @@ impl MyApp {
                 for line in report {
                     self.history.push(line);
                 }
-
             }
             Message::MeshingSuccess => {
                 self.set_status(StatusMessage::Success(
@@ -248,7 +247,11 @@ impl MyApp {
 
     // Generates an OpenFOAM case with the current semi-automatic parameters.
     fn generate_case_semi_automatically(&mut self) {
-        match self.configuration.parameters.to_kernel_semi_automatic_params() {
+        match self
+            .configuration
+            .parameters
+            .to_kernel_semi_automatic_params()
+        {
             Ok(inputs) => {
                 let advanced_params = self.advanced.get_parameters();
 

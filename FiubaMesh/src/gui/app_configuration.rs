@@ -103,7 +103,7 @@ impl AppConfiguration {
             None => AdvancedSettings::default(),
         }
     }
-    /* 
+    /*
     // Returns the stored program parameters (if found).
     pub fn get_parameters(&self) -> Parameters {
         match &self.parameters {
@@ -112,7 +112,7 @@ impl AppConfiguration {
         }
     }
     */
-    
+
     // Returns the stored STL path.
     // Returns an empty string if no path is found.
     pub fn get_stl_path(&self) -> String {

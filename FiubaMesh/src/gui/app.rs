@@ -13,7 +13,7 @@ use std::thread;
 use std::time::Instant;
 
 use super::advanced_settings::AdvancedSettings;
-use super::parameters::{ParamMode, Parameters};
+use super::parameters::ParamMode;
 use std::sync::Arc;
 
 pub enum StatusMessage {
@@ -28,8 +28,6 @@ pub struct MyApp {
     pub(super) kernel: Arc<Kernel>,
 
     pub(super) configuration: AppConfiguration,
-
-    pub(super) parameters: Parameters,
 
     pub(super) status: StatusMessage,
     pub(super) status_at: Instant,
@@ -77,7 +75,6 @@ impl MyApp {
             status: StatusMessage::None,
             status_at: Instant::now(),
             receiver,
-            parameters: configuration.get_parameters(),
             show_diagnosis: false,
             history: Vec::new(),
             show_advanced: false,
@@ -233,7 +230,7 @@ impl MyApp {
 
     // Generates an OpenFOAM case with the current manual parameters.
     fn generate_case_manually(&mut self) {
-        match self.parameters.to_kernel_manual_params() {
+        match self.configuration.parameters.to_kernel_manual_params() {
             Ok(inputs) => {
                 let advanced_params = self.advanced.get_parameters();
 
@@ -251,7 +248,7 @@ impl MyApp {
 
     // Generates an OpenFOAM case with the current semi-automatic parameters.
     fn generate_case_semi_automatically(&mut self) {
-        match self.parameters.to_kernel_semi_automatic_params() {
+        match self.configuration.parameters.to_kernel_semi_automatic_params() {
             Ok(inputs) => {
                 let advanced_params = self.advanced.get_parameters();
 
@@ -270,7 +267,7 @@ impl MyApp {
     // Starts generating the case files from the STL, the layer parameters and the advanced options.
     // Shows an error instead if there is no STL or the domain is invalid.
     pub(super) fn generate_case(&mut self) {
-        match self.parameters.mode {
+        match self.configuration.parameters.mode {
             ParamMode::Manual => {
                 self.generate_case_manually();
             }
@@ -446,7 +443,6 @@ impl eframe::App for MyApp {
             self.kernel.stop();
         }
 
-        self.configuration.parameters = Some(self.parameters.clone());
         let _ = self.configuration.save_configuration();
     }
 }

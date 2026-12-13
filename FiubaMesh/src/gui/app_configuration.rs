@@ -9,7 +9,8 @@ use std::path::PathBuf;
 pub struct AppConfiguration {
     pub workspace_directory: Option<PathBuf>,
     pub advanced_settings: Option<AdvancedSettings>,
-    pub parameters: Option<Parameters>,
+    #[serde(default)]
+    pub parameters: Parameters,
     pub stl_path: Option<String>,
     pub case_directory: Option<PathBuf>,
     pub openfoam_environment: Option<PathBuf>,
@@ -102,7 +103,7 @@ impl AppConfiguration {
             None => AdvancedSettings::default(),
         }
     }
-
+    /* 
     // Returns the stored program parameters (if found).
     pub fn get_parameters(&self) -> Parameters {
         match &self.parameters {
@@ -110,7 +111,8 @@ impl AppConfiguration {
             None => Parameters::default(),
         }
     }
-
+    */
+    
     // Returns the stored STL path.
     // Returns an empty string if no path is found.
     pub fn get_stl_path(&self) -> String {

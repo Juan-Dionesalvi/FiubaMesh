@@ -51,13 +51,13 @@ impl MyApp {
             }
             ui.add_space(10.0);
 
-            widgets::selector_mode(ui, &mut self.parameters.mode);
+            widgets::selector_mode(ui, &mut self.configuration.parameters.mode);
 
-            if self.parameters.mode == ParamMode::Manual {
-                widgets::selector_thickness(ui, &mut self.parameters.thickness);
+            if self.configuration.parameters.mode == ParamMode::Manual {
+                widgets::selector_thickness(ui, &mut self.configuration.parameters.thickness);
             }
 
-            panels::panel_parameters(ui, &mut self.parameters);
+            panels::panel_parameters(ui, &mut self.configuration.parameters);
             ui.add_space(10.0);
 
             self.case_directory_selector(ui);

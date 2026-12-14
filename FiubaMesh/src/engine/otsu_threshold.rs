@@ -136,7 +136,7 @@ mod tests {
         add_pair_of_triangles(&mut mesh, 10.0, second_edge_length, second_angle)
             .expect("Could not add the triangles needed for the test");
 
-        mesh.add_region(Region::new(&"test".to_string(), 0, 4));
+        mesh.add_region(Region::new("test", 0, 4));
 
         let topology = Topology::new(&mesh);
 

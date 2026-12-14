@@ -215,7 +215,7 @@ mod tests {
         let mut load_report = LoadReport::new();
         match Welder::weld(&raw, 1e-6, &mut load_report) {
             Err(MeshError::ParseError(msg)) => assert!(msg.contains("Inconsistencia")),
-            _ => assert!(false),
+            _ => panic!(),
         }
     }
 

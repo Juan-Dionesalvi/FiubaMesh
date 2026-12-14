@@ -209,11 +209,11 @@ mod tests {
         let mesh = unit_cube_mesh();
         let topology = Topology::new(&mesh);
 
-        match GeometryReport::new(&mesh, &topology) {
-            Err(AnalysisError::NoRegions) => assert!(true),
-            Err(_) => assert!(false),
-            Ok(_) => assert!(false),
-        }
+        assert!(match GeometryReport::new(&mesh, &topology) {
+            Err(AnalysisError::NoRegions) => true,
+            Err(_) => false,
+            Ok(_) => false,
+        });
     }
 
     #[test]
@@ -239,22 +239,22 @@ mod tests {
     fn test_unknown_region_returns_error() {
         let report = unit_cube_report();
 
-        match report.get_edge_length_distribution_in_region("cube 3") {
-            Err(AnalysisError::NoRegionFound { r_name }) => assert_eq!(r_name, "cube 3"),
-            Err(_) => assert!(false),
-            Ok(_) => assert!(false),
-        };
+        assert!(match report.get_edge_length_distribution_in_region("cube 3") {
+            Err(AnalysisError::NoRegionFound { r_name }) => matches!(r_name.as_str(), "cube 3"),
+            Err(_) => false,
+            Ok(_) => false,
+        });
 
-        match report.get_curvature_distribution_in_region("cube 3") {
-            Err(AnalysisError::NoRegionFound { r_name }) => assert_eq!(r_name, "cube 3"),
-            Err(_) => assert!(false),
-            Ok(_) => assert!(false),
-        };
+        assert!(match report.get_curvature_distribution_in_region("cube 3") {
+            Err(AnalysisError::NoRegionFound { r_name }) => matches!(r_name.as_str(), "cube 3"),
+            Err(_) => false,
+            Ok(_) => false,
+        });
 
-        match report.get_thickness_distribution_in_region("cube 3") {
-            Err(AnalysisError::NoRegionFound { r_name }) => assert_eq!(r_name, "cube 3"),
-            Err(_) => assert!(false),
-            Ok(_) => assert!(false),
-        };
+        assert!(match report.get_thickness_distribution_in_region("cube 3") {
+            Err(AnalysisError::NoRegionFound { r_name }) => matches!(r_name.as_str(), "cube 3"),
+            Err(_) => false,
+            Ok(_) => false,
+        });
     }
 }

@@ -101,7 +101,7 @@ mod tests {
         let v2 = mesh.add_vertex(Point::new(0.0, 1.0, 0.0));
 
         match mesh.add_triangle([v0, v1, v2]) {
-            Err(_) => assert!(false),
+            Err(_) => panic!(),
             Ok(tri_idx) => {
                 assert_eq!(tri_idx, 0);
                 assert_eq!(mesh.num_triangles(), 1);
@@ -116,11 +116,11 @@ mod tests {
         mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
         mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
 
-        match mesh.add_triangle([0, 1, 2]) {
-            Err(MeshError::IndexOutOfBounds { .. }) => assert!(true),
-            Err(_) => assert!(false),
-            Ok(_) => assert!(false),
-        }
+        assert!(match mesh.add_triangle([0, 1, 2]) {
+            Err(MeshError::IndexOutOfBounds { .. }) => true,
+            Err(_) => false,
+            Ok(_) => false,
+        });
     }
 
     #[test]
@@ -129,24 +129,24 @@ mod tests {
         mesh.add_vertex(Point::new(0.0, 0.0, 0.0));
         mesh.add_vertex(Point::new(1.0, 0.0, 0.0));
 
-        match mesh.add_triangle([0, 0, 1]) {
-            Err(MeshError::DegenerateTriangle { .. }) => assert!(true),
-            Err(_) => assert!(false),
-            Ok(_) => assert!(false),
-        }
+        assert!(match mesh.add_triangle([0, 0, 1]) {
+            Err(MeshError::DegenerateTriangle { .. }) => true,
+            Err(_) => false,
+            Ok(_) => false,
+        });
     }
 
     #[test]
     fn test_precision_preservation_in_mesh() {
         let mut mesh = SurfaceMesh::new();
         let high_prec_coord = Point::new(
-            0.0284444446623325348,
+            0.028_444_444_662_332_535,
             0.021498428657650948,
             -5.26598108561314e-18,
         );
 
         let idx = mesh.add_vertex(high_prec_coord);
-        assert_eq!(mesh.vertices[idx as usize].x, 0.0284444446623325348);
+        assert_eq!(mesh.vertices[idx as usize].x, 0.028_444_444_662_332_535);
         assert_eq!(mesh.vertices[idx as usize].y, 0.021498428657650948);
         assert_eq!(mesh.vertices[idx as usize].z, -5.26598108561314e-18);
     }

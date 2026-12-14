@@ -262,7 +262,7 @@ mod tests {
 
         let _ = execute_openfoam_command(
             "blockMesh",
-            &dir_prueba,
+            dir_prueba,
             Path::new("/opt/openfoam14/etc/bashrc"),
             "blockMesh.log",
             "blockMeshDict",
@@ -280,7 +280,7 @@ mod tests {
         let temp = DirTemporal::new("./test_limpieza_procesadores");
         let dir_prueba = temp.path();
 
-        fs::create_dir_all(&dir_prueba)
+        fs::create_dir_all(dir_prueba)
             .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
         fs::create_dir_all(dir_prueba.join("processor0"))
@@ -297,7 +297,7 @@ mod tests {
         fs::write(dir_prueba.join("snappyHexMesh.log"), "log falso")
             .expect("Fallo el test test_limpiar_carpetas_procesadores_borra_solo_lo_correcto");
 
-        let result = clean_processors_directories(&dir_prueba);
+        let result = clean_processors_directories(dir_prueba);
         assert!(result.is_ok());
 
         assert!(!dir_prueba.join("processor0").exists());

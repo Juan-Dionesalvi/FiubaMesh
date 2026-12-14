@@ -601,7 +601,7 @@ mod tests {
         mesh.add_triangle([point_b, point_a, point_d])
             .expect("Could add the triangle needed for the test");
 
-        mesh.add_region(Region::new(&"region".to_string(), 0, 2));
+        mesh.add_region(Region::new("region", 0, 2));
 
         let topology = Topology::new(&mesh);
 

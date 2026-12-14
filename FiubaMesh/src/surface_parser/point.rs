@@ -127,7 +127,7 @@ mod tests {
         let p1 = Point::new(0.0, 0.0, 0.0);
         let p2 = Point::new(1.0, 1.0, 0.0);
 
-        assert!(p1.angle(&p2) == None);
+        assert!(p1.angle(&p2).is_none());
     }
 
     #[test]

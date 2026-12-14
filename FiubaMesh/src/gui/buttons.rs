@@ -80,7 +80,7 @@ pub fn get_selected_number_from_zoom_button(ui: &mut Ui) -> Option<f32> {
 // Shows the button to select an STL path and returns the path if any is chosen.
 pub fn get_selected_path_from_stl_button(
     ui: &mut Ui,
-    path_stl: &mut String,
+    path_stl: &mut str,
     is_enabled: bool,
 ) -> Option<String> {
     let stl_text = RichText::new("Seleccionar STL")
@@ -102,7 +102,7 @@ pub fn get_selected_path_from_stl_button(
         ui.label(if path_stl.is_empty() {
             "Ningún archivo seleccionado"
         } else {
-            path_stl.as_str()
+            path_stl
         });
     });
 

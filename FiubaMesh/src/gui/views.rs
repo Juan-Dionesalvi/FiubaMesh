@@ -125,8 +125,11 @@ impl MyApp {
         is_case_ready: bool,
     ) {
         columns[0].with_layout(button_layout, |ui| {
-            if buttons::is_case_generation_button_pressed(ui, is_processing, self.kernel.has_stl_loaded())
-                && !self.has_to_show_confirmation_popup()
+            if buttons::is_case_generation_button_pressed(
+                ui,
+                is_processing,
+                self.kernel.has_stl_loaded(),
+            ) && !self.has_to_show_confirmation_popup()
             {
                 self.generate_case();
             }
@@ -221,7 +224,7 @@ impl MyApp {
 
     // Tries to rename the path of the current case directory, informing the result.
     fn save_case_as(&mut self, new_path: PathBuf) {
-        match fs::rename(&self.configuration.get_case_directory(), &new_path) {
+        match fs::rename(self.configuration.get_case_directory(), &new_path) {
             Ok(_) => {
                 self.set_status(StatusMessage::Success(
                     "Caso guardado con éxito.".to_string(),

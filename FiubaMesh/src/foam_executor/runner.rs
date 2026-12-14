@@ -88,7 +88,7 @@ pub fn execute_openfoam_command(
 
     verify_dictionaries(dir_case, dict_name)?;
 
-    fs::create_dir_all(dir_case.join("logs")).map_err(|error| RunnerError::Io(error))?;
+    fs::create_dir_all(dir_case.join("logs")).map_err(RunnerError::Io)?;
 
     let log_path = dir_case.join("logs").join(log_name);
     let log_file = File::create(log_path)?;

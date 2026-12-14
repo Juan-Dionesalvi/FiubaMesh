@@ -1,12 +1,12 @@
-use super::distribution::Distribution;
 use super::analysis_errors::AnalysisError;
+use super::distribution::Distribution;
 use crate::analysis::ray_tracing::calculate_gap;
-use crate::mesh::{Point, Region, Topology};
+use crate::surface_parser::{Point, Region, Topology};
 
-use super::region_area::calculate_area;
 use super::edge_length::calculate_edge_length;
-use super::surface_curvature::calculate_surface_curvature;
 use super::ray_tracing::calculate_thickness;
+use super::region_area::calculate_area;
+use super::surface_curvature::calculate_surface_curvature;
 
 pub struct RegionGeometry {
     name: String,
@@ -22,12 +22,17 @@ impl RegionGeometry {
     // Fails if:
     // - the creation of the edge length distribution fails
     // - the creation of the surface curvature distribution fails
-    pub fn new (vertices: &[Point], triangles: &[[u32; 3]], region: &Region, topology: &Topology) -> Result<RegionGeometry, AnalysisError> {
+    pub fn new(
+        vertices: &[Point],
+        triangles: &[[u32; 3]],
+        region: &Region,
+        topology: &Topology,
+    ) -> Result<RegionGeometry, AnalysisError> {
         Ok(RegionGeometry {
             name: region.name.clone(),
             area: calculate_area(vertices, triangles, &region.tris),
             edge_length: calculate_edge_length(vertices, triangles, &region.tris, topology)?,
-            curvature: calculate_surface_curvature(vertices, triangles, &region.tris, topology)?, 
+            curvature: calculate_surface_curvature(vertices, triangles, &region.tris, topology)?,
             thickness: calculate_thickness(vertices, triangles, &region.tris),
             gap: calculate_gap(vertices, triangles, &region.tris),
         })
@@ -62,15 +67,15 @@ impl RegionGeometry {
     pub fn get_gap(&self) -> Option<&Distribution> {
         self.gap.as_ref()
     }
-} 
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::SurfaceMesh;
+    use crate::surface_parser::SurfaceMesh;
 
     const TOLERANCE: f64 = 1e-9;
-    
+
     //unitary cube, 8 vertices, 12 triangles
     fn unit_cube_data() -> (Vec<Point>, Vec<[u32; 3]>) {
         let vertices = vec![
@@ -85,25 +90,31 @@ mod tests {
         ];
 
         let triangles = vec![
-            [0, 2, 1], [0, 3, 2], // (z = 0)
-            [4, 5, 6], [4, 6, 7], // (z = 1)
-            [0, 1, 5], [0, 5, 4], // (y = 0)
-            [3, 7, 6], [3, 6, 2], // (y = 1)
-            [0, 4, 7], [0, 7, 3], // (x = 0)
-            [1, 2, 6], [1, 6, 5], // (x = 1)
+            [0, 2, 1],
+            [0, 3, 2], // (z = 0)
+            [4, 5, 6],
+            [4, 6, 7], // (z = 1)
+            [0, 1, 5],
+            [0, 5, 4], // (y = 0)
+            [3, 7, 6],
+            [3, 6, 2], // (y = 1)
+            [0, 4, 7],
+            [0, 7, 3], // (x = 0)
+            [1, 2, 6],
+            [1, 6, 5], // (x = 1)
         ];
 
         (vertices, triangles)
     }
 
     fn geometry(vertices: Vec<Point>, triangles: Vec<[u32; 3]>) -> RegionGeometry {
-
         let mut mesh = SurfaceMesh::new();
         for v in &vertices {
             mesh.add_vertex(*v);
         }
         for t in &triangles {
-            mesh.add_triangle(*t).expect("Error produced adding a triangle");
+            mesh.add_triangle(*t)
+                .expect("Error produced adding a triangle");
         }
         let topology = Topology::new(&mesh);
 
@@ -130,4 +141,3 @@ mod tests {
         assert!((geom.area - 6.0).abs() < TOLERANCE);
     }
 }
-

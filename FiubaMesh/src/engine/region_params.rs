@@ -367,7 +367,7 @@ impl RegionParams {
 mod tests {
     use super::*;
     use crate::analysis::geometry_report::GeometryReport;
-    use crate::mesh::{Point, Region, SurfaceMesh, Topology};
+    use crate::surface_parser::{Point, Region, SurfaceMesh, Topology};
 
     const VALID_MIN_LEVEL: usize = 1;
     const VALID_MAX_LEVEL: usize = 3;

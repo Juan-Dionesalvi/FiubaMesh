@@ -324,7 +324,7 @@ impl MesherParams {
 mod tests {
     use super::*;
     use crate::engine::user_inputs::UserInputs;
-    use crate::mesh::{Point, Region, SurfaceMesh, Topology};
+    use crate::surface_parser::{Point, Region, SurfaceMesh, Topology};
 
     const VALID_INITIAL_THICKNESS: f64 = 0.001;
     const VALID_N_LAYERS: usize = 3;

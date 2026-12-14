@@ -1,7 +1,10 @@
-pub mod advanced_settings;
+mod advanced_settings;
 pub mod app;
-pub mod parameters;
-pub mod views;
 mod app_configuration;
-mod widgets;
+mod buttons;
+mod configuration_window;
 mod gui_listener;
+mod panels;
+mod parameters;
+mod views;
+mod widgets;

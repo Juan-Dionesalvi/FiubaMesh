@@ -99,7 +99,7 @@ mod tests {
     use super::*;
     use crate::{
         analysis::geometry_report::GeometryReport,
-        mesh::{MeshError, Point, Region, SurfaceMesh, Topology},
+        surface_parser::{MeshError, Point, Region, SurfaceMesh, Topology},
     };
     use std::f64::consts::PI;
 

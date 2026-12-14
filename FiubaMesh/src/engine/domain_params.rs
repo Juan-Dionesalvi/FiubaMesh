@@ -572,7 +572,7 @@ impl DomainParams {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::{Point, Region, SurfaceMesh, Topology};
+    use crate::surface_parser::{Point, Region, SurfaceMesh, Topology};
 
     const EPSILON: f64 = 1e-8;
     const BBOX_MIN: [f64; 3] = [0.0, 0.0, 0.0];

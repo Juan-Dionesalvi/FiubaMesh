@@ -442,11 +442,7 @@ impl MyApp {
     pub fn path_does_not_contain_spaces(case_dir: &Path) -> bool {
         let full_path = std::fs::canonicalize(case_dir).unwrap_or_else(|_| case_dir.to_path_buf());
 
-        if full_path.as_os_str().as_bytes().contains(&b' ') {
-            return false;
-        }
-
-        true
+        !full_path.as_os_str().as_bytes().contains(&b' ')
     }
 
     // Shows the initial view in wich to set up the workspace directory.

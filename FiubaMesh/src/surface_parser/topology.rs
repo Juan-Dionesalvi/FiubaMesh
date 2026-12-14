@@ -46,10 +46,8 @@ impl Topology {
         let mut tria2 = mesh.triangles[*tri2];
         tria1.sort();
         tria2.sort();
-        if tria1[0] == tria2[0] && tria1[1] == tria2[1] && tria1[2] == tria2[2] {
-            return false;
-        }
-        true
+        
+        !(tria1[0] == tria2[0] && tria1[1] == tria2[1] && tria1[2] == tria2[2])
     }
 
     /// Builds an adjacency list where each entry contains the indices of neighboring triangles

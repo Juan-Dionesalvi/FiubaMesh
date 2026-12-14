@@ -14,6 +14,9 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./FiubaMesh
     steps:
     - uses: actions/checkout@v4
     - name: Build

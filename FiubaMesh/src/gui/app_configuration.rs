@@ -103,15 +103,6 @@ impl AppConfiguration {
             None => AdvancedSettings::default(),
         }
     }
-    /* 
-    // Returns the stored program parameters (if found).
-    pub fn get_parameters(&self) -> Parameters {
-        match &self.parameters {
-            Some(params) => params.clone(),
-            None => Parameters::default(),
-        }
-    }
-    */
     
     // Returns the stored STL path.
     // Returns an empty string if no path is found.

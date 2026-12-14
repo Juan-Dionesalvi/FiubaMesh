@@ -483,7 +483,7 @@ impl MyApp {
         ui.add_space(60.0);
         ui.heading("Bienvenido a FiubaMesh");
         ui.add_space(10.0);
-        ui.label("Antes de comenzar, elija una carpeta donde se guardarán los casos de OpenFOAM.");
+        ui.label("Antes de comenzar, elija una carpeta donde se generarán los casos de OpenFOAM.");
         ui.label("Podrás cambiar esta ubicación más adelante desde Configuración avanzada.");
     }
 

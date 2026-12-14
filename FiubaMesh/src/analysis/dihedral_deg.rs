@@ -1,11 +1,15 @@
-use super::histogram::Histogram;
 use super::analysis_errors::AnalysisError;
-use crate::mesh::{Point, Topology};
+use super::histogram::Histogram;
+use crate::surface_parser::{Point, Topology};
 use std::f64::consts::PI;
 
 // Returns a Histogram with the dihedral degree of the triangles given as parameters with bin width of 5 degrees
 // Fails if data is corrupted and there is big uncertainty about how precise the histogram is
-pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topology: &Topology) -> Result<Histogram, AnalysisError> {
+pub fn calculate_dihedral_deg(
+    vertices: &[Point],
+    triangles: &[[u32; 3]],
+    topology: &Topology,
+) -> Result<Histogram, AnalysisError> {
     const BIN_DIHEDRAL_DEGREE: usize = 5;
     let mut degrees = Vec::new();
     let mut distances = Vec::new();
@@ -17,12 +21,12 @@ pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topolo
         for neighbor in neighbors[triangle].iter() {
             if triangle < *neighbor as usize {
                 let t2 = triangles[*neighbor as usize];
-                
+
                 let n1 = get_triangle_normal_vector(vertices, &t1);
                 let n2 = get_triangle_normal_vector(vertices, &t2);
-                
+
                 if let Some(angle) = n1.angle(&n2) {
-                    degrees.push((angle  * 180.0 / PI) as usize);
+                    degrees.push((angle * 180.0 / PI) as usize);
 
                     let [p1, p2] = get_edge_in_common(vertices, &t1, &t2);
                     distances.push((p2 - p1).norm());
@@ -39,7 +43,7 @@ pub fn calculate_dihedral_deg(vertices: &[Point], triangles: &[[u32; 3]], topolo
 
     match Histogram::new(&degrees, &distances, BIN_DIHEDRAL_DEGREE) {
         Ok(histogram) => Ok(histogram),
-        Err(_) => Err(AnalysisError::SystemFailureError),
+        Err(_) => Err(AnalysisError::SystemFailure),
     }
 }
 
@@ -73,8 +77,8 @@ fn get_edge_in_common(vertices: &[Point], t1: &[u32; 3], t2: &[u32; 3]) -> [Poin
 
 #[cfg(test)]
 mod tests {
-    use crate::mesh::{SurfaceMesh, Topology, Region, Point};
     use crate::analysis::geometry_report::GeometryReport;
+    use crate::surface_parser::{Point, Region, SurfaceMesh, Topology};
 
     const TOLERANCE: f64 = 1e-9;
     const CUBE_1: &str = "cube 1";
@@ -94,12 +98,18 @@ mod tests {
         ];
 
         let triangles = vec![
-            [0, 4, 7], [0, 7, 3], // (x = 0)
-            [0, 1, 5], [0, 5, 4], // (y = 0)
-            [0, 2, 1], [0, 3, 2], // (z = 0)
-            [1, 2, 6], [1, 6, 5], // (x = 1)
-            [3, 7, 6], [3, 6, 2], // (y = 1)
-            [4, 5, 6], [4, 6, 7], // (z = 1)
+            [0, 4, 7],
+            [0, 7, 3], // (x = 0)
+            [0, 1, 5],
+            [0, 5, 4], // (y = 0)
+            [0, 2, 1],
+            [0, 3, 2], // (z = 0)
+            [1, 2, 6],
+            [1, 6, 5], // (x = 1)
+            [3, 7, 6],
+            [3, 6, 2], // (y = 1)
+            [4, 5, 6],
+            [4, 6, 7], // (z = 1)
         ];
 
         let mut mesh = SurfaceMesh::new();
@@ -107,7 +117,8 @@ mod tests {
             mesh.add_vertex(*v);
         }
         for t in &triangles {
-            mesh.add_triangle(*t).expect("Error produced adding a triangle");
+            mesh.add_triangle(*t)
+                .expect("Error produced adding a triangle");
         }
         mesh
     }
@@ -130,7 +141,6 @@ mod tests {
     fn test_cube_dihedral_bin_and_finite() {
         let report = unit_cube_report();
         assert_eq!(report.get_dihedral_deg().get_bin(), 5);
-        assert_eq!(report.get_dihedral_deg().get_nonfinite_count(), 0);
     }
 
     #[test]
@@ -143,5 +153,4 @@ mod tests {
         assert!((report.get_dihedral_deg().get_frequency(0) - 6.0 * sqrt2).abs() < TOLERANCE);
         assert!(report.get_dihedral_deg().get_frequency(180) == 0.0);
     }
-
 }

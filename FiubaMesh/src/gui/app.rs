@@ -1,277 +1,451 @@
+use crate::core::generic_error::GenericError;
+use crate::core::kernel::Kernel;
+use crate::core::kernel::KernelState;
+use crate::core::kernel::Message;
+use crate::gui::app_configuration::AppConfiguration;
+use crate::gui::gui_listener::GuiListener;
+use eframe::egui;
+use std::fs;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::mpsc;
+use std::thread;
+use std::time::Instant;
 
-use eframe::egui;
-
-use super::threads::{self, LayerInputs, Message};
-use super::widgets::{domain_bounds, AdvancedSettings, ParamMode, Parameters, Thickness};
-use crate::foam::runner::stop_meshing;
-use crate::foam::runner::open_paraview;
-use crate::gui::threads::MeshOptions;
-use std::sync::atomic::{AtomicBool, Ordering};
+use super::advanced_settings::AdvancedSettings;
+use super::parameters::ParamMode;
 use std::sync::Arc;
 
-// Stage of the app: Configuration (input form), Processing (generating the case files),
-// MeshingApproved (asks to run OpenFOAM) and Meshing (OpenFOAM running)
-#[derive(PartialEq)]
-pub(super) enum AppState {
-    Configuration,
-    Processing,
-    MeshingApproved,
-    Meshing,
+pub enum StatusMessage {
+    None,
+    Info(String),
+    Success(String),
+    Error(String),
 }
 
-// Data of the whole window. The views in vistas.rs read it and the methods below change it
+// Data of the whole window. The views in vistas.rs read it and the methods below change it.
 pub struct MyApp {
-    pub(super) path_stl: String,
-    pub(super) parameters: Parameters,
+    pub(super) kernel: Arc<Kernel>,
 
-    pub(super) state: AppState,
-    pub(super) current_msg: String,
+    pub(super) configuration: AppConfiguration,
 
-    // Channel used by the threads to send messages to the GUI
-    receptor_message: mpsc::Receiver<Message>,
-    emisor_message: mpsc::Sender<Message>,
+    pub(super) status: StatusMessage,
+    pub(super) status_at: Instant,
 
-    pub(super) show_debug: bool,
-    pub(super) historial_debug: Vec<String>,
-    // Raised when the user presses STOP. The threads check it before each step
-    stop_flag: Arc<AtomicBool>,
+    receiver: mpsc::Receiver<Message>,
+
+    pub(super) show_diagnosis: bool,
+    pub(super) history: Vec<String>,
 
     pub(super) show_advanced: bool,
     pub(super) advanced: AdvancedSettings,
-}
-// Creates the app in the Configuration stage with default parameters and an empty channel
-impl Default for MyApp {
-    fn default() -> Self {
-        let (emisor, receptor) = mpsc::channel();
-        Self {
-            path_stl: String::new(),
-            parameters: Parameters::default(),
-            state: AppState::Configuration,
-            current_msg: String::new(),
-            receptor_message: receptor,
-            emisor_message: emisor,
-            show_debug: false,
-            historial_debug: Vec::new(),
-            stop_flag: Arc::new(AtomicBool::new(false)),
-            show_advanced: false,
-            advanced: AdvancedSettings::default(),
-        }
-    }
+
+    pub(super) show_confirmation_popup: bool,
+
+    pub(super) is_in_setup: bool,
 }
 
-// Reads every pending message from the threads and updates the state of the app (once per frame)
 impl MyApp {
-    fn procces_messages(&mut self) {
-        while let Ok(message) = self.receptor_message.try_recv() {
-            match message {
-                Message::Command(command) => {
-                    self.historial_debug.push(format!("$ {}", command));
-                }
-                Message::Progress(text) => {
-                    self.current_msg = text;
-                }
-                Message::CaseReady => {
-                    self.state = AppState::MeshingApproved;
-                }
-                Message::MeshingFinished => {
-                    self.state = AppState::Configuration;
-                    self.current_msg = "✅ Proceso finalizado con éxito.".to_string();
-                }
-                Message::Error(text) => {
-                    self.state = AppState::Configuration;
-                    self.current_msg = text;
-                }
-                Message::Log(line) => {
-                    self.historial_debug.push(line);
-                }
-                Message::Clear => {
-                    self.historial_debug.clear();
-                }
+    // Loads the configuration from the persistence file.
+    // If there is no configuration stored, starts with the setup view.
+    // Initializes all the attributes needed (kernel, channel, etc.)
+    pub fn new() -> Self {
+        let configuration = AppConfiguration::load_configuration();
+
+        let current_case_directory = configuration.get_case_directory();
+
+        let mut is_in_setup = true;
+
+        if configuration.workspace_directory.is_some() {
+            is_in_setup = false;
+        }
+
+        let (sender, receiver) = mpsc::channel();
+        let listener = GuiListener::new(sender);
+
+        let kernel = Arc::new(Kernel::new(
+            current_case_directory.clone(),
+            configuration.get_openfoam_environment(),
+            Some(Arc::new(listener)),
+        ));
+
+        Self {
+            kernel,
+            configuration: configuration.clone(),
+            status: StatusMessage::None,
+            status_at: Instant::now(),
+            receiver,
+            show_diagnosis: false,
+            history: Vec::new(),
+            show_advanced: false,
+            advanced: configuration.get_advanced_settings(),
+            show_confirmation_popup: false,
+            is_in_setup,
+        }
+    }
+
+    // Returns true if the system_dir contains the openFoam dicts
+    fn is_valid_system_dir(system_dir: &Path) -> bool {
+        let required_system_dicts = [
+            "blockMeshDict",
+            "controlDict",
+            "snappyHexMeshDict",
+            "surfaceFeaturesDict",
+            "meshQualityDict",
+        ];
+
+        for dict_name in required_system_dicts {
+            let dict_path = system_dir.join(dict_name);
+            if !dict_path.is_file() {
+                return false;
+            }
+        }
+        true
+    }
+
+    // Returns true if a case was already generated in case_directory
+    pub(super) fn case_generated(case_directory: &Path) -> bool {
+        let system_dir = case_directory.join("system");
+        let constant_dir = case_directory.join("constant");
+
+        if !system_dir.is_dir() || !constant_dir.is_dir() {
+            return false;
+        }
+
+        if !Self::is_valid_system_dir(&system_dir) {
+            return false;
+        }
+
+        constant_dir.join("triSurface").is_dir()
+    }
+
+    // Sets the app status based on the error received, reproducing it´s error message.
+    fn process_error(&mut self, error: GenericError) {
+        match error {
+            GenericError::SystemFailureError(text) => {
+                self.set_status(StatusMessage::Error(format!("Error del sistema: {text}")));
+            }
+            GenericError::InvalidConfiguration(text) => {
+                self.set_status(StatusMessage::Error(format!(
+                    "Configuración inválida: {text}"
+                )));
+            }
+            GenericError::IOError(text) => {
+                self.set_status(StatusMessage::Error(format!(
+                    "Error de lectura/escritura: {text}"
+                )));
+            }
+            GenericError::InvalidOpenFoamEnviroment(text) => {
+                self.set_status(StatusMessage::Error(format!(
+                    "Entorno de OpenFOAM inválido: {text}"
+                )));
+            }
+            GenericError::CommandFailure(text) => {
+                self.set_status(StatusMessage::Error(format!("Comando fallido: {text}")));
+            }
+            GenericError::InvalidStl(text) => {
+                self.set_status(StatusMessage::Error(format!("STL inválido: {text}")));
+            }
+            GenericError::Busy => {
+                self.set_status(StatusMessage::Error(
+                    "El programa se encuentra ocupado.".to_string(),
+                ));
+            }
+            GenericError::Stopped => {
+                self.set_status(StatusMessage::Error("Proceso detenido.".to_string()));
             }
         }
     }
 
-    // Starts generating the case files from the STL, the layer parameters and the advanced options
-    // Shows an error instead if there is no STL or the domain is invalid
+    // Acts upon a message received from the kernel.
+    fn process_messages(&mut self, message: Message) {
+        match message {
+            Message::Command(command) => {
+                self.history.push(format!("$ {}", command));
+            }
+            Message::Error(error) => {
+                self.process_error(error);
+            }
+            Message::Log(log_info) => {
+                self.history.push(log_info);
+            }
+            Message::StlLoaded(report) => {
+                self.history
+                    .push("--- Reporte de carga del STL ---".to_string());
+
+                for line in report {
+                    self.history.push(line);
+                }
+            }
+            Message::MeshingSuccess => {
+                self.set_status(StatusMessage::Success(
+                    "El mallado finalizó con éxito".to_string(),
+                ));
+            }
+            Message::MeshingQueueSuccess => {
+                self.set_status(StatusMessage::Success(
+                    "Mallado en cola finalizado con éxito".to_string(),
+                ));
+            }
+            Message::CaseGenerationSuccess => {
+                self.set_status(StatusMessage::Success(
+                    "Archivos de caso generados con éxito.".to_string(),
+                ));
+            }
+            Message::Stopped => {
+                self.set_status(StatusMessage::Info(
+                    "Mallado detenido por el usuario.".to_string(),
+                ));
+            }
+            Message::OpeningParaview => {
+                self.set_status(StatusMessage::Info("Abriendo ParaView...".to_string()));
+            }
+            Message::StateUpdated(_kernel_state) => {}
+        }
+    }
+
+    // Creates a new thread in wich to execute a kernel task.
+    fn spawn_kernel_task<F>(&mut self, task: F)
+    where
+        F: FnOnce(&Kernel) + Send + 'static,
+    {
+        let kernel = Arc::clone(&self.kernel);
+
+        let spawned = thread::Builder::new()
+            .name("kernel-task".into())
+            .spawn(move || {
+                task(&kernel);
+            });
+
+        match spawned {
+            Ok(_) => {}
+            Err(error) => {
+                self.set_status(StatusMessage::Error(format!(
+                    "No se pudo iniciar el proceso: {error}"
+                )));
+            }
+        }
+    }
+
+    // Generates an OpenFOAM case with the current manual parameters.
+    fn generate_case_manually(&mut self) {
+        match self.configuration.parameters.to_kernel_manual_params() {
+            Ok(inputs) => {
+                let advanced_params = self.advanced.get_parameters();
+
+                self.spawn_kernel_task(move |kernel| {
+                    let _ = kernel.generate_case_manually(inputs, advanced_params);
+                });
+            }
+            Err(error) => {
+                self.set_status(StatusMessage::Error(format!(
+                    "No fue posible generar el caso: {error}"
+                )));
+            }
+        }
+    }
+
+    // Generates an OpenFOAM case with the current semi-automatic parameters.
+    fn generate_case_semi_automatically(&mut self) {
+        match self
+            .configuration
+            .parameters
+            .to_kernel_semi_automatic_params()
+        {
+            Ok(inputs) => {
+                let advanced_params = self.advanced.get_parameters();
+
+                self.spawn_kernel_task(move |kernel| {
+                    let _ = kernel.generate_case_semi_automatically(inputs, advanced_params);
+                });
+            }
+            Err(error) => {
+                self.set_status(StatusMessage::Error(format!(
+                    "No fue posible generar el caso: {error}"
+                )));
+            }
+        }
+    }
+
+    // Starts generating the case files from the STL, the layer parameters and the advanced options.
+    // Shows an error instead if there is no STL or the domain is invalid.
     pub(super) fn generate_case(&mut self) {
-        if self.path_stl.is_empty() {
-            self.current_msg = "Error: Debes seleccionar un archivo STL.".to_string();
+        match self.configuration.parameters.mode {
+            ParamMode::Manual => {
+                self.generate_case_manually();
+            }
+            ParamMode::SemiAutomatic => {
+                self.generate_case_semi_automatically();
+            }
+        }
+    }
+
+    // Starts the meshing process in the current case directory.
+    pub(super) fn start_meshing_in_current_case_directory(&mut self) {
+        self.spawn_kernel_task(move |kernel| {
+            let _ = kernel.mesh_case_openfoam();
+        });
+    }
+
+    // Returns true if the given directory has at least one generated case inside of it.
+    pub(super) fn is_cases_directory(directory: &PathBuf) -> bool {
+        let dir_entry = match fs::read_dir(directory) {
+            Ok(dir_entry) => dir_entry,
+            Err(_) => {
+                return false;
+            }
+        };
+
+        for entry in dir_entry {
+            match entry {
+                Ok(entry) => {
+                    if Self::case_generated(entry.path().as_path()) {
+                        return true;
+                    }
+                }
+                Err(_) => {
+                    continue;
+                }
+            };
+        }
+
+        false
+    }
+
+    // Meshes all the valid folders inside 'root'.
+    pub(super) fn start_batch_meshing(&mut self, root: PathBuf) {
+        if Self::is_cases_directory(&root) {
+            self.spawn_kernel_task(move |kernel| {
+                let _ = kernel.mesh_queue(&root);
+            });
+        } else {
+            self.set_status(StatusMessage::Error(
+                "La carpeta de casos debe contener al menos un caso válido".to_string(),
+            ));
+        }
+    }
+
+    // Opens paraview using the current case directory.
+    pub(super) fn open_paraview(&mut self) {
+        self.set_status(StatusMessage::Info("Buscando paraview...".to_string()));
+        self.spawn_kernel_task(move |kernel| {
+            let _ = kernel.open_paraview();
+        });
+    }
+
+    // Tells the kernel to stop the current process and informs the user about it.
+    pub(super) fn stop_meshing(&mut self) {
+        self.kernel.stop();
+        self.set_status(StatusMessage::Info("Deteniendo procesos...".to_string()));
+    }
+
+    // Changes the current status, setting the time in wich it happened.
+    pub(super) fn set_status(&mut self, status: StatusMessage) {
+        self.status = status;
+        self.status_at = Instant::now();
+    }
+
+    // Updates the current case directory in the app and kernel as well.
+    pub(super) fn set_case_directory(&mut self, new_directory: PathBuf) {
+        self.configuration.case_directory = Some(new_directory.clone());
+        self.kernel.set_case_directory(new_directory);
+    }
+
+    // Updates the OpenFOAM environment in the app and kernel as well.
+    pub(super) fn set_openfoam_environment(&mut self, new_directory: PathBuf) {
+        self.configuration.openfoam_environment = Some(new_directory.clone());
+        self.kernel.set_openfoam_environment(new_directory);
+    }
+
+    // Loads the current STL file (if there is one).
+    pub fn load_stl_file(&mut self) {
+        if self.configuration.get_stl_path().is_empty() {
             return;
         }
 
-        match domain_bounds(&mut self.advanced) {
-            Ok(_) => {}
-            Err(e) => {
-                self.current_msg = format!("Error: {}", e);
-                return;
-            }
-        };
-
-        let p = &self.parameters;
-        let layer_inputs = match p.mode {
-            ParamMode::Manual => {
-                if p.thickness_value_str.trim().is_empty()
-                    || p.expansion_ratio_str.trim().is_empty()
-                    || p.n_layers_str.trim().is_empty()
-                {
-                    self.current_msg =
-                        "Error: Debes especificar espesor, expansion ratio y número de capas."
-                            .to_string();
-                    return;
-                }
-
-                let (initial_thick, final_thick) = match p.thickness {
-                    Thickness::Inicial => (Some(p.thickness_value), None),
-                    Thickness::Final => (None, Some(p.thickness_value)),
-                };
-                LayerInputs::Manual {
-                    initial_thickness: initial_thick,
-                    final_thickness: final_thick,
-                    n_layers: p.n_layers,
-                    exp_ratio: p.expansion_ratio,
-                }
-            }
-
-            ParamMode::SemiAutomatic => {
-                if p.first_layer_str.trim().is_empty()
-                    || p.reynolds_str.trim().is_empty()
-                    || p.arc_length_str.trim().is_empty()
-                {
-                    self.current_msg =
-                        "Error: Debes especificar espesor de primera capa, número de Reynolds y longitud característica."
-                            .to_string();
-                    return;
-                }
-            
-                LayerInputs::SemiAutomatic {
-                    reynolds_number: p.reynolds,
-                    initial_layer_thickness: p.first_layer,
-                    boundary_layer_length: p.arc_length,
-                }
-            }
-        };
-
-        let resultado = threads::start_config(
-            self.emisor_message.clone(),
-            PathBuf::from(&self.path_stl),
-            layer_inputs,
-            self.mesh_options(),
-        );
-
-        match resultado {
-            Ok(()) => {
-                self.state = AppState::Processing;
-                self.current_msg = "Iniciando...".to_string();
-            }
-            Err(error) => self.current_msg = error,
-        }
-    }
-
-    // Collects the advanced window settings into the options for the mesher
-    // The manual domain is only used when both corners were given
-    fn mesh_options(&self) -> MeshOptions {
-        let a = &self.advanced;
-        MeshOptions {
-            max_cells: a.max_cells,
-            cores: a.cores,
-            domain: a.domain_min.zip(a.domain_max).map(|(min, max)| [min, max]),
-            min_cells_at_bbox_axis: a.min_cells_axis,
-            base_cell_size: a.base_cell_size,
-            refined_cell_size: a.refined_cell_size,
-            high_quality_mesh: a.high_quality_mesh,
-        }
-    }
-
-    // Starts meshing the generated case. Goes to Meshing, or back to Configuration if the thread could not start
-    pub(super) fn start_meshing(&mut self) {
-        self.stop_flag.store(false, Ordering::SeqCst);
-        match threads::start_meshing(self.emisor_message.clone(), self.stop_flag.clone()) {
-            Ok(()) => {
-                self.state = AppState::Meshing;
-                self.current_msg = "Ejecutando OpenFOAM (esto tardará unos minutos)...".to_string();
-            }
-            Err(error) => {
-                self.state = AppState::Configuration;
-                self.current_msg = error;
-            }
-        }
-    }
-
-    pub(super) fn start_batch_meshing(&mut self, root: PathBuf) {
-        self.stop_flag.store(false, Ordering::SeqCst);
-        match threads::start_batch_meshing(
-            self.emisor_message.clone(),
-            root,
-            self.stop_flag.clone(),
-        ) {
-            Ok(()) => {
-                self.state = AppState::Meshing; // bloquea la UI y muestra STOP
-                self.current_msg = "Iniciando mallado por lotes...".to_string();
-            }
-            Err(error) => self.current_msg = error,
-        }
-    }
-
-    pub(super) fn open_paraview(&mut self) {
-        let out_dir = PathBuf::from(threads::CASE_FOLDER);
-        match open_paraview(&out_dir) {
-            Ok(_) => {
-                self.current_msg = " ParaView ejecutándose.".to_string();
-            }
-            Err(mensaje_error) => {
-                self.current_msg = format!("Error: {}", mensaje_error);
-            }
-        }
-    }
-    // Handles STOP: raises the stop flag first so no new step begins, then kills the running OpenFOAM processes
-    pub(super) fn stop_meshing(&mut self) {
-        self.stop_flag.store(true, Ordering::SeqCst);
-        stop_meshing();
-        self.current_msg = "Deteniendo procesos...".to_string();
+        let path = PathBuf::from(self.configuration.get_stl_path().clone());
+        self.spawn_kernel_task(move |kernel| {
+            let _ = kernel.load_stl_file(path);
+        });
     }
 }
 
-// Runs every frame: reads messages, paints the background, shows the screen of the current stage and the floating windows
 impl eframe::App for MyApp {
+    // Runs every frame: reads messages, paints the background, shows the screen of the current stage and the floating windows.
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.procces_messages();
+        if let Some(zoom) = self.configuration.has_stored_zoom() {
+            ui.ctx().set_zoom_factor(zoom);
+        }
+
+        while let Ok(message) = self.receiver.try_recv() {
+            self.process_messages(message);
+        }
 
         let rect = ui.max_rect();
-        egui::Image::new(egui::include_image!("../../assets/BackgroundGui.jpeg"))
-            .fit_to_exact_size(rect.size())
-            .maintain_aspect_ratio(false)
-            .tint(egui::Color32::from_gray(140))
-            .paint_at(ui, rect);
+        ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
 
-        let mi_frame = egui::Frame::NONE
+        let bg_image = egui::Image::new(egui::include_image!("../../assets/BackgroundGui.jpeg"))
+            .tint(egui::Color32::from_gray(200));
+
+        if let Some(original_size) = bg_image.load_and_calc_size(ui, rect.size()) {
+            let aspect_ratio = original_size.x / original_size.y;
+            let target_height = rect.height();
+            let target_width = target_height * aspect_ratio;
+
+            let image_rect = egui::Rect::from_min_size(
+                egui::pos2(rect.right() - target_width, rect.top()),
+                egui::vec2(target_width, target_height),
+            );
+
+            bg_image.paint_at(ui, image_rect);
+        }
+
+        let main_frame = egui::Frame::NONE
             .inner_margin(25.0)
             .fill(egui::Color32::TRANSPARENT);
-        mi_frame.show(ui, |ui| {
+        main_frame.show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.style_mut().spacing.item_spacing = egui::vec2(10.0, 15.0);
             ui.style_mut().spacing.button_padding = egui::vec2(15.0, 8.0);
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .show(ui, |ui| match self.state {
-                    AppState::Configuration | AppState::Processing | AppState::Meshing => {
+                .show(ui, |ui| {
+                    if self.is_in_setup {
+                        self.setup_workspace_view(ui)
+                    } else {
                         self.configuration_view(ui)
                     }
-                    AppState::MeshingApproved => self.confirmation_view(ui),
                 });
         });
 
-        if self.show_debug {
-            self.debug_window(ui.ctx());
+        if self.show_diagnosis {
+            self.diagnosis_window(ui.ctx());
         }
 
         if self.show_advanced {
             self.advanced_window(ui.ctx());
         }
 
-        if matches!(self.state, AppState::Processing | AppState::Meshing) {
+        if self.show_confirmation_popup {
+            self.confirmation_popup(ui);
+        }
+
+        self.toast(ui.ctx());
+
+        if matches!(
+            self.kernel.get_state(),
+            KernelState::LoadingStl | KernelState::GeneratingCase | KernelState::Meshing
+        ) {
             ui.ctx().request_repaint();
         }
+    }
+
+    // When closed, tells the kernel to stop meshing and saves the current configuration
+    fn on_exit(&mut self) {
+        if self.kernel.get_state() == KernelState::Meshing {
+            self.kernel.stop();
+        }
+
+        let _ = self.configuration.save_configuration();
     }
 }
